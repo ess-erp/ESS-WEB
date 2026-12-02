@@ -3,6 +3,7 @@ import {
     FETCH_GOOGLELOGIN_REQUEST, FETCH_GOOGLELOGIN_SUCCESS, FETCH_GOOGLELOGIN_FAILURE,
 } from './ActionType';
 import { setToken } from '../../services/tokenServices';
+import { storeUserSession } from '../../utils/authUtils';
 // import { useNavigate } from 'react-router-dom';
 
 const baseUrl = import.meta.env.VITE_BASE_URL;
@@ -15,27 +16,46 @@ export const fetchLoginFailure = (error) => ({type: FETCH_LOGIN_FAILURE, payload
 export const fetchLoginData = (formData) => async(dispatch) => {
     dispatch(fetchLoginRequest());
     try{
-        // const navigate = useNavigate();
         const url = `${baseUrl}/auth/login`;
 
         const response = await fetch(url, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(formData),
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(formData),
         });
        
         const res = await response.json();
+        
+        console.log('📥 Backend response:', res);
+        console.log('📥 Backend Roles:', res.Roles);
+        console.log('📥 Backend RoleIds:', res.RoleIds);
+        
         if(res.success == false){
             throw new Error(res.message);
         }
+        
         dispatch(fetchLoginSuccess(res));
-        setToken(res.Token);
-        localStorage.setItem('userData', JSON.stringify(res));
-        return{ok: true, role: res.UserRole };
+        
+        // Store token and decode user data with roles
+        const userData = storeUserSession(res.Token, res);
+        
+        console.log('✅ Login successful:', {
+            userId: userData?.UserId,
+            roles: userData?.roles,
+            primaryRole: userData?.UserRoleId,
+            fromBackend: {
+                UserRoleId: res.UserRoleId,
+                RoleIds: res.RoleIds,
+                Roles: res.Roles
+            }
+        });
+        
+        return { ok: true, role: res.UserRole, userData };
     }
     catch(error){
         dispatch(fetchLoginFailure(error.message));
-        return { ok: false, error};
+        console.error('❌ Login error:', error);
+        return { ok: false, error };
     }
 };
 
@@ -56,12 +76,20 @@ export const fetchGoogleLoginData = (payload) => async (dispatch) => {
         const res = await response.json();
 
         dispatch(fetchGoogleLoginSuccess(res));
-        setToken(res.Token);
-        localStorage.setItem('userData', JSON.stringify(res));
-        return ({ ok: true, role: res.UserRole });
+        
+        // Store token and decode user data with roles
+        const userData = storeUserSession(res.Token, res);
+        
+        console.log('Google login successful:', {
+            userId: userData?.UserId,
+            roles: userData?.roles,
+            primaryRole: userData?.UserRoleId
+        });
+        
+        return { ok: true, role: res.UserRole, userData };
     }
     catch(error) {
         dispatch(fetchGoogleLoginFailure(error.message));
-        return ({ ok: false, error });
+        return { ok: false, error };
     }
 };

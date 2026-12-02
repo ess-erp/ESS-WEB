@@ -102,28 +102,28 @@ export const getDashboardPath = (userRoles) => {
 };
 
 /**
- * Role ID to Name mapping
+ * Role ID to Name mapping (based on UserRoleTable)
  */
 export const ROLE_NAMES = {
-  1: "Admission Officer",
-  2: "CFW Staff",
-  3: "Cashier",
-  4: "Finance Officer",
-  5: "Registrar Staff",
-  6: "Academic Head",
-  7: "HR Admin",
-  8: "HR Time",
-  9: "HR Staff",
-  10: "HR Admin",
-  11: "SAC Staff",
+  1: "Admission Staff",
+  2: "Pyschometrician",
+  3: "Cashier Staff",
+  4: "Finance Admin",
+  5: "Student Record Unit Staff",
+  6: "Academic Staff",
+  7: "HRD Talent Management",
+  8: "HRD Time Keeping",
+  9: "HRD Training and Development",
+  10: "HRD Head Department",
+  11: "Subject Area Coordinator",
   12: "Assistant Principal",
   13: "Principal",
-  14: "Adviser",
-  15: "Faculty",
+  14: "Adviser Teacher",
+  15: "Non-Adviser Teacher",
   16: "Student",
   17: "Parent",
-  18: "Accountant",
-  19: "Purchasing Officer",
+  18: "Accountant Officer",
+  19: "Purchasing Staff",
   20: "Super Admin",
 };
 

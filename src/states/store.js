@@ -18,6 +18,7 @@ import accountingReducer from './AccountingState/Reducer';
 import purchasingReducer from './PurchasingState/Reducer';
 import financeReducer from './FinanceState/Reducer';
 import sharedReducer from './SharedState/Reducer';
+import superAdminReducer from './SuperAdminState/Reducer';
 
 const rootReducer = combineReducers({
   login: loginformReducer,
@@ -38,6 +39,7 @@ const rootReducer = combineReducers({
   purchasing: purchasingReducer,
   finance: financeReducer,
   shared: sharedReducer,
+  superAdmin: superAdminReducer,
 });
 
 const store = createStore(rootReducer, applyMiddleware(thunk));

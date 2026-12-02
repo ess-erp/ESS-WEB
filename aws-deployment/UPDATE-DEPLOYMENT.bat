@@ -31,7 +31,8 @@ if %errorlevel% neq 0 (
 
 echo.
 echo [STEP 2/5] Building Docker image...
-docker build -f aws-deployment/Dockerfile.simple -t ess-web:latest .
+cd aws-deployment
+docker build -f Dockerfile.simple -t ess-web:latest ..
 if %errorlevel% neq 0 (
     echo ERROR: Docker build failed!
     pause

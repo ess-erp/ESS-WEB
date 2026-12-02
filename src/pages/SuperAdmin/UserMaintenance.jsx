@@ -1,186 +1,169 @@
 import { useEffect, useState, useCallback } from "react";
-import DataTable from "react-data-table-component";
-import { Search, Plus, Edit, Power, UserCog, X } from "lucide-react";
+import { useDispatch, useSelector } from "react-redux";
+import { Search, Plus, UserCog } from "lucide-react";
 import Breadcrumb from "../../components/SharedComponents/Breadcrumb";
-import ModalComponent from "../../components/ButtonsComponents/ModalComponent";
 import OutlineBlueBtn from "../../components/ButtonsComponents/OutlineBlueBtn";
-import { ROLE_NAMES } from "../../utils/roleUtils";
+import UserDataTableComponent from "../../components/SuperAdminComponents/UserDataTableComponent";
+import UserFormModalComponent from "../../components/SuperAdminComponents/UserFormModalComponent";
+import {
+    fetchUsers,
+    fetchUserById,
+    createUser,
+    updateUser,
+    toggleUserStatus,
+    fetchRoles,
+    fetchDepartments,
+} from "../../states/SuperAdminState/Action";
 
 const UserMaintenance = () => {
+    const dispatch = useDispatch();
+
+    // ── Redux state ──────────────────────────────────────────────────────────
+    const {
+        usersState = { loading: false, data: [], error: "", totalRecords: 0 },
+        userDetailState = { loading: false, data: null, error: "" },
+        createUserState = { loading: false, data: null, error: "" },
+        updateUserState = { loading: false, data: null, error: "" },
+        toggleStatusState = { loading: false, data: null, error: "" },
+        rolesState = { loading: false, data: [], error: "" },
+        departmentsState = { loading: false, data: [], error: "" },
+    } = useSelector((state) => state.superAdmin || {});
+
     useEffect(() => {
         document.title = "User Maintenance | Super Admin";
     }, []);
 
-    // ── Mock Data ────────────────────────────────────────────────────────────
-    const [users, setUsers] = useState([
-        {
-            id: 1,
-            fullName: "Juan Dela Cruz",
-            email: "juan.delacruz@setonedu.ph",
-            username: "jdelacruz",
-            department: "Human Resources",
-            roles: ["HR Admin", "HR Staff"],
-            status: "Active",
-        },
-        {
-            id: 2,
-            fullName: "Maria Santos",
-            email: "maria.santos@setonedu.ph",
-            username: "msantos",
-            department: "Accounting",
-            roles: ["Accountant"],
-            status: "Active",
-        },
-        {
-            id: 3,
-            fullName: "Pedro Garcia",
-            email: "pedro.garcia@setonedu.ph",
-            username: "pgarcia",
-            department: "SRU",
-            roles: ["Registrar Staff"],
-            status: "Suspended",
-        },
-        {
-            id: 4,
-            fullName: "Ana Reyes",
-            email: "ana.reyes@setonedu.ph",
-            username: "areyes",
-            department: "Admission",
-            roles: ["Admission Officer"],
-            status: "Active",
-        },
-        {
-            id: 5,
-            fullName: "Carlos Ramos",
-            email: "carlos.ramos@setonedu.ph",
-            username: "cramos",
-            department: "Purchasing",
-            roles: ["Purchasing Manager", "Finance Officer"],
-            status: "Inactive",
-        },
-        {
-            id: 6,
-            fullName: "Lisa Mendoza",
-            email: "lisa.mendoza@setonedu.ph",
-            username: "lmendoza",
-            department: "Academic",
-            roles: ["Academic Head"],
-            status: "Active",
-        },
-        {
-            id: 7,
-            fullName: "Robert Cruz",
-            email: "robert.cruz@setonedu.ph",
-            username: "rcruz",
-            department: "Finance",
-            roles: ["Finance Officer", "Accountant"],
-            status: "Active",
-        },
-        {
-            id: 8,
-            fullName: "Sofia Torres",
-            email: "sofia.torres@setonedu.ph",
-            username: "storres",
-            department: "Cashier",
-            roles: ["Cashier"],
-            status: "Active",
-        },
-        {
-            id: 9,
-            fullName: "Miguel Santos",
-            email: "miguel.santos@setonedu.ph",
-            username: "msantos2",
-            department: "CFW",
-            roles: ["CFW Staff"],
-            status: "Active",
-        },
-        {
-            id: 10,
-            fullName: "Elena Rodriguez",
-            email: "elena.rodriguez@setonedu.ph",
-            username: "erodriguez",
-            department: "Principal",
-            roles: ["Principal", "Super Admin"],
-            status: "Active",
-        },
-    ]);
-
-    const departments = ["All", "Academic", "CFW", "SRU", "Admission", "Sac", "Principal", "Parent Portal", "Finance", "Human Resources", "Student", "Cashier", "Assistant Principal", "Accounting", "Purchasing"];
-    const roles = ["HR Admin", "HR Staff", "Accountant", "Registrar Staff", "Admission Officer", "Purchasing Manager", "Academic Head", "Finance Officer", "Cashier", "Super Admin", "CFW Staff", "Principal", "Assistant Principal"];
-    const statuses = ["All", "Active", "Suspended", "Inactive"];
-
-    // ── State ────────────────────────────────────────────────────────────────
+    // ── Pagination / search local state ──────────────────────────────────────
+    const [page, setPage] = useState(1);
+    const [pageSize, setPageSize] = useState(10);
     const [searchQuery, setSearchQuery] = useState("");
-    const [filterDepartment, setFilterDepartment] = useState("All");
-    const [filterRole, setFilterRole] = useState("All");
-    const [filterStatus, setFilterStatus] = useState("All");
+    const [filterDepartment, setFilterDepartment] = useState("");
+    const [filterRole, setFilterRole] = useState("");
+    const [filterStatus, setFilterStatus] = useState("");
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [editingUser, setEditingUser] = useState(null);
 
-    // Form state
+    // Form state - match backend DTO fields
     const [formData, setFormData] = useState({
-        fullName: "",
+        fname: "",
+        mname: "",
+        lname: "",
         email: "",
-        username: "",
-        department: "Human Resources",
+        password: "",
+        campusId: null,
         roles: [],
-        status: "Active",
+        activeStatus: 1,
     });
 
-    // ── Filter Logic ─────────────────────────────────────────────────────────
-    const filteredUsers = users.filter((user) => {
-        const matchesSearch =
-            user.fullName.toLowerCase().includes(searchQuery.toLowerCase()) ||
-            user.email.toLowerCase().includes(searchQuery.toLowerCase()) ||
-            user.username.toLowerCase().includes(searchQuery.toLowerCase());
+    // ── Fetch roles and departments on mount ─────────────────────────────────
+    useEffect(() => {
+        dispatch(fetchRoles());
+        dispatch(fetchDepartments());
+    }, [dispatch]);
 
-        const matchesDepartment = filterDepartment === "All" || user.department === filterDepartment;
-        const matchesRole = filterRole === "All" || (user.roles && user.roles.includes(filterRole));
-        const matchesStatus = filterStatus === "All" || user.status === filterStatus;
+    // ── Fetch users on pagination / search change ────────────────────────────
+    const fetchData = useCallback(() => {
+        dispatch(fetchUsers(page, pageSize, searchQuery, filterDepartment, filterRole, filterStatus));
+    }, [page, pageSize, searchQuery, filterDepartment, filterRole, filterStatus, dispatch]);
 
-        return matchesSearch && matchesDepartment && matchesRole && matchesStatus;
-    });
+    useEffect(() => {
+        fetchData();
+    }, [fetchData]);
+
+    // ── Extract display data ─────────────────────────────────────────────────
+    const displayData = Array.isArray(usersState.data?.data)
+        ? usersState.data.data
+        : Array.isArray(usersState.data)
+        ? usersState.data
+        : [];
+
+    const totalRecords = usersState.totalRecords || usersState.data?.totalCount || 0;
+
+    // Extract and normalize roles data (handle backend field names)
+    const rolesRaw = Array.isArray(rolesState.data?.data)
+        ? rolesState.data.data
+        : Array.isArray(rolesState.data)
+        ? rolesState.data
+        : [];
+
+    const roles = rolesRaw.map(role => ({
+        id: role.userRoleId || role.UserRoleId || role.id,
+        name: role.userRoleName || role.UserRoleName || role.name,
+        code: role.userRole || role.UserRole,
+        activeStatus: role.activeStatus || role.ActiveStatus,
+        userCount: role.userCount || role.UserCount || 0
+    }));
+
+    const departments = Array.isArray(departmentsState.data?.data)
+        ? departmentsState.data.data
+        : Array.isArray(departmentsState.data)
+        ? departmentsState.data
+        : [];
 
     // ── Handlers ─────────────────────────────────────────────────────────────
-    const handleOpenModal = (user = null) => {
+    const handleOpenModal = async (user = null) => {
         if (user) {
             setEditingUser(user);
-            setFormData({
-                fullName: user.fullName,
-                email: user.email,
-                username: user.username,
-                department: user.department,
-                roles: user.roles || [],
-                status: user.status,
-            });
+            
+            // Fetch full user details if only basic info available
+            if (user.userId || user.id) {
+                const userId = user.userId || user.id;
+                const result = await dispatch(fetchUserById(userId));
+                if (result.ok && result.data) {
+                    const userData = result.data;
+                    setFormData({
+                        fname: userData.fname || userData.Fname || "",
+                        mname: userData.mname || userData.Mname || "",
+                        lname: userData.lname || userData.Lname || "",
+                        email: userData.email || "",
+                        password: "",
+                        campusId: userData.campusId || userData.CampusId || null,
+                        roles: userData.roles || [],
+                        activeStatus: userData.activeStatus ?? userData.ActiveStatus ?? 1,
+                    });
+                }
+            } else {
+                setFormData({
+                    fname: user.fname || user.Fname || "",
+                    mname: user.mname || user.Mname || "",
+                    lname: user.lname || user.Lname || "",
+                    email: user.email || "",
+                    password: "",
+                    campusId: user.campusId || user.CampusId || null,
+                    roles: user.roles || [],
+                    activeStatus: user.activeStatus ?? user.ActiveStatus ?? 1,
+                });
+            }
         } else {
             setEditingUser(null);
             setFormData({
-                fullName: "",
+                fname: "",
+                mname: "",
+                lname: "",
                 email: "",
-                username: "",
-                department: "Human Resources",
+                password: "",
+                campusId: null,
                 roles: [],
-                status: "Active",
+                activeStatus: 1,
             });
         }
         setIsModalOpen(true);
     };
 
-    const handleToggleRole = (role) => {
-        setFormData((prev) => {
-            const roles = prev.roles || [];
-            if (roles.includes(role)) {
-                return { ...prev, roles: roles.filter(r => r !== role) };
-            } else {
-                return { ...prev, roles: [...roles, role] };
-            }
-        });
-    };
+    const handleSaveUser = async () => {
+        // Validation
+        if (!formData.fname || !formData.lname || !formData.email) {
+            alert("Please fill in all required fields (First Name, Last Name, Email)");
+            return;
+        }
 
-    const handleSaveUser = () => {
-        if (!formData.fullName || !formData.email || !formData.username) {
-            alert("Please fill in all required fields");
+        if (!editingUser && !formData.password) {
+            alert("Password is required for new users");
+            return;
+        }
+
+        if (!formData.campusId) {
+            alert("Please select a campus");
             return;
         }
 
@@ -189,138 +172,86 @@ const UserMaintenance = () => {
             return;
         }
 
+        // Prepare payload matching backend DTO
+        const payload = {
+            fname: formData.fname,
+            mname: formData.mname || "",
+            lname: formData.lname,
+            email: formData.email,
+            campusId: formData.campusId,
+            roleIds: formData.roles.map(r => r.id || r.userRoleId),
+            activeStatus: formData.activeStatus || 1,
+        };
+
+        if (!editingUser) {
+            payload.password = formData.password;
+        }
+
+        let result;
         if (editingUser) {
-            // Update existing user
-            setUsers(users.map(u => u.id === editingUser.id ? { ...u, ...formData } : u));
-            alert("User updated successfully");
+            const userId = editingUser.userId || editingUser.id;
+            result = await dispatch(updateUser(userId, payload));
         } else {
-            // Create new user
-            const newUser = {
-                id: users.length + 1,
-                ...formData,
-            };
-            setUsers([...users, newUser]);
-            alert("User created successfully");
+            result = await dispatch(createUser(payload));
         }
 
-        setIsModalOpen(false);
-        setEditingUser(null);
+        if (result.ok) {
+            alert(result.message || `User ${editingUser ? "updated" : "created"} successfully`);
+            setIsModalOpen(false);
+            setEditingUser(null);
+            fetchData();
+        } else {
+            alert(result.error || `Failed to ${editingUser ? "update" : "create"} user`);
+        }
     };
 
-    const handleToggleStatus = (user) => {
-        const newStatus = user.status === "Active" ? "Suspended" : "Active";
+    const handleToggleStatus = async (user) => {
+        const activeStatus = user.activeStatus ?? user.ActiveStatus;
+        const isActive = activeStatus === true || activeStatus === 1;
+        const newStatus = isActive ? "Inactive" : "Active";
+        
         if (window.confirm(`Are you sure you want to ${newStatus === "Active" ? "activate" : "suspend"} this user?`)) {
-            setUsers(users.map(u => u.id === user.id ? { ...u, status: newStatus } : u));
-            alert(`User ${newStatus === "Active" ? "activated" : "suspended"} successfully`);
+            const userId = user.userId || user.id;
+            const result = await dispatch(toggleUserStatus(userId));
+            if (result.ok) {
+                alert(result.message || `User ${newStatus === "Active" ? "activated" : "suspended"} successfully`);
+                fetchData();
+            } else {
+                alert(result.error || "Failed to update user status");
+            }
         }
     };
 
-    // ── DataTable Columns ────────────────────────────────────────────────────
-    const columns = [
-        {
-            name: "Full Name & Email",
-            cell: (row) => (
-                <div className="py-2">
-                    <div className="font-semibold text-gray-900">{row.fullName}</div>
-                    <div className="text-sm text-gray-500">{row.email}</div>
-                </div>
-            ),
-            sortable: true,
-            selector: (row) => row.fullName,
-            grow: 2,
-        },
-        {
-            name: "Username",
-            selector: (row) => row.username,
-            sortable: true,
-            cell: (row) => (
-                <span className="font-mono text-sm bg-gray-100 px-2 py-1 rounded">
-                    {row.username}
-                </span>
-            ),
-            width: "150px",
-        },
-        {
-            name: "Department",
-            selector: (row) => row.department,
-            sortable: true,
-            width: "150px",
-        },
-        {
-            name: "Role",
-            selector: (row) => row.roles,
-            sortable: false,
-            cell: (row) => (
-                <div className="flex flex-wrap gap-1 py-2">
-                    {row.roles && row.roles.length > 0 ? (
-                        row.roles.map((role, index) => (
-                            <span
-                                key={index}
-                                className="px-2 py-1 bg-blue-100 text-blue-700 text-xs font-semibold rounded-full"
-                            >
-                                {role}
-                            </span>
-                        ))
-                    ) : (
-                        <span className="text-gray-400 text-sm">No roles</span>
-                    )}
-                </div>
-            ),
-            width: "200px",
-        },
-        {
-            name: "Status",
-            cell: (row) => (
-                <span
-                    className={`px-3 py-1 rounded-full text-xs font-semibold ${
-                        row.status === "Active"
-                            ? "bg-green-100 text-green-700"
-                            : row.status === "Suspended"
-                            ? "bg-yellow-100 text-yellow-700"
-                            : "bg-gray-100 text-gray-700"
-                    }`}
-                >
-                    {row.status}
-                </span>
-            ),
-            sortable: true,
-            selector: (row) => row.status,
-            width: "120px",
-            center: true,
-        },
-        {
-            name: "Actions",
-            cell: (row) => (
-                <div className="flex items-center gap-2">
-                    <button
-                        onClick={() => handleOpenModal(row)}
-                        className="p-2 text-blue-600 hover:text-blue-800 hover:bg-blue-50 rounded transition"
-                        title="Edit User"
-                    >
-                        <Edit size={18} />
-                    </button>
-                    <button
-                        onClick={() => handleToggleStatus(row)}
-                        className={`p-2 rounded transition ${
-                            row.status === "Active"
-                                ? "text-yellow-600 hover:text-yellow-800 hover:bg-yellow-50"
-                                : "text-green-600 hover:text-green-800 hover:bg-green-50"
-                        }`}
-                        title={row.status === "Active" ? "Suspend User" : "Activate User"}
-                    >
-                        <Power size={18} />
-                    </button>
-                </div>
-            ),
-            ignoreRowClick: true,
-            width: "120px",
-            center: true,
-        },
-    ];
+    const handlePageChange = (newPage) => {
+        setPage(newPage);
+    };
+
+    const handleRowsPerPageChange = (newSize, newPage) => {
+        setPageSize(newSize);
+        setPage(newPage);
+    };
 
     const breadcrumbItems = [
         { label: "Super Admin", href: "/super-admin/dashboard" },
         { label: "User Maintenance", href: "/super-admin/user-maintenance" },
+    ];
+
+    // Filter options with "All" prefix
+    const departmentOptions = [
+        { id: "", name: "All Departments" },
+        ...departments,
+    ];
+
+    const roleOptions = [
+        { id: "", name: "All Roles" },
+        ...roles,
+    ];
+
+    const statusOptions = [
+        { value: "", label: "All Status" },
+        { value: "Active", label: "Active" },
+        { value: "Inactive", label: "Inactive" },
+        { value: "Suspended", label: "Suspended" },
     ];
 
     return (
@@ -364,9 +295,9 @@ const UserMaintenance = () => {
                             value={filterDepartment}
                             onChange={(e) => setFilterDepartment(e.target.value)}
                         >
-                            {departments.map((dept) => (
-                                <option key={dept} value={dept}>
-                                    {dept === "All" ? "All Departments" : dept}
+                            {departmentOptions.map((dept) => (
+                                <option key={dept.id} value={dept.id}>
+                                    {dept.name}
                                 </option>
                             ))}
                         </select>
@@ -376,10 +307,9 @@ const UserMaintenance = () => {
                             value={filterRole}
                             onChange={(e) => setFilterRole(e.target.value)}
                         >
-                            <option value="All">All Roles</option>
-                            {roles.map((role) => (
-                                <option key={role} value={role}>
-                                    {role}
+                            {roleOptions.map((role) => (
+                                <option key={role.id} value={role.id}>
+                                    {role.name}
                                 </option>
                             ))}
                         </select>
@@ -389,9 +319,9 @@ const UserMaintenance = () => {
                             value={filterStatus}
                             onChange={(e) => setFilterStatus(e.target.value)}
                         >
-                            {statuses.map((status) => (
-                                <option key={status} value={status}>
-                                    {status === "All" ? "All Status" : status}
+                            {statusOptions.map((status) => (
+                                <option key={status.value} value={status.value}>
+                                    {status.label}
                                 </option>
                             ))}
                         </select>
@@ -399,174 +329,33 @@ const UserMaintenance = () => {
                 </div>
 
                 {/* Data Table */}
-                <DataTable
-                    columns={columns}
-                    data={filteredUsers}
-                    pagination
-                    highlightOnHover
-                    responsive
-                    noDataComponent={
-                        <div className="py-12 text-center text-gray-500">
-                            <UserCog size={48} className="mx-auto mb-3 text-gray-300" />
-                            <p className="text-lg font-medium">No users found</p>
-                            <p className="text-sm">Try adjusting your search or filters</p>
-                        </div>
-                    }
+                <UserDataTableComponent
+                    data={displayData}
+                    loading={usersState.loading}
+                    totalRecords={totalRecords}
+                    page={page}
+                    pageSize={pageSize}
+                    onEdit={handleOpenModal}
+                    onToggleStatus={handleToggleStatus}
+                    onPageChange={handlePageChange}
+                    onRowsPerPageChange={handleRowsPerPageChange}
                 />
             </div>
 
             {/* Create/Edit User Modal */}
-            <ModalComponent
+            <UserFormModalComponent
                 isOpen={isModalOpen}
-                onClose={() => setIsModalOpen(false)}
-                title={editingUser ? "Edit User" : "Create New User"}
-                body={
-                    <div className="space-y-4 mt-4">
-                        <div>
-                            <label className="block text-sm font-medium text-gray-700 mb-2">
-                                Full Name <span className="text-red-500">*</span>
-                            </label>
-                            <input
-                                type="text"
-                                className="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-                                placeholder="Enter full name"
-                                value={formData.fullName}
-                                onChange={(e) => setFormData({ ...formData, fullName: e.target.value })}
-                            />
-                        </div>
-
-                        <div>
-                            <label className="block text-sm font-medium text-gray-700 mb-2">
-                                Email Address <span className="text-red-500">*</span>
-                            </label>
-                            <input
-                                type="email"
-                                className="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-                                placeholder="user@setonedu.ph"
-                                value={formData.email}
-                                onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-                            />
-                        </div>
-
-                        <div>
-                            <label className="block text-sm font-medium text-gray-700 mb-2">
-                                Username <span className="text-red-500">*</span>
-                            </label>
-                            <input
-                                type="text"
-                                className="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-                                placeholder="username"
-                                value={formData.username}
-                                onChange={(e) => setFormData({ ...formData, username: e.target.value })}
-                                disabled={!!editingUser}
-                            />
-                            {editingUser && (
-                                <p className="text-xs text-gray-500 mt-1">Username cannot be changed</p>
-                            )}
-                        </div>
-
-                        <div className="grid grid-cols-2 gap-4">
-                            <div>
-                                <label className="block text-sm font-medium text-gray-700 mb-2">
-                                    Department <span className="text-red-500">*</span>
-                                </label>
-                                <select
-                                    className="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-                                    value={formData.department}
-                                    onChange={(e) => setFormData({ ...formData, department: e.target.value })}
-                                >
-                                    {departments.filter(d => d !== "All").map((dept) => (
-                                        <option key={dept} value={dept}>
-                                            {dept}
-                                        </option>
-                                    ))}
-                                </select>
-                            </div>
-
-                            <div>
-                                <label className="flex items-center space-x-3">
-                                    <input
-                                        type="checkbox"
-                                        className="w-5 h-5 text-blue-600 border-gray-300 rounded focus:ring-2 focus:ring-blue-500"
-                                        checked={formData.status === "Active"}
-                                        onChange={(e) =>
-                                            setFormData({ ...formData, status: e.target.checked ? "Active" : "Inactive" })
-                                        }
-                                    />
-                                    <span className="text-sm font-medium text-gray-700">Active Status</span>
-                                </label>
-                                <p className="text-xs text-gray-500 mt-1 ml-8">
-                                    Active users can log in to the system
-                                </p>
-                            </div>
-                        </div>
-
-                        <div>
-                            <label className="block text-sm font-medium text-gray-700 mb-2">
-                                Assign Roles <span className="text-red-500">*</span>
-                            </label>
-                            <div className="border border-gray-300 rounded-lg p-4 max-h-64 overflow-y-auto">
-                                {roles.length === 0 ? (
-                                    <p className="text-gray-500 text-sm">No roles available</p>
-                                ) : (
-                                    <div className="space-y-2">
-                                        {roles.map((role) => (
-                                            <label
-                                                key={role}
-                                                className="flex items-center space-x-3 p-2 hover:bg-gray-50 rounded cursor-pointer transition"
-                                            >
-                                                <input
-                                                    type="checkbox"
-                                                    className="w-5 h-5 text-blue-600 border-gray-300 rounded focus:ring-2 focus:ring-blue-500"
-                                                    checked={formData.roles && formData.roles.includes(role)}
-                                                    onChange={() => handleToggleRole(role)}
-                                                />
-                                                <span className="text-sm text-gray-700">{role}</span>
-                                            </label>
-                                        ))}
-                                    </div>
-                                )}
-                            </div>
-                            {formData.roles && formData.roles.length > 0 && (
-                                <div className="mt-2 flex flex-wrap gap-2">
-                                    <span className="text-xs font-medium text-gray-600">Selected roles:</span>
-                                    {formData.roles.map((role, index) => (
-                                        <span
-                                            key={index}
-                                            className="inline-flex items-center gap-1 px-2 py-1 bg-blue-100 text-blue-700 text-xs font-semibold rounded-full"
-                                        >
-                                            {role}
-                                            <button
-                                                type="button"
-                                                onClick={() => handleToggleRole(role)}
-                                                className="hover:bg-blue-200 rounded-full p-0.5 transition"
-                                            >
-                                                <X size={12} />
-                                            </button>
-                                        </span>
-                                    ))}
-                                </div>
-                            )}
-                            <p className="text-xs text-gray-500 mt-2">
-                                Select one or more roles for this user
-                            </p>
-                        </div>
-                    </div>
-                }
-                size="w-[700px]"
-                buttons={[
-                    {
-                        label: editingUser ? "Update User" : "Create User",
-                        type: "blue",
-                        onClick: handleSaveUser,
-                        closeOnClick: false,
-                    },
-                    {
-                        label: "Cancel",
-                        type: "red",
-                        onClick: () => setIsModalOpen(false),
-                    },
-                ]}
+                onClose={() => {
+                    setIsModalOpen(false);
+                    setEditingUser(null);
+                }}
+                onSave={handleSaveUser}
+                editingUser={editingUser}
+                formData={formData}
+                setFormData={setFormData}
+                departments={departments}
+                roles={roles}
+                loading={createUserState.loading || updateUserState.loading}
             />
         </div>
     );
