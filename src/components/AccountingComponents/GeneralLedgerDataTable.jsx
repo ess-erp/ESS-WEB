@@ -3,7 +3,8 @@ import { useDispatch, useSelector } from 'react-redux';
 import { Search, TrendingUp, TrendingDown, Scale, RefreshCw, Download } from 'lucide-react';
 import { motion } from 'framer-motion';
 import DataTable from 'react-data-table-component';
-import { fetchGeneralLedger } from '../../states/AccountingState/Action';
+import { fetchGeneralLedger, fetchGetCoaFlatData } from '../../states/AccountingState/Action';
+import { fetchGetSchoolYearListData } from '../../states/SharedState/Action';
 import SearchableSelect from '../ButtonsComponents/SearchableSelect';
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -34,7 +35,10 @@ const customStyles = {
 
 const GeneralLedgerDataTable = () => {
     const dispatch = useDispatch();
-    const { generalLedgerState, schoolYearListState, coaFlatState } = useSelector((state) => state.accounting);
+    const { generalLedgerState, coaFlatState } = useSelector((state) => state.accounting);
+    // The school year list lives in the shared state; the accounting state has no such key
+    // (reading it from state.accounting made this page crash with "reading 'data'")
+    const schoolYearListState = useSelector((state) => state.shared?.schoolYearListState);
 
     // Filters
     const [searchQuery, setSearchQuery] = useState('');
@@ -46,28 +50,37 @@ const GeneralLedgerDataTable = () => {
     // Pagination
     const [page, setPage] = useState(1);
     const [pageSize, setPageSize] = useState(10);
+    // Bumped by Search and Reset so the list reloads with the current search text
+    const [reloadKey, setReloadKey] = useState(0);
 
-    // Fetch data on mount and filter change
+    // Load the two dropdown lists once
+    useEffect(() => {
+        dispatch(fetchGetSchoolYearListData());
+        dispatch(fetchGetCoaFlatData());
+    }, [dispatch]);
+
+    // Fetch data on mount and when a filter, the page or a reload request changes
     useEffect(() => {
         loadData();
-    }, [page, pageSize, selectedSchoolYear, selectedAccount, startDate, endDate]);
+    }, [page, pageSize, selectedSchoolYear, selectedAccount, startDate, endDate, reloadKey]);
 
     const loadData = () => {
-        const payload = {
-            Page: page,
-            PageSize: pageSize,
-            SearchQuery: searchQuery || '',
-            SchoolYearId: selectedSchoolYear?.value || null,
-            AccountId: selectedAccount?.value || null,
-            StartDate: startDate || null,
-            EndDate: endDate || null,
-        };
-        dispatch(fetchGeneralLedger(payload));
+        dispatch(
+            fetchGeneralLedger(
+                page,
+                pageSize,
+                searchQuery || '',
+                selectedSchoolYear?.value || null,
+                selectedAccount?.value || null,
+                startDate || null,
+                endDate || null
+            )
+        );
     };
 
     const handleSearch = () => {
         setPage(1);
-        loadData();
+        setReloadKey((k) => k + 1);
     };
 
     const handleReset = () => {
@@ -77,6 +90,7 @@ const GeneralLedgerDataTable = () => {
         setStartDate('');
         setEndDate('');
         setPage(1);
+        setReloadKey((k) => k + 1);
     };
 
     const handleExport = () => {
@@ -84,16 +98,18 @@ const GeneralLedgerDataTable = () => {
         alert('Export coming soon.');
     };
 
-    // School Year options
-    const schoolYearOptions = schoolYearListState.data.map(sy => ({
-        value: sy.SY_ID || sy.sy_id,
-        label: sy.SY_Name || sy.sy_name || `SY ${sy.SY_ID || sy.sy_id}`
+    // School year options: the shared school calendar list (CalendarId / SchoolYear)
+    const schoolYearRows = Array.isArray(schoolYearListState?.data) ? schoolYearListState.data : [];
+    const schoolYearOptions = schoolYearRows.map((sy) => ({
+        value: sy.CalendarId ?? sy.calendarId,
+        label: sy.SchoolYear ?? sy.schoolYear,
     }));
 
-    // COA Account options
-    const accountOptions = coaFlatState.data.map(acc => ({
-        value: acc.COA_ID || acc.coa_id,
-        label: `${acc.COA_Code || acc.coa_code} - ${acc.COA_Title || acc.coa_title}`
+    // Account options: the chart of accounts, same fields CreditCoaDropdown uses
+    const coaRows = Array.isArray(coaFlatState?.data) ? coaFlatState.data : [];
+    const accountOptions = coaRows.map((acc) => ({
+        value: acc.coaChildId ?? acc.CoaChildId,
+        label: `${acc.accountCode ?? acc.AccountCode} - ${acc.accountName ?? acc.AccountName}`,
     }));
 
     // Calculate running balance
@@ -109,9 +125,10 @@ const GeneralLedgerDataTable = () => {
     const totalRecords = generalLedgerState.totalRecords || 0;
 
     // Summary from Redux state
-    const totalDebit = generalLedgerState.summary?.totalDebit || 0;
-    const totalCredit = generalLedgerState.summary?.totalCredit || 0;
-    const netChange = generalLedgerState.summary?.netChange || 0;
+    const summary = generalLedgerState.summary || {};
+    const totalDebit = summary.totalDebit ?? summary.totalDebits ?? 0;
+    const totalCredit = summary.totalCredit ?? summary.totalCredits ?? 0;
+    const netChange = summary.netChange ?? summary.netBalance ?? 0;
 
     // Columns
     const columns = [

@@ -15,9 +15,10 @@ import {
     fetchGetSectionNameData,
     fetchInsertSectionNameData,
     deleteInactiveSection,
-} from "../../states/SruState/Action";
+} from "../../states/AcademicState/Action";
 
-const InactiveAndActiveDataTable = ({ userId, setLevel, setSelection }) => {
+// readOnly: hide "Add new" and "Delete" (SRU can't create or delete sections, only assign students)
+const InactiveAndActiveDataTable = ({ userId, setLevel, setSelection, readOnly = false }) => {
     // console.log(setLevelId);
     const dispatch = useDispatch();
     const levelState = useSelector((state) => state.admission.levelState || {});
@@ -83,7 +84,7 @@ const InactiveAndActiveDataTable = ({ userId, setLevel, setSelection }) => {
     };
 
     const [inactiveSections, setInactiveSections] = useState([]);
-    const sectionTableState = useSelector((state) => state.sru.sectionTableState || {});
+    const sectionTableState = useSelector((state) => state.academic.sectionTableState || {});
     const sectionTable = sectionTableState.data.data || [];
     const sectionTotalRows = sectionTableState.data.totalRecords || 0;
     const sectionLoading = sectionTableState.loading || false;
@@ -119,14 +120,16 @@ const InactiveAndActiveDataTable = ({ userId, setLevel, setSelection }) => {
                         onClick={() => handleSelectSection(row)}
                         className="bg-green-500 text-white px-2 py-0.5 rounded text-xs"
                     >
-                        Add Student
+                        {readOnly ? "Assign Students" : "Add Student"}
                     </button>
-                    <button
-                        onClick={() => handleDeleteSection(row)}
-                        className="bg-red-500 text-white px-2 py-0.5 rounded text-xs"
-                    >
-                        Delete
-                    </button>
+                    {!readOnly && (
+                        <button
+                            onClick={() => handleDeleteSection(row)}
+                            className="bg-red-500 text-white px-2 py-0.5 rounded text-xs"
+                        >
+                            Delete
+                        </button>
+                    )}
                 </div>
             )
         }
@@ -217,7 +220,7 @@ const InactiveAndActiveDataTable = ({ userId, setLevel, setSelection }) => {
                     <div className="px-4 py-3 border-b bg-red-50 rounded-t-lg flex items-center justify-between">
                         <div>
                             <h3 className="text-lg font-semibold text-red-600">
-                                Inactive Sections
+                                {readOnly ? "Sections Created by Academics" : "Inactive Sections"}
                             </h3>
                             <p className="text-xs text-gray-600">
                                 Sections not yet available for students
@@ -225,10 +228,12 @@ const InactiveAndActiveDataTable = ({ userId, setLevel, setSelection }) => {
                         </div>
 
                         <div className="flex items-center gap-3">
-                            <OutlineBlueBtn
-                                label="Add new"
-                                onClick={openAddNewModal}
-                            />
+                            {!readOnly && (
+                                <OutlineBlueBtn
+                                    label="Add new"
+                                    onClick={openAddNewModal}
+                                />
+                            )}
 
                             <SchoolYearDropdown
                                 value={selectedSchoolYear}

@@ -36,7 +36,7 @@ export const fetchUsers = (page = 1, pageSize = 10, search = '', departmentFilte
 
         const res = await response.json();
         dispatch(fetchUsersSuccess(res));
-        return { ok: true, data: res.data };
+        return { ok: true, data: res.data ?? res };
     } catch (error) {
         dispatch(fetchUsersFailure(error.message));
         return { ok: false, error: error.message };

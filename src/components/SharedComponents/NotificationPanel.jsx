@@ -5,8 +5,10 @@ import {
     fetchNotificationListData,
     fetchUpdateNotificationStatusData,
 } from "../../states/NotificationState/Action";
+import { getNotificationRoute, isUnreadStatus, READ_STATUS } from "../../GlobalFunction/notificationTypes";
 
-const NotificationPanel = ({ userId }) => {
+// userRole: the user's role ID, used to pick the page a notification opens
+const NotificationPanel = ({ userId, userRole }) => {
     const dispatch = useDispatch();
     const navigate = useNavigate();
 
@@ -57,16 +59,26 @@ const NotificationPanel = ({ userId }) => {
 
     const handleNotificationClick = (data) => {
         const typeOfNotification = data?.TypeOfNotification;
-        
-        switch (typeOfNotification) {
-            case "StudentOnlineApp":
-                dispatch(fetchUpdateNotificationStatusData(data?.NotificationId));
-                navigate(`/admission/studentappform?AppId=${data?.SenderId}`);
-                break;
 
-            default:
-                return;
-        };
+        // Mark as read (any type), once. The unread count drops only for a notification that was unread.
+        if (isUnreadStatus(data?.ActiveStatus) && data?.NotificationId) {
+            dispatch(fetchUpdateNotificationStatusData(data.NotificationId));
+            setNotifications((prev) =>
+                prev.map((n) =>
+                    n.NotificationId === data.NotificationId ? { ...n, ActiveStatus: READ_STATUS } : n
+                )
+            );
+        }
+
+        // StudentOnlineApp: opens one application, the ID is the stored SenderId
+        if (typeOfNotification === "StudentOnlineApp") {
+            navigate(`/admission/studentappform?AppId=${data?.SenderId}`);
+            return;
+        }
+
+        // Registered types (notificationTypes.js): the page depends on the user's role
+        const route = getNotificationRoute(typeOfNotification, userRole);
+        if (route) navigate(route);
     };
 
     return (
@@ -80,9 +92,9 @@ const NotificationPanel = ({ userId }) => {
                     <span className="text-xs text-gray-500">
                         Showing {notifications.length} of {totalCount} total
                     </span>
-                    {notifications.filter(n => n.ActiveStatus === "P").length > 0 && (
+                    {notifications.filter(n => isUnreadStatus(n.ActiveStatus)).length > 0 && (
                         <span className="text-xs text-blue-600 font-semibold">
-                            {notifications.filter(n => n.ActiveStatus === "P").length} unread
+                            {notifications.filter(n => isUnreadStatus(n.ActiveStatus)).length} unread
                         </span>
                     )}
                 </div>
@@ -96,7 +108,7 @@ const NotificationPanel = ({ userId }) => {
                     <div className="p-4 text-gray-500">No notifications</div>
                 ) : (
                     notifications.map((notification) => {
-                        const isUnread = notification.ActiveStatus === "P";
+                        const isUnread = isUnreadStatus(notification.ActiveStatus);
 
                         return (
                             <div

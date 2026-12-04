@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import Breadcrumb from "../../components/SharedComponents/Breadcrumb";
-import AnnouncementComponent from "../../components/AdmissionComponents/AnnouncementComponent";
+import AnnouncementDashboardWidget from "../../components/SharedComponents/AnnouncementDashboardWidget";
 
 const Dashboard = () => {
     useEffect(() => {
@@ -24,7 +24,7 @@ const Dashboard = () => {
                                     Welcome to Teacher Portal Dashboard
                                 </h2>
                             </div>
-                            <AnnouncementComponent />
+                            <AnnouncementDashboardWidget />
                         </div>
                     </section></div>);
 };

@@ -1,16 +1,18 @@
 import { useEffect, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import DataTable from "react-data-table-component";
-import { FaEye, FaEdit, FaTrash } from "react-icons/fa";
+import { FaEye, FaEdit, FaTrash, FaUserEdit } from "react-icons/fa";
 import ModalComponent from "../ButtonsComponents/ModalComponent";
 import SchoolYearDropdown from '../ButtonsComponents/SchoolYearDropdown';
 import {
     fetchGetStudentSectionListData,
-} from "../../states/SruState/Action";
+} from "../../states/AcademicState/Action";
 
-const SectionCreatedDataTable = () => {
+// readOnly: hide Edit/Delete (used by SRU, which can't change sections created by Academics)
+// onManageStudents: when given, shows a "Manage Students" button that passes the row back
+const SectionCreatedDataTable = ({ readOnly = false, onManageStudents }) => {
     const dispatch = useDispatch();
-    const studentSectionListState = useSelector((state) => state.sru.studentSectionListState || {});
+    const studentSectionListState = useSelector((state) => state.academic.studentSectionListState || {});
     const studentList = studentSectionListState.data.data || [];
     const studentTableTotalRows = studentSectionListState.data.totalRecords || 0;
     const studentTableLoading = studentSectionListState.loading || false;
@@ -108,20 +110,33 @@ const SectionCreatedDataTable = () => {
                     >
                         <FaEye size={18} />
                     </button>
-                    <button
-                        onClick={() => handleEdit(row)}
-                        className="text-green-600 hover:text-green-800 p-1"
-                        title="Edit Section"
-                    >
-                        <FaEdit size={18} />
-                    </button>
-                    <button
-                        onClick={() => handleDelete(row)}
-                        className="text-red-600 hover:text-red-800 p-1"
-                        title="Delete Section"
-                    >
-                        <FaTrash size={18} />
-                    </button>
+                    {onManageStudents && (
+                        <button
+                            onClick={() => onManageStudents(row)}
+                            className="text-green-600 hover:text-green-800 p-1"
+                            title="Manage Students"
+                        >
+                            <FaUserEdit size={18} />
+                        </button>
+                    )}
+                    {!readOnly && (
+                        <>
+                            <button
+                                onClick={() => handleEdit(row)}
+                                className="text-green-600 hover:text-green-800 p-1"
+                                title="Edit Section"
+                            >
+                                <FaEdit size={18} />
+                            </button>
+                            <button
+                                onClick={() => handleDelete(row)}
+                                className="text-red-600 hover:text-red-800 p-1"
+                                title="Delete Section"
+                            >
+                                <FaTrash size={18} />
+                            </button>
+                        </>
+                    )}
                 </div>
             ),
             ignoreRowClick: true,

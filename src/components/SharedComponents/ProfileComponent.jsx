@@ -1,160 +1,269 @@
-import React from 'react';
-import { Mail, Phone, MapPin, Briefcase, Camera, Shield, Calendar } from 'lucide-react';
+import { useEffect, useMemo, useState } from "react";
+import { useDispatch, useSelector } from "react-redux";
+import { Mail, Phone, MapPin, Briefcase, Camera, Shield, Calendar, Eye, EyeOff, AlertCircle } from "lucide-react";
+import ModalComponent from "../ButtonsComponents/ModalComponent";
+import { fetchAccountDetails, changePassword } from "../../states/SharedState/Action";
 
-const ProfileComponent = ({ userId }) => {
-    console.log(userId);
+const MIN_PASSWORD_LENGTH = 6;
+const NOT_SET = "Not set";
+const EMPTY_PASSWORD_FORM = { currentPassword: "", newPassword: "", confirmPassword: "" };
 
-    // Mock data - You will eventually fetch this from your C# backend
-    const employee = {
-        firstName: "Admission",
-        lastName: "Admin",
-        role: "Admissions Officer",
-        department: "Registrar & Admissions",
-        email: "admission@ess.edu.ph",
-        phone: "+63 912 345 6789",
-        location: "Dasmariñas Campus",
-        joinDate: "August 2021",
-        avatar: "https://ui-avatars.com/api/?name=Admission+Admin&background=10b981&color=fff&size=128"
+// First non-empty value among the given keys (the API may use camelCase or PascalCase)
+const pick = (source, ...keys) => {
+    for (const key of keys) {
+        const value = source?.[key];
+        if (value !== undefined && value !== null && String(value).trim() !== "") return value;
+    }
+    return undefined;
+};
+
+const formatMonthYear = (value) => {
+    if (!value) return NOT_SET;
+    const date = new Date(value);
+    return isNaN(date) ? NOT_SET : date.toLocaleDateString("en-PH", { month: "long", year: "numeric" });
+};
+
+// Build the profile view from the API response, falling back to the saved login session
+const buildProfile = (api, stored) => {
+    const roles = pick(api, "roles", "Roles") || [];
+    const primaryRole = roles.find((r) => r.isPrimaryRole ?? r.IsPrimaryRole) || roles[0];
+
+    const firstName = pick(api, "fname", "Fname") ?? pick(stored, "Fname") ?? "";
+    const lastName = pick(api, "lname", "Lname") ?? pick(stored, "Lname") ?? "";
+    const fullName = `${firstName} ${lastName}`.trim() || NOT_SET;
+
+    return {
+        fullName,
+        initials: `${firstName[0] || ""}${lastName[0] || ""}`.toUpperCase() || "?",
+        role:
+            pick(primaryRole, "userRoleName", "UserRoleName") ??
+            pick(api, "userRole", "UserRole", "position", "Position") ??
+            pick(stored, "UserRole") ??
+            NOT_SET,
+        department: pick(api, "departmentName", "DepartmentName", "department", "Department") ?? NOT_SET,
+        email: pick(api, "email", "Email") ?? pick(stored, "Email") ?? NOT_SET,
+        phone: pick(api, "mobileNo", "MobileNo", "phone", "Phone", "contactNo", "ContactNo") ?? NOT_SET,
+        location: pick(api, "campusName", "CampusName", "location", "Location") ?? NOT_SET,
+        joinDate: formatMonthYear(pick(api, "dateHired", "DateHired", "joinDate", "JoinDate", "dateCreated", "DateCreated")),
+        avatar: pick(api, "avatar", "Avatar", "profileImage", "ProfileImage"),
+    };
+};
+
+// One labelled row with an icon (used in the info cards)
+const InfoRow = ({ icon: Icon, tint, iconColor, label, value }) => (
+    <div className="flex items-start gap-3">
+        <div className={`w-10 h-10 ${tint} rounded-xl flex items-center justify-center flex-shrink-0`}>
+            <Icon className={`w-5 h-5 ${iconColor}`} />
+        </div>
+        <div className="flex-1 min-w-0">
+            <p className="text-xs font-medium text-gray-500 mb-0.5">{label}</p>
+            <p className="text-sm text-gray-900 break-words">{value}</p>
+        </div>
+    </div>
+);
+
+// Password input with a show/hide toggle
+const PasswordInput = ({ label, value, onChange, autoComplete }) => {
+    const [visible, setVisible] = useState(false);
+    return (
+        <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1.5">{label}</label>
+            <div className="relative">
+                <input
+                    type={visible ? "text" : "password"}
+                    value={value}
+                    onChange={onChange}
+                    autoComplete={autoComplete}
+                    className="w-full px-4 py-2.5 pr-11 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                />
+                <button
+                    type="button"
+                    onClick={() => setVisible((v) => !v)}
+                    className="absolute inset-y-0 right-0 px-3 text-gray-400 hover:text-gray-600"
+                    aria-label={visible ? "Hide password" : "Show password"}
+                    tabIndex={-1}
+                >
+                    {visible ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
+            </div>
+        </div>
+    );
+};
+
+const ProfileComponent = () => {
+    const dispatch = useDispatch();
+
+    const { accountDetailsState = { loading: false, data: null, error: "" }, changePasswordState = { loading: false } } =
+        useSelector((state) => state.shared || {});
+
+    const [stored] = useState(() => {
+        try {
+            return JSON.parse(localStorage.getItem("userData") || "null");
+        } catch {
+            return null;
+        }
+    });
+
+    // Change password modal
+    const [passwordModalOpen, setPasswordModalOpen] = useState(false);
+    const [passwordForm, setPasswordForm] = useState(EMPTY_PASSWORD_FORM);
+    const [passwordError, setPasswordError] = useState("");
+    const [resultModal, setResultModal] = useState({ isOpen: false, message: "" });
+
+    const loadAccount = () => dispatch(fetchAccountDetails());
+
+    useEffect(() => {
+        dispatch(fetchAccountDetails());
+    }, [dispatch]);
+
+    const profile = useMemo(() => buildProfile(accountDetailsState.data, stored), [accountDetailsState.data, stored]);
+    const avatarUrl =
+        profile.avatar ||
+        `https://ui-avatars.com/api/?name=${encodeURIComponent(profile.fullName)}&background=10b981&color=fff&size=128`;
+
+    // ── Change password ──────────────────────────────────────────────────────
+    const openPasswordModal = () => {
+        setPasswordForm(EMPTY_PASSWORD_FORM);
+        setPasswordError("");
+        setPasswordModalOpen(true);
+    };
+
+    const closePasswordModal = () => {
+        if (changePasswordState.loading) return;
+        setPasswordModalOpen(false);
+        setPasswordForm(EMPTY_PASSWORD_FORM);
+        setPasswordError("");
+    };
+
+    const updateField = (field) => (e) => {
+        setPasswordForm((prev) => ({ ...prev, [field]: e.target.value }));
+        setPasswordError("");
+    };
+
+    const validatePasswordForm = () => {
+        const { currentPassword, newPassword, confirmPassword } = passwordForm;
+        if (!currentPassword || !newPassword || !confirmPassword) return "Please fill in all fields.";
+        if (newPassword.length < MIN_PASSWORD_LENGTH) return `New password must be at least ${MIN_PASSWORD_LENGTH} characters.`;
+        if (newPassword === currentPassword) return "New password must be different from the current password.";
+        if (newPassword !== confirmPassword) return "New password and confirmation do not match.";
+        return "";
+    };
+
+    const handleChangePassword = async () => {
+        if (changePasswordState.loading) return;
+
+        const validationError = validatePasswordForm();
+        if (validationError) {
+            setPasswordError(validationError);
+            return;
+        }
+
+        const result = await dispatch(changePassword(passwordForm));
+        if (result.ok) {
+            setPasswordModalOpen(false);
+            setPasswordForm(EMPTY_PASSWORD_FORM);
+            setPasswordError("");
+            setResultModal({ isOpen: true, message: result.message || "Your password was changed successfully." });
+        } else {
+            setPasswordError(result.error || "Failed to change password. Please try again.");
+        }
     };
 
     return (
-        <div className="mx-auto p-4 md:p-6 lg:p-8">
-            
-            {/* Modern Header Section - No Cover Photo */}
-            <div className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
-                
-                {/* Avatar & Basic Info */}
-                <div className="px-6 sm:px-10 py-8">
-                    <div className="flex flex-col sm:flex-row items-center sm:items-start gap-6">
-                        {/* Profile Image with Edit Button */}
-                        <div className="relative group flex-shrink-0">
-                            <div className="relative w-28 h-28">
-                                <img 
-                                    src={employee.avatar} 
-                                    alt="Profile" 
-                                    className="w-full h-full rounded-2xl shadow-md bg-white object-cover ring-2 ring-gray-100"
-                                />
-                                <button className="absolute inset-0 bg-black/40 backdrop-blur-sm rounded-2xl opacity-0 group-hover:opacity-100 transition-all duration-200 flex items-center justify-center">
-                                    <Camera className="w-6 h-6 text-white" />
-                                </button>
-                            </div>
-                        </div>
-                        
-                        {/* Name and Role */}
-                        <div className="flex-1 text-center sm:text-left space-y-2">
-                            <h1 className="text-2xl sm:text-3xl font-bold text-gray-900">
-                                {employee.firstName} {employee.lastName}
-                            </h1>
-                            <div className="flex items-center justify-center sm:justify-start gap-2 text-green-600">
-                                <Briefcase className="w-4 h-4" />
-                                <p className="text-sm font-medium">
-                                    {employee.role}
-                                </p>
-                            </div>
-                            <p className="text-sm text-gray-500">
-                                {employee.department}
-                            </p>
-                        </div>
+        <div className="flex flex-col flex-1 gap-6 w-full">
+            {accountDetailsState.error && (
+                <div className="flex items-center justify-between gap-3 bg-red-50 border border-red-200 text-red-700 text-sm rounded-xl px-4 py-3">
+                    <span className="flex items-center gap-2">
+                        <AlertCircle className="w-4 h-4 flex-shrink-0" />
+                        Couldn't load your account details. {accountDetailsState.error}
+                    </span>
+                    <button type="button" onClick={loadAccount} className="font-semibold underline hover:text-red-800">
+                        Retry
+                    </button>
+                </div>
+            )}
 
-                        {/* Edit Profile Button */}
-                        <div className="flex items-start flex-shrink-0">
-                            <button className="bg-green-600 hover:bg-green-700 text-white px-6 py-2.5 rounded-xl text-sm font-semibold transition-all shadow-sm hover:shadow-md">
-                                Edit Profile
+            {/* Header: avatar, name and role */}
+            <div className={`bg-white rounded-2xl shadow-sm border border-gray-100 px-6 sm:px-10 py-8 ${accountDetailsState.loading ? "animate-pulse" : ""}`}>
+                <div className="flex flex-col sm:flex-row items-center sm:items-start gap-6">
+                    <div className="relative group flex-shrink-0">
+                        <div className="relative w-28 h-28">
+                            <img
+                                src={avatarUrl}
+                                alt={`${profile.fullName} avatar`}
+                                className="w-full h-full rounded-2xl shadow-md bg-white object-cover ring-2 ring-gray-100"
+                            />
+                            <button
+                                type="button"
+                                className="absolute inset-0 bg-black/40 backdrop-blur-sm rounded-2xl opacity-0 group-hover:opacity-100 transition-all duration-200 flex items-center justify-center"
+                            >
+                                <Camera className="w-6 h-6 text-white" />
                             </button>
                         </div>
+                    </div>
+
+                    <div className="flex-1 min-w-0 text-center sm:text-left space-y-2">
+                        <h1 className="text-2xl sm:text-3xl font-bold text-gray-900 break-words">{profile.fullName}</h1>
+                        <div className="flex items-center justify-center sm:justify-start gap-2 text-green-600">
+                            <Briefcase className="w-4 h-4" />
+                            <p className="text-sm font-medium">{profile.role}</p>
+                        </div>
+                        <p className="text-sm text-gray-500">{profile.department}</p>
+                    </div>
+
+                    <div className="flex items-start flex-shrink-0">
+                        <button
+                            type="button"
+                            className="bg-green-600 hover:bg-green-700 text-white px-6 py-2.5 rounded-xl text-sm font-semibold transition-all shadow-sm hover:shadow-md"
+                        >
+                            Edit Profile
+                        </button>
                     </div>
                 </div>
             </div>
 
-            {/* Two-Column Layout for Details */}
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 mt-6">
-                
-                {/* Left Column: Quick Info */}
-                <div className="lg:col-span-1 space-y-6">
-                    <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-6">
-                        <h3 className="text-base font-semibold text-gray-900 mb-5">
-                            Contact Information
-                        </h3>
+            {/* Details fill the remaining screen height */}
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 flex-1">
+                <div className="lg:col-span-1 flex flex-col gap-6">
+                    <div className="flex-1 bg-white rounded-2xl shadow-sm border border-gray-100 p-6">
+                        <h3 className="text-base font-semibold text-gray-900 mb-5">Contact Information</h3>
                         <div className="space-y-4">
-                            <div className="flex items-start gap-3">
-                                <div className="w-10 h-10 bg-green-50 rounded-xl flex items-center justify-center flex-shrink-0">
-                                    <Mail className="w-5 h-5 text-green-600" />
-                                </div>
-                                <div className="flex-1 min-w-0">
-                                    <p className="text-xs font-medium text-gray-500 mb-0.5">Email</p>
-                                    <p className="text-sm text-gray-900 truncate">{employee.email}</p>
-                                </div>
-                            </div>
-                            <div className="flex items-start gap-3">
-                                <div className="w-10 h-10 bg-blue-50 rounded-xl flex items-center justify-center flex-shrink-0">
-                                    <Phone className="w-5 h-5 text-blue-600" />
-                                </div>
-                                <div className="flex-1 min-w-0">
-                                    <p className="text-xs font-medium text-gray-500 mb-0.5">Phone</p>
-                                    <p className="text-sm text-gray-900">{employee.phone}</p>
-                                </div>
-                            </div>
-                            <div className="flex items-start gap-3">
-                                <div className="w-10 h-10 bg-purple-50 rounded-xl flex items-center justify-center flex-shrink-0">
-                                    <MapPin className="w-5 h-5 text-purple-600" />
-                                </div>
-                                <div className="flex-1 min-w-0">
-                                    <p className="text-xs font-medium text-gray-500 mb-0.5">Location</p>
-                                    <p className="text-sm text-gray-900">{employee.location}</p>
-                                </div>
-                            </div>
+                            <InfoRow icon={Mail} tint="bg-green-50" iconColor="text-green-600" label="Email" value={profile.email} />
+                            <InfoRow icon={Phone} tint="bg-blue-50" iconColor="text-blue-600" label="Phone" value={profile.phone} />
+                            <InfoRow icon={MapPin} tint="bg-purple-50" iconColor="text-purple-600" label="Location" value={profile.location} />
                         </div>
                     </div>
 
-                    <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-6">
-                        <h3 className="text-base font-semibold text-gray-900 mb-5">
-                            Employment Details
-                        </h3>
+                    <div className="flex-1 bg-white rounded-2xl shadow-sm border border-gray-100 p-6">
+                        <h3 className="text-base font-semibold text-gray-900 mb-5">Employment Details</h3>
                         <div className="space-y-4">
-                            <div className="flex items-start gap-3">
-                                <div className="w-10 h-10 bg-indigo-50 rounded-xl flex items-center justify-center flex-shrink-0">
-                                    <Shield className="w-5 h-5 text-indigo-600" />
-                                </div>
-                                <div className="flex-1 min-w-0">
-                                    <p className="text-xs font-medium text-gray-500 mb-0.5">Department</p>
-                                    <p className="text-sm text-gray-900">{employee.department}</p>
-                                </div>
-                            </div>
-                            <div className="flex items-start gap-3">
-                                <div className="w-10 h-10 bg-orange-50 rounded-xl flex items-center justify-center flex-shrink-0">
-                                    <Calendar className="w-5 h-5 text-orange-600" />
-                                </div>
-                                <div className="flex-1 min-w-0">
-                                    <p className="text-xs font-medium text-gray-500 mb-0.5">Join Date</p>
-                                    <p className="text-sm text-gray-900">{employee.joinDate}</p>
-                                </div>
-                            </div>
+                            <InfoRow icon={Shield} tint="bg-indigo-50" iconColor="text-indigo-600" label="Department" value={profile.department} />
+                            <InfoRow icon={Calendar} tint="bg-orange-50" iconColor="text-orange-600" label="Join Date" value={profile.joinDate} />
                         </div>
                     </div>
                 </div>
 
-                {/* Right Column: Security & Access */}
-                <div className="lg:col-span-2 bg-white rounded-2xl shadow-sm border border-gray-100 p-6">
-                    
-                    <div className="space-y-6">
-                        <div>
-                            <h3 className="text-lg font-semibold text-gray-900 mb-2">Security & Access</h3>
-                            <p className="text-sm text-gray-500">
-                                Manage your account security settings and password
-                            </p>
-                        </div>
+                <div className="lg:col-span-2 flex flex-col bg-white rounded-2xl shadow-sm border border-gray-100 p-6">
+                    <div>
+                        <h3 className="text-lg font-semibold text-gray-900 mb-2">Security & Access</h3>
+                        <p className="text-sm text-gray-500">Manage your account security settings and password</p>
+                    </div>
 
-                        <div className="border-t border-gray-100 pt-6">
-                            <h4 className="text-base font-semibold text-gray-900 mb-2">Password Management</h4>
-                            <p className="text-sm text-gray-600 leading-relaxed mb-4">
-                                Ensure your account is using a long, random password to stay secure.
-                            </p>
-                            <button className="bg-gray-900 hover:bg-gray-800 text-white px-5 py-2.5 rounded-xl text-sm font-semibold transition-all shadow-sm hover:shadow-md">
-                                Change Password
-                            </button>
-                        </div>
+                    <div className="border-t border-gray-100 mt-6 pt-6">
+                        <h4 className="text-base font-semibold text-gray-900 mb-2">Password Management</h4>
+                        <p className="text-sm text-gray-600 leading-relaxed mb-4">
+                            Ensure your account is using a long, random password to stay secure.
+                        </p>
+                        <button
+                            type="button"
+                            onClick={openPasswordModal}
+                            className="bg-gray-900 hover:bg-gray-800 text-white px-5 py-2.5 rounded-xl text-sm font-semibold transition-all shadow-sm hover:shadow-md"
+                        >
+                            Change Password
+                        </button>
+                    </div>
 
-                        {/* Security Info */}
+                    <div className="mt-auto pt-6">
                         <div className="bg-amber-50 border border-amber-200 rounded-xl p-4">
                             <div className="flex gap-3">
                                 <Shield className="w-5 h-5 text-amber-600 flex-shrink-0 mt-0.5" />
@@ -168,8 +277,63 @@ const ProfileComponent = ({ userId }) => {
                         </div>
                     </div>
                 </div>
-
             </div>
+
+            {/* Change password modal */}
+            <ModalComponent
+                isOpen={passwordModalOpen}
+                onClose={closePasswordModal}
+                title="Change Password"
+                body={
+                    <form
+                        className="space-y-4 text-left"
+                        onSubmit={(e) => {
+                            e.preventDefault();
+                            handleChangePassword();
+                        }}
+                    >
+                        <PasswordInput
+                            label="Current Password"
+                            value={passwordForm.currentPassword}
+                            onChange={updateField("currentPassword")}
+                            autoComplete="current-password"
+                        />
+                        <PasswordInput
+                            label="New Password"
+                            value={passwordForm.newPassword}
+                            onChange={updateField("newPassword")}
+                            autoComplete="new-password"
+                        />
+                        <PasswordInput
+                            label="Confirm New Password"
+                            value={passwordForm.confirmPassword}
+                            onChange={updateField("confirmPassword")}
+                            autoComplete="new-password"
+                        />
+                        <p className="text-xs text-gray-500">Use at least {MIN_PASSWORD_LENGTH} characters.</p>
+                        {passwordError && <p className="text-sm text-red-600">{passwordError}</p>}
+                        <button type="submit" className="hidden" aria-hidden="true" tabIndex={-1} />
+                    </form>
+                }
+                buttons={[
+                    {
+                        label: changePasswordState.loading ? "Updating..." : "Update Password",
+                        type: "green",
+                        onClick: handleChangePassword,
+                        closeOnClick: false,
+                    },
+                    { label: "Cancel", type: "red", onClick: closePasswordModal, closeOnClick: false },
+                ]}
+            />
+
+            {/* Success modal */}
+            <ModalComponent
+                isOpen={resultModal.isOpen}
+                onClose={() => setResultModal({ isOpen: false, message: "" })}
+                title={<span className="text-green-700">Password Changed</span>}
+                body={resultModal.message}
+                buttons={[{ label: "OK", type: "green" }]}
+            />
         </div>
     );
 };

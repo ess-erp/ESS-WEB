@@ -10,6 +10,7 @@ import {
     CREATE_INVENTORY_STOCK_REQUEST, CREATE_INVENTORY_STOCK_SUCCESS, CREATE_INVENTORY_STOCK_FAILURE,
     // Supplier
     FETCH_GET_SUPPLIER_REQUEST, FETCH_GET_SUPPLIER_SUCCESS, FETCH_GET_SUPPLIER_FAILURE,
+    FETCH_SUPPLIER_LIST_REQUEST, FETCH_SUPPLIER_LIST_SUCCESS, FETCH_SUPPLIER_LIST_FAILURE,
     CREATE_SUPPLIER_REQUEST, CREATE_SUPPLIER_SUCCESS, CREATE_SUPPLIER_FAILURE,
     UPDATE_SUPPLIER_REQUEST, UPDATE_SUPPLIER_SUCCESS, UPDATE_SUPPLIER_FAILURE,
     // RF Number Series
@@ -197,6 +198,28 @@ export const fetchGetSupplierData = (page, pageSize, search, status) => async (d
     }
 };
 
+export const fetchSupplierListRequest = () => ({ type: FETCH_SUPPLIER_LIST_REQUEST });
+export const fetchSupplierListSuccess = (data) => ({ type: FETCH_SUPPLIER_LIST_SUCCESS, payload: data });
+export const fetchSupplierListFailure = (error) => ({ type: FETCH_SUPPLIER_LIST_FAILURE, payload: error });
+// Full supplier list for dropdowns (no pagination)
+export const fetchSupplierListData = (search = '') => async (dispatch) => {
+    dispatch(fetchSupplierListRequest());
+    try {
+        const token = getToken();
+        const url = `${baseUrl}/purchasing/get-supplier-list?search=${encodeURIComponent(search)}`;
+        const response = await fetch(url, { method: 'GET', headers: authHeaders(token) });
+        if (!response.ok) {
+            const errorData = await response.json().catch(() => ({}));
+            throw new Error(errorData.message || `HTTP error! status: ${response.status}`);
+        }
+        const res = await response.json();
+        dispatch(fetchSupplierListSuccess(res));
+        return { ok: true, data: res.data ?? res };
+    } catch (error) {
+        dispatch(fetchSupplierListFailure(error.message));
+        return { ok: false, error: error.message };
+    }
+};
 export const createSupplierRequest = () => ({ type: CREATE_SUPPLIER_REQUEST });
 export const createSupplierSuccess = (data) => ({ type: CREATE_SUPPLIER_SUCCESS, payload: data });
 export const createSupplierFailure = (error) => ({ type: CREATE_SUPPLIER_FAILURE, payload: error });

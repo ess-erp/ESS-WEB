@@ -1,4 +1,4 @@
-﻿import React, { useEffect, useState } from "react";
+﻿import React, { useEffect } from "react";
 import Breadcrumb from "../../components/SharedComponents/Breadcrumb";
 import SummarySheetDataTable from "../../components/SruComponents/SummarySheetDataTable";
 
@@ -16,14 +16,14 @@ const SummarySheet = () => {
 
     return (
 
-        <div className="flex-1 h-screen bg-gray-50 px-6 py-4">
+        <div className="flex-1 min-h-screen bg-gray-50 px-6 py-4">
                 <div className="mb-4">
                     <Breadcrumb items={breadcrumbItems} />
                     <h2 className="text-sm font-bold text-black mt-2">Summary Sheet Report</h2>
                 </div>
 
-                <section className="flex items-center justify-center h-[calc(100%-5rem)]">
-                    <div className="flex flex-col space-y-4 h-full w-full">
+                <section className="flex justify-center">
+                    <div className="flex flex-col space-y-4 w-full">
                         {/* <div className="flex justify-center">
                             <h1 className="text-sm font-bold text-green-700 mt-2">
                                 Welcome to Admission Dashboard
@@ -37,7 +37,7 @@ const SummarySheet = () => {
                         </div>
                         <div className="bg-blue-50 border border-blue-400 text-blue-700 px-4 py-3 rounded relative" role="alert">
                             <strong className="font-bold">Note: </strong>
-                            <span className="block sm:inline">Please click the button below to view the table.</span>
+                            <span className="block sm:inline">Fill in the filters below and click "Generate Summary Sheet" to view the PDF.</span>
                         </div>
                         <div>
                             <SummarySheetDataTable />

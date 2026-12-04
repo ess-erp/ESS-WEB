@@ -12,6 +12,7 @@ import {
     FETCH_UPDATE_NOTIFICATION_STATUS_SUCCESS,
     FETCH_UPDATE_NOTIFICATION_STATUS_FAILURE,
 } from "./ActionType";
+import { isUnreadStatus } from "../../GlobalFunction/notificationTypes";
 
 const initialState = {
     notifications: [],     // unified source of truth
@@ -108,7 +109,7 @@ const notificationReducer = (state = initialState, action) => {
             return {
                 ...state,
                 notifications: list,
-                unreadCount: list.filter(n => n.ActiveStatus === "P").length,
+                unreadCount: list.filter(n => isUnreadStatus(n.ActiveStatus)).length,
                 notificationState: {
                     loading: false,
                     error: '',

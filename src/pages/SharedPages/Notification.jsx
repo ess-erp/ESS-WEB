@@ -27,7 +27,7 @@ const Notification = () => {
                         <div className="flex flex-col space-y-4 h-full w-full">
                             <div className="flex justify-center">
                             </div>
-                            <NotificationPanel userId={userId} />
+                            <NotificationPanel userId={userId} userRole={user?.UserRoleId} />
                         </div>
                     </section></div>);
 };

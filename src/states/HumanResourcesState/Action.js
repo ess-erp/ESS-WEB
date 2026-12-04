@@ -231,7 +231,7 @@ export const fetchEmployeeOnlineAppData = (startDate, endDate, userRoleId, statu
         const url = `${baseUrl}/hr/employee-online-app?startDate=${startDate}&endDate=${endDate}&userRoleId=${userRoleId}&status=${status}&page=${page}&pageSize=${pageSize}&search=${search}`;
 
         const response = await fetch(url, {
-            method: 'POST',
+            method: 'GET',
             headers: {
                 'Content-Type': 'application/json',
                 'Authorization': `Bearer ${token}`
@@ -260,7 +260,7 @@ export const fetchEmployeeApplicationInfoData = (employeeAppId) => async (dispat
         const url = `${baseUrl}/hr/get-employee-application-information?employeeAppId=${employeeAppId}`;
 
         const response = await fetch(url, {
-            method: 'POST',
+            method: 'GET',
             headers: {
                 'Content-Type': 'application/json',
                 'Authorization': `Bearer ${token}`
@@ -666,26 +666,33 @@ export const fetchEmployeeList = (page = 1, pageSize = 10, search = '', departme
     dispatch(fetchEmployeesRequest());
     try {
         const token = getToken();
-        const res = await fetch(`${baseUrl}/hr/get-all-employees`, {
+
+        // A browser cannot send a body with a GET (fetch throws "Request with GET/HEAD method cannot have body"
+        // before any request is made), so the filters go in the query string, the same way searchEmployees does.
+        let url = `${baseUrl}/hr/get-all-employees?page=${page}&pageSize=${pageSize}&search=${encodeURIComponent(search ?? '')}`;
+        if (departmentId !== null && departmentId !== undefined) {
+            url += `&departmentId=${departmentId}`;
+        }
+        if (status !== null && status !== undefined && status !== '') {
+            url += `&status=${encodeURIComponent(status)}`;
+        }
+
+        const res = await fetch(url, {
             method: 'GET',
-            headers: {
-                'Content-Type': 'application/json',
-                Authorization: `Bearer ${token}`,
-            },
-            body: JSON.stringify({
-                page,
-                pageSize,
-                search,
-                departmentId,
-                status,
-            }),
+            headers: { Authorization: `Bearer ${token}` },
         });
+
+        if (!res.ok) {
+            const errorData = await res.json().catch(() => ({}));
+            throw new Error(errorData.message || `HTTP error! status: ${res.status}`);
+        }
+
         const data = await res.json();
         dispatch(fetchEmployeesSuccess(data));
         return { ok: true, data: data.data ?? data, totalRecords: data.totalRecords ?? 0 };
     } catch (err) {
         dispatch(fetchEmployeesFailure(err.message));
-        return { ok: false, err };
+        return { ok: false, error: err.message };
     }
 };
 

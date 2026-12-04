@@ -68,16 +68,22 @@ const superAdminReducer = (state = initialState, action) => {
                 ...state,
                 usersState: { loading: true, data: [], error: '', totalRecords: 0 }
             };
-        case FETCH_USERS_SUCCESS:
+        case FETCH_USERS_SUCCESS: {
+            // Backend returns SuperAdminUserListDto { users, totalRecords, currentPage, pageSize },
+            // either directly or wrapped in { data: ... }
+            const payload = action.payload || {};
+            const body = payload.data && !Array.isArray(payload.data) ? payload.data : payload;
+            const users = body.users ?? body.Users ?? (Array.isArray(payload.data) ? payload.data : []);
             return {
                 ...state,
                 usersState: {
                     loading: false,
-                    data: action.payload.data || [],
+                    data: Array.isArray(users) ? users : [],
                     error: '',
-                    totalRecords: action.payload.totalCount || action.payload.totalRecords || 0
+                    totalRecords: body.totalRecords ?? body.TotalRecords ?? payload.totalCount ?? 0
                 }
             };
+        }
         case FETCH_USERS_FAILURE:
             return {
                 ...state,

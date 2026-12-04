@@ -5,7 +5,11 @@ import { useNavigate } from 'react-router-dom';
 import {
   fetchUpdateNotificationStatusData,
 } from "../../states/NotificationState/Action";
+import { NOTIFICATION_TYPES } from "../../GlobalFunction/notificationTypes";
 
+// Types that are always clickable (no ID needed). Types registered in NOTIFICATION_TYPES are
+// clickable only when the toast carries a page for this role (action.url).
+const CLICKABLE_TYPES = ['CANCELLATION_APPROVED', 'CANCELLATION_DECLINED', 'CANCELLATION_REQUEST'];
 
 const NotificationToast = ({ toastData }) => {
   console.log(toastData);
@@ -22,12 +26,21 @@ const NotificationToast = ({ toastData }) => {
 
   const typeOfNotification = toastData?.TypeOfNotification || toastData?.typeOfNotification;
 
+  // New types (see notificationTypes.js): the page for this user's role, built by SignalRListener
+  const notificationId = toastData?.NotificationId ?? toastData?.notificationId;
+  const actionUrl = toastData?.action?.url;
+  const hasActionLink = Boolean(NOTIFICATION_TYPES[typeOfNotification] && actionUrl);
+
   const handleToastClick = () => {
-    // Notification types that are always clickable
-    const clickableTypes = ['CANCELLATION_APPROVED', 'CANCELLATION_DECLINED', 'CANCELLATION_REQUEST'];
-    
+    // Registered types: mark read, then open the page
+    if (hasActionLink) {
+      if (notificationId) dispatch(fetchUpdateNotificationStatusData(notificationId));
+      navigate(actionUrl);
+      return;
+    }
+
     // Handle different notification types with their respective IDs or clickable types
-    if (!appId && !journalId && !orNumber && !clickableTypes.includes(typeOfNotification)) return;
+    if (!appId && !journalId && !orNumber && !CLICKABLE_TYPES.includes(typeOfNotification)) return;
 
     switch (typeOfNotification) {
       case "StudentOnlineApp":
@@ -45,7 +58,7 @@ const NotificationToast = ({ toastData }) => {
       case "CANCELLATION_APPROVED":
       case "CANCELLATION_DECLINED":
         dispatch(fetchUpdateNotificationStatusData(toastData?.notificationId));
-        navigate(`/cashier/transaction-history`);
+        navigate(`/cashier/transactionhistory`);
         break;
 
       case "CANCELLATION_REQUEST":
@@ -61,8 +74,7 @@ const NotificationToast = ({ toastData }) => {
   };
 
   // Determine if notification is clickable
-  const clickableTypes = ['CANCELLATION_APPROVED', 'CANCELLATION_DECLINED', 'CANCELLATION_REQUEST'];
-  const isClickable = appId || journalId || orNumber || clickableTypes.includes(typeOfNotification);
+  const isClickable = appId || journalId || orNumber || CLICKABLE_TYPES.includes(typeOfNotification) || hasActionLink;
 
   return (
     <div className="fixed top-4 right-4 z-[9999] pointer-events-none">

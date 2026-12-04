@@ -1,6 +1,7 @@
 ﻿import { useEffect, useState } from "react";
 import Breadcrumb from "../../components/SharedComponents/Breadcrumb";
 import ListOfStudentDataTable from "../../components/ParentPortalComponents/ListOfStudentDataTable";
+import EnrolledStudentDataTable from "../../components/ParentPortalComponents/EnrolledStudentDataTable";
 import { FaClock, FaCheckCircle } from "react-icons/fa";
 
 const ListOfStudent = () => {
@@ -85,6 +86,9 @@ const ListOfStudent = () => {
                   type="pending"
                   userId={user.UserId}
                 />
+              )}
+              {entryType === "enrolled" && user && (
+                <EnrolledStudentDataTable userId={user.UserId} />
               )}
             </div>
 

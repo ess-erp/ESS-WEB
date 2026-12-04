@@ -1,6 +1,8 @@
 import { useEffect, useState, useCallback } from "react";
 import { useDispatch, useSelector } from "react-redux";
-import { Search, Plus, UserCog } from "lucide-react";
+import { Search, Plus, UserCog, CheckCircle2, AlertTriangle, XCircle } from "lucide-react";
+import ModalComponent from "../../components/ButtonsComponents/ModalComponent";
+import { USER_STATUS, isUserActive } from "../../utils/userStatusUtils";
 import Breadcrumb from "../../components/SharedComponents/Breadcrumb";
 import OutlineBlueBtn from "../../components/ButtonsComponents/OutlineBlueBtn";
 import UserDataTableComponent from "../../components/SuperAdminComponents/UserDataTableComponent";
@@ -43,6 +45,9 @@ const UserMaintenance = () => {
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [editingUser, setEditingUser] = useState(null);
 
+    // Success / warning / error message modal (replaces alert())
+    const [statusModal, setStatusModal] = useState({ isOpen: false, type: "success", title: "", message: "" });
+
     // Form state - match backend DTO fields
     const [formData, setFormData] = useState({
         fname: "",
@@ -71,13 +76,9 @@ const UserMaintenance = () => {
     }, [fetchData]);
 
     // ── Extract display data ─────────────────────────────────────────────────
-    const displayData = Array.isArray(usersState.data?.data)
-        ? usersState.data.data
-        : Array.isArray(usersState.data)
-        ? usersState.data
-        : [];
-
-    const totalRecords = usersState.totalRecords || usersState.data?.totalCount || 0;
+    // The reducer extracts `users` and `totalRecords` from SuperAdminUserListDto
+    const displayData = Array.isArray(usersState.data) ? usersState.data : [];
+    const totalRecords = usersState.totalRecords ?? 0;
 
     // Extract and normalize roles data (handle backend field names)
     const rolesRaw = Array.isArray(rolesState.data?.data)
@@ -94,46 +95,71 @@ const UserMaintenance = () => {
         userCount: role.userCount || role.UserCount || 0
     }));
 
-    const departments = Array.isArray(departmentsState.data?.data)
+    const departmentsRaw = Array.isArray(departmentsState.data?.data)
         ? departmentsState.data.data
         : Array.isArray(departmentsState.data)
         ? departmentsState.data
         : [];
 
+    // Campuses; the backend's `department` filter is a CampusId
+    const departments = departmentsRaw.map(dept => ({
+        id: dept.id ?? dept.campusId ?? dept.CampusId,
+        name: dept.name ?? dept.campusName ?? dept.CampusName,
+    }));
+
     // ── Handlers ─────────────────────────────────────────────────────────────
+    // Normalize roles from the API ({ userRoleId, userRoleName }) to the modal's { id, name } shape
+    const normalizeRoles = (list = []) =>
+        list
+            .map((r) => ({
+                id: r.id ?? r.userRoleId ?? r.UserRoleId,
+                name: r.name ?? r.userRoleName ?? r.UserRoleName,
+                isPrimaryRole: Boolean(r.isPrimaryRole ?? r.IsPrimaryRole),
+            }))
+            .filter((r) => r.id != null);
+
+    // Build the edit form from the user details, falling back to the table row
+    const buildFormData = (details = {}, row = {}) => {
+        const pick = (...keys) => {
+            for (const source of [details, row]) {
+                for (const key of keys) {
+                    if (source?.[key] !== undefined && source[key] !== null && source[key] !== "") {
+                        return source[key];
+                    }
+                }
+            }
+            return undefined;
+        };
+
+        const detailRoles = details.roles || details.Roles;
+        const rowRoles = row.roles || row.Roles;
+
+        return {
+            fname: pick("fname", "Fname") || "",
+            mname: pick("mname", "Mname") || "",
+            lname: pick("lname", "Lname") || "",
+            email: pick("email", "Email") || "",
+            password: "",
+            campusId: pick("campusId", "CampusId") ?? null,
+            roles: normalizeRoles(detailRoles?.length ? detailRoles : rowRoles || []),
+            activeStatus: pick("activeStatus", "ActiveStatus") ?? 1,
+        };
+    };
+
     const handleOpenModal = async (user = null) => {
         if (user) {
             setEditingUser(user);
-            
-            // Fetch full user details if only basic info available
-            if (user.userId || user.id) {
-                const userId = user.userId || user.id;
+
+            // Fetch full user details; fall back to the table row if the request fails
+            const userId = user.userId || user.id;
+            let details = {};
+            if (userId) {
                 const result = await dispatch(fetchUserById(userId));
                 if (result.ok && result.data) {
-                    const userData = result.data;
-                    setFormData({
-                        fname: userData.fname || userData.Fname || "",
-                        mname: userData.mname || userData.Mname || "",
-                        lname: userData.lname || userData.Lname || "",
-                        email: userData.email || "",
-                        password: "",
-                        campusId: userData.campusId || userData.CampusId || null,
-                        roles: userData.roles || [],
-                        activeStatus: userData.activeStatus ?? userData.ActiveStatus ?? 1,
-                    });
+                    details = result.data;
                 }
-            } else {
-                setFormData({
-                    fname: user.fname || user.Fname || "",
-                    mname: user.mname || user.Mname || "",
-                    lname: user.lname || user.Lname || "",
-                    email: user.email || "",
-                    password: "",
-                    campusId: user.campusId || user.CampusId || null,
-                    roles: user.roles || [],
-                    activeStatus: user.activeStatus ?? user.ActiveStatus ?? 1,
-                });
             }
+            setFormData(buildFormData(details, user));
         } else {
             setEditingUser(null);
             setFormData({
@@ -150,74 +176,108 @@ const UserMaintenance = () => {
         setIsModalOpen(true);
     };
 
+    const showStatus = (type, title, message) => {
+        setStatusModal({ isOpen: true, type, title, message });
+    };
+
     const handleSaveUser = async () => {
         // Validation
         if (!formData.fname || !formData.lname || !formData.email) {
-            alert("Please fill in all required fields (First Name, Last Name, Email)");
+            showStatus("warning", "Missing Information", "Please fill in all required fields (First Name, Last Name, Email).");
             return;
         }
 
         if (!editingUser && !formData.password) {
-            alert("Password is required for new users");
+            showStatus("warning", "Missing Information", "Password is required for new users.");
+            return;
+        }
+
+        if (!editingUser && formData.password.length < 6) {
+            showStatus("warning", "Weak Password", "Password must be at least 6 characters.");
             return;
         }
 
         if (!formData.campusId) {
-            alert("Please select a campus");
+            showStatus("warning", "Missing Information", "Please select a campus.");
             return;
         }
 
         if (!formData.roles || formData.roles.length === 0) {
-            alert("Please assign at least one role");
+            showStatus("warning", "Missing Information", "Please assign at least one role.");
             return;
         }
 
-        // Prepare payload matching backend DTO
-        const payload = {
-            fname: formData.fname,
-            mname: formData.mname || "",
-            lname: formData.lname,
-            email: formData.email,
-            campusId: formData.campusId,
-            roleIds: formData.roles.map(r => r.id || r.userRoleId),
-            activeStatus: formData.activeStatus || 1,
-        };
+        const roleIds = formData.roles.map(r => r.id ?? r.userRoleId);
+        const currentUser = JSON.parse(localStorage.getItem("userData") || "null");
 
-        if (!editingUser) {
-            payload.password = formData.password;
-        }
+        // Keep the existing primary role if it's still selected; otherwise the first selected role
+        const primaryRole = formData.roles.find(r => r.isPrimaryRole);
+        const primaryRoleId = primaryRole ? (primaryRole.id ?? primaryRole.userRoleId) : roleIds[0];
 
         let result;
         if (editingUser) {
             const userId = editingUser.userId || editingUser.id;
+
+            // Matches UpdateSuperAdminUserRolesDto (UserId, UserRoleIds, PrimaryRoleId, UpdatedByUserId).
+            // Name, email, campus and status are sent too, but UpdateUserRoles doesn't save them yet.
+            const payload = {
+                userId,
+                userRoleIds: roleIds,
+                primaryRoleId,
+                updatedByUserId: currentUser?.UserId ?? null,
+                fname: formData.fname,
+                mname: formData.mname || "",
+                lname: formData.lname,
+                email: formData.email,
+                campusId: formData.campusId,
+                activeStatus: formData.activeStatus ?? 1,
+            };
             result = await dispatch(updateUser(userId, payload));
         } else {
+            // Matches CreateSuperAdminUserDto (Fname, Mname, Lname, Email, Password, CampusId,
+            // UserRoleIds, PrimaryRoleId, CreatedByUserId). The backend always saves new users as active.
+            const payload = {
+                fname: formData.fname,
+                mname: formData.mname || "",
+                lname: formData.lname,
+                email: formData.email,
+                password: formData.password,
+                campusId: formData.campusId,
+                userRoleIds: roleIds,
+                primaryRoleId,
+                createdByUserId: currentUser?.UserId ?? null,
+            };
             result = await dispatch(createUser(payload));
         }
 
+        // CreateUser returns 200 with this message for a duplicate email, so treat it as a warning
+        if (result.ok && /already exists/i.test(result.message || "")) {
+            showStatus("warning", "Email Already Used", result.message);
+            return;
+        }
+
         if (result.ok) {
-            alert(result.message || `User ${editingUser ? "updated" : "created"} successfully`);
             setIsModalOpen(false);
             setEditingUser(null);
+            showStatus("success", "Success", result.message || `User ${editingUser ? "updated" : "created"} successfully.`);
             fetchData();
         } else {
-            alert(result.error || `Failed to ${editingUser ? "update" : "create"} user`);
+            showStatus("error", "Failed", result.error || `Failed to ${editingUser ? "update" : "create"} user.`);
         }
     };
 
     const handleToggleStatus = async (user) => {
-        const activeStatus = user.activeStatus ?? user.ActiveStatus;
-        const isActive = activeStatus === true || activeStatus === 1;
+        const isActive = isUserActive(user);
         const newStatus = isActive ? "Inactive" : "Active";
         
         if (window.confirm(`Are you sure you want to ${newStatus === "Active" ? "activate" : "suspend"} this user?`)) {
             const userId = user.userId || user.id;
             const result = await dispatch(toggleUserStatus(userId));
             if (result.ok) {
-                alert(result.message || `User ${newStatus === "Active" ? "activated" : "suspended"} successfully`);
+                showStatus("success", "Success", result.message || `User ${newStatus === "Active" ? "activated" : "suspended"} successfully.`);
                 fetchData();
             } else {
-                alert(result.error || "Failed to update user status");
+                showStatus("error", "Failed", result.error || "Failed to update user status.");
             }
         }
     };
@@ -238,7 +298,7 @@ const UserMaintenance = () => {
 
     // Filter options with "All" prefix
     const departmentOptions = [
-        { id: "", name: "All Departments" },
+        { id: "", name: "All Campuses" },
         ...departments,
     ];
 
@@ -249,9 +309,8 @@ const UserMaintenance = () => {
 
     const statusOptions = [
         { value: "", label: "All Status" },
-        { value: "Active", label: "Active" },
-        { value: "Inactive", label: "Inactive" },
-        { value: "Suspended", label: "Suspended" },
+        { value: USER_STATUS.ACTIVE, label: "Active" },
+        { value: USER_STATUS.INACTIVE, label: "Inactive" },
     ];
 
     return (
@@ -286,14 +345,14 @@ const UserMaintenance = () => {
                                 placeholder="Search users..."
                                 className="w-full pl-10 pr-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
                                 value={searchQuery}
-                                onChange={(e) => setSearchQuery(e.target.value)}
+                                onChange={(e) => { setSearchQuery(e.target.value); setPage(1); }}
                             />
                         </div>
 
                         <select
                             className="px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
                             value={filterDepartment}
-                            onChange={(e) => setFilterDepartment(e.target.value)}
+                            onChange={(e) => { setFilterDepartment(e.target.value); setPage(1); }}
                         >
                             {departmentOptions.map((dept) => (
                                 <option key={dept.id} value={dept.id}>
@@ -305,7 +364,7 @@ const UserMaintenance = () => {
                         <select
                             className="px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
                             value={filterRole}
-                            onChange={(e) => setFilterRole(e.target.value)}
+                            onChange={(e) => { setFilterRole(e.target.value); setPage(1); }}
                         >
                             {roleOptions.map((role) => (
                                 <option key={role.id} value={role.id}>
@@ -317,7 +376,7 @@ const UserMaintenance = () => {
                         <select
                             className="px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
                             value={filterStatus}
-                            onChange={(e) => setFilterStatus(e.target.value)}
+                            onChange={(e) => { setFilterStatus(e.target.value); setPage(1); }}
                         >
                             {statusOptions.map((status) => (
                                 <option key={status.value} value={status.value}>
@@ -356,6 +415,39 @@ const UserMaintenance = () => {
                 departments={departments}
                 roles={roles}
                 loading={createUserState.loading || updateUserState.loading}
+            />
+
+            {/* Success / Warning / Error Modal */}
+            <ModalComponent
+                isOpen={statusModal.isOpen}
+                onClose={() => setStatusModal((prev) => ({ ...prev, isOpen: false }))}
+                title={
+                    <span
+                        className={
+                            statusModal.type === "success"
+                                ? "text-green-700"
+                                : statusModal.type === "warning"
+                                ? "text-yellow-600"
+                                : "text-red-600"
+                        }
+                    >
+                        {statusModal.title}
+                    </span>
+                }
+                body={
+                    <div className="flex flex-col items-center gap-3">
+                        {statusModal.type === "success" && <CheckCircle2 className="w-12 h-12 text-green-600" />}
+                        {statusModal.type === "warning" && <AlertTriangle className="w-12 h-12 text-yellow-500" />}
+                        {statusModal.type === "error" && <XCircle className="w-12 h-12 text-red-600" />}
+                        <p className="text-gray-700">{statusModal.message}</p>
+                    </div>
+                }
+                buttons={[
+                    {
+                        label: "OK",
+                        type: statusModal.type === "success" ? "green" : statusModal.type === "warning" ? "yellow" : "red",
+                    },
+                ]}
             />
         </div>
     );

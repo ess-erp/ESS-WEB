@@ -5,13 +5,13 @@ import ModalComponent from "../../components/ButtonsComponents/ModalComponent";
 import {
     fetchGetEnrolledStudentData,
     fetchInsertStudentSectionData,
-} from "../../states/SruState/Action";
+} from "../../states/AcademicState/Action";
 import { motion } from "framer-motion";
 
 const StudentToSectionComponent = ({ level, userId }) => {
     console.log(level);
     const dispatch = useDispatch();
-    const enrolledStudentState = useSelector((state) => state.sru.enrolledStudentState || {});
+    const enrolledStudentState = useSelector((state) => state.academic.enrolledStudentState || {});
     const studentTable = enrolledStudentState.data.data || [];
     const studentTotalRows = enrolledStudentState.data.totalRecords || 0;
     const studentLoading = enrolledStudentState.loading || false;

@@ -4,6 +4,9 @@ import { useLocation } from "react-router-dom";
 import OutlineGreenBtn from "../ButtonsComponents/OutlineGreenBtn";
 import { motion, AnimatePresence } from "framer-motion";
 import { Listbox } from "@headlessui/react";
+import { ClipboardList, FileText } from "lucide-react";
+import { FaUser, FaSchool, FaMapMarkerAlt, FaSave } from "react-icons/fa";
+import FormSectionCard, { FormGrid } from "../SharedComponents/FormSectionCard";
 import ModalComponent from "../ButtonsComponents/ModalComponent";
 import ExaminationSettingsComponent from "./ExaminationSettingsComponent";
 import ExaminationResultComponent from "./ExaminationResultComponent";
@@ -21,6 +24,62 @@ import {
     fetchCityData,
     fetchBarangayData,
 } from '../../states/OnlineApplicationState/Action';
+
+const inputClass = (isEditing) =>
+    `shadow-xs border text-sm rounded-lg block w-full p-2.5 focus:ring-blue-500 focus:border-blue-500 ${
+        isEditing ? "bg-white border-gray-300 text-gray-900" : "bg-gray-100 text-gray-500 cursor-not-allowed"
+    }`;
+
+const TextField = ({ id, label, value, isEditing, onChange }) => (
+    <div className="p-2">
+        <label htmlFor={id} className="block mb-2 text-sm font-medium text-gray-900">
+            <strong>{label}</strong>
+        </label>
+        <input
+            type="text"
+            id={id}
+            className={inputClass(isEditing)}
+            placeholder={label}
+            value={value || ""}
+            readOnly={!isEditing}
+            onChange={isEditing ? onChange : undefined}
+        />
+    </div>
+);
+
+const SelectField = ({ label, placeholder, list, isEditing, displayValue, selected, valueKey, labelKey, onChange }) => (
+    <div className="p-2">
+        <label className="block mb-2 text-sm font-medium text-gray-900">
+            <strong>{label}</strong>
+        </label>
+        {!isEditing ? (
+            <input type="text" className={inputClass(false)} value={displayValue || ""} placeholder={label} readOnly />
+        ) : (
+            <Listbox value={selected} onChange={onChange}>
+                <div className="relative">
+                    <Listbox.Button className="w-full border rounded-md px-3 py-2 text-left bg-white shadow-sm text-sm">
+                        {selected ? selected[labelKey] : displayValue || placeholder}
+                    </Listbox.Button>
+                    <Listbox.Options className="absolute mt-1 w-full border rounded-md bg-white shadow-lg max-h-60 overflow-auto z-50">
+                        {list.length > 0 ? (
+                            list.map((item, index) => (
+                                <Listbox.Option
+                                    key={`${item[valueKey]}-${index}`}
+                                    value={item}
+                                    className={({ active }) => `px-3 py-2 cursor-pointer text-sm ${active ? "bg-green-100 text-green-900" : ""}`}
+                                >
+                                    {item[labelKey]}
+                                </Listbox.Option>
+                            ))
+                        ) : (
+                            <div className="px-3 py-2 text-gray-500 text-sm">No {label.toLowerCase()} found</div>
+                        )}
+                    </Listbox.Options>
+                </div>
+            </Listbox>
+        )}
+    </div>
+);
 
 const StudentAppFormComponent = () => {
 
@@ -169,930 +228,201 @@ const StudentAppFormComponent = () => {
         console.log(formData);
     };
 
+    const tabs = [
+        { key: "one", label: "Examination Settings", icon: ClipboardList },
+        { key: "two", label: "Examination Result", icon: FileText },
+    ];
+
+    const Spinner = ({ text }) => (
+        <div className="flex flex-col items-center justify-center gap-3 py-12">
+            <svg className="animate-spin h-8 w-8 text-green-600" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8z"></path>
+            </svg>
+            <span className="text-gray-600 text-sm">{text}</span>
+        </div>
+    );
+
+    const pick = (setter, idKey, nameKey, idField, nameField, extra) => (item) => {
+        extra?.(item);
+        setter((prev) => ({
+            ...prev,
+            [idKey]: item?.[idField] ?? (typeof prev[idKey] === "string" ? "" : 0),
+            [nameKey]: item?.[nameField] || "",
+        }));
+    };
+
     return (
-        <>
-            <div className="flex items-center mt-2">
-                <h2 className="text-xl font-bold text-green-700 mr-4 whitespace-nowrap">
-                    Applicant Information
-                </h2>
-                <div className="flex-grow">
-                    <hr className="border-t border-gray-400" />
-                </div>
-            </div>
-            <div className="grid grid-cols-3 gap-4 pt-4 items-end w-full">
-                <div className="p-2">
-                    <label
-                        htmlFor="AppNumber"
-                        className="block mb-2 text-sm font-medium text-gray-900 dark:text-white"
-                    >
-                        <strong>Application Number</strong>
-                    </label>
-                    <input
-                        type="text"
-                        id="AppNumber"
-                        className={`shadow-xs border text-sm rounded-lg block w-full p-2.5
-                            focus:ring-blue-500 focus:border-blue-500
-                            ${!isEditing
-                                ? "bg-gray-100 text-gray-500 cursor-not-allowed"
-                                : "bg-white border-gray-300 text-gray-900"
-                            }`}
-                        placeholder="Application Number"
-                        value={formData.AppNumber || ""}
-                        readOnly={!isEditing}
-                        onChange={isEditing ? handleChange : undefined}
-                    />
-                </div>
-
-                {/* LRN */}
-                <div className="p-2">
-                    <label
-                        htmlFor="LRN"
-                        className="block mb-2 text-sm font-medium text-gray-900 dark:text-white"
-                    >
-                        <strong>LRN</strong>
-                    </label>
-                    <input
-                        type="text"
-                        id="LRN"
-                        className={`shadow-xs border text-sm rounded-lg block w-full p-2.5
-                            focus:ring-blue-500 focus:border-blue-500
-                            ${!isEditing
-                                ? "bg-gray-100 text-gray-500 cursor-not-allowed"
-                                : "bg-white border-gray-300 text-gray-900"
-                            }`}
-                        placeholder="LRN"
-                        value={formData.Lrn || ""}
-                        readOnly={!isEditing}
-                        onChange={isEditing ? handleChange : undefined}
-                    />
-                </div>
-
-                {/* Toggle Button */}
-                <div className="flex justify-end items-end p-2">
-                    {/* <label className="inline-flex items-center cursor-pointer">
-                        <input
-                            type="checkbox"
-                            className="sr-only peer"
-                            checked={isEditing}
-                            onChange={() => setIsEditing(!isEditing)}
-                        />
-                        <div className="w-11 h-6 bg-gray-200 peer-focus:outline-none peer-focus:ring-2 peer-focus:ring-blue-500
-                        rounded-full peer dark:bg-gray-700 peer-checked:after:translate-x-full
-                        peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px]
-                        after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5
-                        after:transition-all dark:border-gray-600 peer-checked:bg-green-600 relative" />
-                        <span className="ml-3 text-sm font-medium text-gray-900">
-                            {isEditing ? "Editing On" : "Editing Off"}
-                        </span>
-                    </label> */}
-                </div>
-                <div className="p-2">
-                    <label
-                        htmlFor="Fname"
-                        className="block mb-2 text-sm font-medium text-gray-900 dark:text-white"
-                    >
-                        <strong>First Name</strong>
-                    </label>
-                    <input
-                        type="text"
-                        id="Fname"
-                        className={`shadow-xs border text-sm rounded-lg block w-full p-2.5
-                            focus:ring-blue-500 focus:border-blue-500
-                            ${!isEditing
-                                ? "bg-gray-100 text-gray-500 cursor-not-allowed"
-                                : "bg-white border-gray-300 text-gray-900"
-                            }`}
-                        placeholder="First name"
-                        value={formData.Fname || ""}
-                        readOnly={!isEditing}
-                        // onChange={isEditing ? handleChange : undefined}
-                        onInput={(e) => isEditing && handleChange(e.target.id, e.target.value)}
-                    />
-                </div>
-
-                <div className="p-2">
-                    <label
-                        htmlFor="Mname"
-                        className="block mb-2 text-sm font-medium text-gray-900 dark:text-white"
-                    >
-                        <strong>Middle Name</strong>
-                    </label>
-                    <input
-                        type="text"
-                        id="Mname"
-                        className={`shadow-xs border text-sm rounded-lg block w-full p-2.5
-                            focus:ring-blue-500 focus:border-blue-500
-                            ${!isEditing
-                                ? "bg-gray-100 text-gray-500 cursor-not-allowed"
-                                : "bg-white border-gray-300 text-gray-900"
-                            }`}
-                        placeholder="Middle name"
-                        value={formData.Mname || ""}
-                        readOnly={!isEditing}
-                        onChange={isEditing ? handleChange : undefined}
-                    />
-                </div>
-
-                <div className="p-2">
-                    <label
-                        htmlFor="Lname"
-                        className="block mb-2 text-sm font-medium text-gray-900 dark:text-white"
-                    >
-                        <strong>Last Name</strong>
-                    </label>
-                    <input
-                        type="text"
-                        id="Lname"
-                        className={`shadow-xs border text-sm rounded-lg block w-full p-2.5
-                            focus:ring-blue-500 focus:border-blue-500
-                            ${!isEditing
-                                ? "bg-gray-100 text-gray-500 cursor-not-allowed"
-                                : "bg-white border-gray-300 text-gray-900"
-                            }`}
-                        placeholder="Last name"
-                        value={formData.Lname || ""}
-                        readOnly={!isEditing}
-                        onChange={isEditing ? handleChange : undefined}
-                    />
-                </div>
-
-                <div className="p-2">
-                    {!isEditing && (
-                        <>
-                            <label
-                                htmlFor="Lname"
-                                className="block mb-2 text-sm font-medium text-gray-900 dark:text-white"
-                            >
-                                <strong>Campus</strong>
-                            </label>
-                            <input
-                                type="text"
-                                id="Lname"
-                                className='shadow-xs border text-sm rounded-lg block w-full p-2.5
-                                focus:ring-blue-500 focus:border-blue-500 bg-gray-100 text-gray-500 cursor-not-allowed'
-
-                                placeholder="Last name"
-                                value={formData.CampusName || ""}
-                                readOnly
-                            />
-                        </>
-                    )}
-                    {isEditing && (
-                        <>
-                            <label
-                                htmlFor="Lname"
-                                className="block mb-2 text-sm font-medium text-gray-900 dark:text-white"
-                            >
-                                <strong>Campus</strong>
-                            </label>
-                            <Listbox
-                                value={campuses.find(r => r.CampusId === formData.CampusId) || null}
-                                onChange={(campus) =>
-                                    setFormData(prev => ({
-                                        ...prev,
-                                        CampusId: campus?.CampusId || 0
-                                    }))
-                                }
-                            >
-                                <div className="relative">
-                                    <Listbox.Button className="w-full border rounded-md px-3 py-2 text-left bg-white shadow-xs">
-                                        {formData.CampusId
-                                            ? campuses.find(c => c.CampusId === formData.CampusId)?.CampusName
-                                            : "Select campus"}
-                                    </Listbox.Button>
-
-                                    <Listbox.Options
-                                        className="absolute mt-1 w-full border rounded-md bg-white shadow-lg max-h-60 overflow-auto z-50"
-                                    >
-                                        {campuses.length > 0 ? (
-                                            campuses.map((campus, index) => (
-                                                <Listbox.Option
-                                                    key={index}
-                                                    value={campus}
-                                                    className={({ active }) =>
-                                                        `px-3 py-2 cursor-pointer ${active ? "bg-green-100 text-green-900" : ""
-                                                        }`
-                                                    }
-                                                >
-                                                    {campus.CampusName}
-                                                </Listbox.Option>
-                                            ))
-                                        ) : (
-                                            <div className="px-3 py-2 text-gray-500">No campuses found</div>
-                                        )}
-                                    </Listbox.Options>
-                                </div>
-                            </Listbox>
-                        </>
-                    )}
-                </div>
-                <div className="p-2">
-                    {!isEditing && (
-                        <>
-                            <label
-                                htmlFor="Division"
-                                className="block mb-2 text-sm font-medium text-gray-900 dark:text-white"
-                            >
-                                <strong>Division</strong>
-                            </label>
-                            <input
-                                type="text"
-                                id="Division"
-                                className='shadow-xs border text-sm rounded-lg block w-full p-2.5
-                                focus:ring-blue-500 focus:border-blue-500 bg-gray-100 text-gray-500 cursor-not-allowed'
-                                placeholder="Division"
-                                value={formData.DivName || ""}
-                                readOnly
-                            />
-                        </>
-                    )}
-                    {isEditing && (
-                        <>
-                            <label
-                                htmlFor="Lname"
-                                className="block mb-2 text-sm font-medium text-gray-900 dark:text-white"
-                            >
-                                <strong>Division</strong>
-                            </label>
-                            <Listbox
-                                value={divisions.find(r => r.DivId === formData.DivId) || null}
-                                onChange={(divisions) => {
-                                    handleDivisionChange(divisions)
-                                    setFormData(prev => ({
-                                        ...prev,
-                                        DivId: divisions?.DivId || 0
-                                    }))
-                                }}
-                            >
-                                <div className="relative">
-                                    <Listbox.Button className="w-full border rounded-md px-3 py-2 text-left bg-white shadow-sm">
-                                        {formData.DivId
-                                            ? divisions.find(c => c.DivId === formData.DivId)?.DivName
-                                            : "Select division"}
-                                    </Listbox.Button>
-
-                                    <Listbox.Options
-                                        className="absolute mt-1 w-full border rounded-md bg-white shadow-lg max-h-60 overflow-auto z-50"
-                                    >
-                                        {divisions.length > 0 ? (
-                                            divisions.map((division, index) => (
-                                                <Listbox.Option
-                                                    key={index}
-                                                    value={division}
-                                                    className={({ active }) =>
-                                                        `px-3 py-2 cursor-pointer ${active ? "bg-green-100 text-green-900" : ""
-                                                        }`
-                                                    }
-                                                >
-                                                    {division.DivName}
-                                                </Listbox.Option>
-                                            ))
-                                        ) : (
-                                            <div className="px-3 py-2 text-gray-500">No division found</div>
-                                        )}
-                                    </Listbox.Options>
-                                </div>
-                            </Listbox>
-                        </>
-                    )}
-                </div>
-
-
-                <div className="p-2">
-                    {!isEditing && (
-                        <>
-                            <label
-                                htmlFor="LevelName"
-                                className="block mb-2 text-sm font-medium text-gray-900 dark:text-white"
-                            >
-                                <strong>Level</strong>
-                            </label>
-                            <input
-                                type="text"
-                                id="LevelName"
-                                className='shadow-xs border text-sm rounded-lg block w-full p-2.5
-                                focus:ring-blue-500 focus:border-blue-500 bg-gray-100 text-gray-500 cursor-not-allowed'
-                                placeholder="Level Name"
-                                value={formData.LevelName || ""}
-                                readOnly
-                            />
-                        </>
-                    )}
-                    {isEditing && (
-                        <>
-                            <label
-                                htmlFor="Lname"
-                                className="block mb-2 text-sm font-medium text-gray-900 dark:text-white"
-                            >
-                                <strong>Level</strong>
-                            </label>
-                            <Listbox
-                                value={levels.find(r => r.LevelId === formData.LevelId) || null}
-                                onChange={(level) => {
-                                    handleLevelChange(level); // if you need extra logic
-                                    setFormData(prev => ({
-                                        ...prev,
-                                        LevelId: level?.LevelId || 0,
-                                        LevelName: level?.LevelName || "" // keep name in sync
-                                    }));
-                                }}
-                            >
-                                <div className="relative">
-                                    <Listbox.Button className="w-full border rounded-md px-3 py-2 text-left bg-white shadow-sm">
-                                        {formData.LevelId
-                                            ? formData.LevelName
-                                            : "Select level"}
-                                    </Listbox.Button>
-
-                                    <Listbox.Options className="absolute mt-1 w-full border rounded-md bg-white shadow-lg max-h-60 overflow-auto z-50">
-                                        {levels.length > 0 ? (
-                                            levels.map((level) => (
-                                                <Listbox.Option
-                                                    key={level.LevelId}
-                                                    value={level}
-                                                    className={({ active }) =>
-                                                        `px-3 py-2 cursor-pointer ${active ? "bg-green-100 text-green-900" : ""}`
-                                                    }
-                                                >
-                                                    {level.LevelName}
-                                                </Listbox.Option>
-                                            ))
-                                        ) : (
-                                            <div className="px-3 py-2 text-gray-500">No level found</div>
-                                        )}
-                                    </Listbox.Options>
-                                </div>
-                            </Listbox>
-
-                        </>
-                    )}
-                </div>
-                {formData.LevelId === 15 && (
-                    <div className="p-2">
-                        <label
-                            htmlFor="StrandName"
-                            className="block mb-2 text-sm font-medium text-gray-900 dark:text-white"
-                        >
-                            <strong>Strand</strong>
-                        </label>
-                        {!isEditing && (
-                            <>
-                                <input
-                                    type="text"
-                                    id="StrandName"
-                                    className={`shadow-xs border text-sm rounded-lg block w-full p-2.5
-                            focus:ring-blue-500 focus:border-blue-500
-                            ${!isEditing
-                                            ? "bg-gray-100 text-gray-500 cursor-not-allowed"
-                                            : "bg-white border-gray-300 text-gray-900"
-                                        }`}
-                                    placeholder="Strand Name"
-                                    value={formData.StrandName || ""}
-                                    readOnly
-                                />
-                            </>
-                        )}
-                        {isEditing && (
-                            <>
-                                <Listbox
-                                    value={strand.find(r => r.StrandId === formData.StrandId) || null}
-                                    onChange={(selectedStrand) => {
-                                        handleLevelChange(selectedStrand);
-                                        setFormData(prev => ({
-                                            ...prev,
-                                            StrandId: selectedStrand?.StrandId || 0,
-                                            StrandName: selectedStrand?.StrandName || ""
-                                        }));
-                                    }}
-                                >
-                                    <div className="relative">
-                                        <Listbox.Button className="w-full border rounded-md px-3 py-2 text-left bg-white shadow-sm">
-                                            {formData.StrandId
-                                                ? formData.StrandName
-                                                : "Select strand"}
-                                        </Listbox.Button>
-
-                                        <Listbox.Options className="absolute mt-1 w-full border rounded-md bg-white shadow-lg max-h-60 overflow-auto z-50">
-                                            {strand.length > 0 ? (
-                                                strand.map((s) => (
-                                                    <Listbox.Option
-                                                        key={s.StrandId}
-                                                        value={s}
-                                                        className={({ active }) =>
-                                                            `px-3 py-2 cursor-pointer ${active ? "bg-green-100 text-green-900" : ""}`
-                                                        }
-                                                    >
-                                                        {s.StrandName}
-                                                    </Listbox.Option>
-                                                ))
-                                            ) : (
-                                                <div className="px-3 py-2 text-gray-500">No strand found</div>
-                                            )}
-                                        </Listbox.Options>
-                                    </div>
-                                </Listbox>
-
-                            </>
-                        )}
-
-                    </div>
-                )}
-                <div className="p-2">
-                    <label
-                        htmlFor="NationalityName"
-                        className="block mb-2 text-sm font-medium text-gray-900 dark:text-white"
-                    >
-                        <strong>Nationality</strong>
-                    </label>
-                    {!isEditing && (
-                        <>
-                            <input
-                                type="text"
-                                id="NationalityName"
-                                className={`shadow-xs border text-sm rounded-lg block w-full p-2.5
-                            focus:ring-blue-500 focus:border-blue-500
-                            ${!isEditing
-                                        ? "bg-gray-100 text-gray-500 cursor-not-allowed"
-                                        : "bg-white border-gray-300 text-gray-900"
-                                    }`}
-                                placeholder="Nationality Name"
-                                value={formData.NationalityName || ""}
-                                readOnly
-                            />
-                        </>
-                    )}
-                    {isEditing && (
-                        <>
-                            <Listbox
-                                value={nationality.find(r => r.NationalityId === formData.NationalityId) || null}
-                                onChange={(selectedNationality) => {
-                                    setFormData(prev => ({
-                                        ...prev,
-                                        NationalityId: selectedNationality?.NationalityId || 0,
-                                        NationalityName: selectedNationality?.NationalityName || ""
-                                    }));
-                                }}
-                            >
-                                <div className="relative">
-                                    <Listbox.Button className="w-full border rounded-md px-3 py-2 text-left bg-white shadow-sm">
-                                        {formData.NationalityId
-                                            ? formData.NationalityName
-                                            : "Select nationality"}
-                                    </Listbox.Button>
-
-                                    <Listbox.Options className="absolute mt-1 w-full border rounded-md bg-white shadow-lg max-h-60 overflow-auto z-50">
-                                        {nationality.length > 0 ? (
-                                            nationality.map((n) => (
-                                                <Listbox.Option
-                                                    key={n.NationalityId}
-                                                    value={n}
-                                                    className={({ active }) =>
-                                                        `px-3 py-2 cursor-pointer ${active ? "bg-green-100 text-green-900" : ""}`
-                                                    }
-                                                >
-                                                    {n.NationalityName}
-                                                </Listbox.Option>
-                                            ))
-                                        ) : (
-                                            <div className="px-3 py-2 text-gray-500">No nationality found</div>
-                                        )}
-                                    </Listbox.Options>
-                                </div>
-                            </Listbox>
-
-                        </>
-                    )}
-
-                </div>
-
-                <div className="p-2">
-                    <label
-                        htmlFor="ReligionName"
-                        className="block mb-2 text-sm font-medium text-gray-900 dark:text-white"
-                    >
-                        <strong>Religion</strong>
-                    </label>
-                    {!isEditing && (
-                        <>
-                            <input
-                                type="text"
-                                id="ReligionName"
-                                className={`shadow-xs border text-sm rounded-lg block w-full p-2.5
-                            focus:ring-blue-500 focus:border-blue-500
-                            ${!isEditing
-                                        ? "bg-gray-100 text-gray-500 cursor-not-allowed"
-                                        : "bg-white border-gray-300 text-gray-900"
-                                    }`}
-                                placeholder="Religion name"
-                                value={formData.ReligionName || ""}
-                                readOnly
-                            />
-                        </>
-                    )}
-                    {isEditing && (
-                        <>
-                            <Listbox
-                                value={religion.find(r => r.ReligionId === formData.ReligionId) || null}
-                                onChange={(selectedReligion) => {
-                                    setFormData(prev => ({
-                                        ...prev,
-                                        ReligionId: selectedReligion?.ReligionId || 0,
-                                        ReligionName: selectedReligion?.ReligionName || ""
-                                    }));
-                                }}
-                            >
-                                <div className="relative">
-                                    <Listbox.Button className="w-full border rounded-md px-3 py-2 text-left bg-white shadow-sm">
-                                        {formData.ReligionId
-                                            ? formData.ReligionName
-                                            : "Select nationality"}
-                                    </Listbox.Button>
-
-                                    <Listbox.Options className="absolute mt-1 w-full border rounded-md bg-white shadow-lg max-h-60 overflow-auto z-50">
-                                        {religion.length > 0 ? (
-                                            religion.map((n) => (
-                                                <Listbox.Option
-                                                    key={n.ReligionId}
-                                                    value={n}
-                                                    className={({ active }) =>
-                                                        `px-3 py-2 cursor-pointer ${active ? "bg-green-100 text-green-900" : ""}`
-                                                    }
-                                                >
-                                                    {n.ReligionName}
-                                                </Listbox.Option>
-                                            ))
-                                        ) : (
-                                            <div className="px-3 py-2 text-gray-500">No religion found</div>
-                                        )}
-                                    </Listbox.Options>
-                                </div>
-                            </Listbox>
-                        </>
-                    )}
-
-                </div>
-                <div className="p-2">
-                    <label
-                        htmlFor="DateOfBirth"
-                        className="block mb-2 text-sm font-medium text-gray-900 dark:text-white"
-                    >
-                        <strong>Date of birth</strong>
-                    </label>
-                    <input
-                        type="text"
+        <div className="space-y-3">
+            <FormSectionCard icon={<FaUser />} title="Applicant Information" color="green">
+                <FormGrid>
+                    <TextField id="AppNumber" label="Application Number" value={formData.AppNumber} isEditing={isEditing} onChange={handleChange} />
+                    <TextField id="Lrn" label="LRN" value={formData.Lrn} isEditing={isEditing} onChange={handleChange} />
+                    <TextField id="Fname" label="First Name" value={formData.Fname} isEditing={isEditing} onChange={handleChange} />
+                    <TextField id="Mname" label="Middle Name" value={formData.Mname} isEditing={isEditing} onChange={handleChange} />
+                    <TextField id="Lname" label="Last Name" value={formData.Lname} isEditing={isEditing} onChange={handleChange} />
+                    <TextField
                         id="DateOfBirth"
-                        className={`shadow-xs border text-sm rounded-lg block w-full p-2.5
-                            focus:ring-blue-500 focus:border-blue-500
-                            ${!isEditing
-                                ? "bg-gray-100 text-gray-500 cursor-not-allowed"
-                                : "bg-white border-gray-300 text-gray-900"
-                            }`}
-                        placeholder="Date of birth"
+                        label="Date of birth"
                         value={formData.DateOfBirth ? formData.DateOfBirth.split("T")[0] : ""}
-                        readOnly={!isEditing}
-                        onChange={isEditing ? handleChange : undefined}
+                        isEditing={isEditing}
+                        onChange={handleChange}
                     />
-                </div>
-                <div className="p-2">
-                    <label
-                        htmlFor="ProvinceName"
-                        className="block mb-2 text-sm font-medium text-gray-900 dark:text-white"
-                    >
-                        <strong>Province</strong>
-                    </label>
-                    {!isEditing && (
-                        <>
-                            <input
-                                type="text"
-                                id="ProvinceName"
-                                className={`shadow-xs border text-sm rounded-lg block w-full p-2.5
-                            focus:ring-blue-500 focus:border-blue-500
-                            ${!isEditing
-                                        ? "bg-gray-100 text-gray-500 cursor-not-allowed"
-                                        : "bg-white border-gray-300 text-gray-900"
-                                    }`}
-                                placeholder="Province Name"
-                                value={formData.ProvinceName || ""}
-                                readOnly
-                            />
-                        </>
-                    )}
-                    {isEditing && (
-                        <>
-                            <Listbox
-                                value={province.find(r => r.province_code === formData.ProvinceCode) || null}
-                                onChange={(selectedProvince) => {
-                                    handleProvinceChange(selectedProvince);
-                                    setFormData(prev => ({
-                                        ...prev,
-                                        ProvinceCode: selectedProvince?.province_code || "",
-                                        ProvinceName: selectedProvince?.province_name || ""
-                                    }));
-                                }}
-                            >
-                                <div className="relative">
-                                    <Listbox.Button className="w-full border rounded-md px-3 py-2 text-left bg-white shadow-sm">
-                                        {formData.ProvinceCode
-                                            ? province.find(c => c.province_code === formData.ProvinceCode)?.province_name
-                                            : "Select province"}
-                                    </Listbox.Button>
-
-                                    <Listbox.Options className="absolute mt-1 w-full border rounded-md bg-white shadow-lg max-h-60 overflow-auto z-50">
-                                        {province.length > 0 ? (
-                                            province.map((p, index) => (
-                                                <Listbox.Option
-                                                    key={`${p.province_code}-${index}`}
-                                                    value={p}
-                                                    className={({ active }) =>
-                                                        `px-3 py-2 cursor-pointer ${active ? "bg-green-100 text-green-900" : ""}`
-                                                    }
-                                                >
-                                                    {p.province_name}
-                                                </Listbox.Option>
-                                            ))
-                                        ) : (
-                                            <div className="px-3 py-2 text-gray-500">No province found</div>
-                                        )}
-                                    </Listbox.Options>
-                                </div>
-                            </Listbox>
-
-                        </>
-                    )}
-
-                </div>
-                <div className="p-2">
-                    <label
-                        htmlFor="CityName"
-                        className="block mb-2 text-sm font-medium text-gray-900 dark:text-white"
-                    >
-                        <strong>City</strong>
-                    </label>
-                    {!isEditing && (
-                        <>
-                            <input
-                                type="text"
-                                id="CityName"
-                                className={`shadow-xs border text-sm rounded-lg block w-full p-2.5
-                            focus:ring-blue-500 focus:border-blue-500
-                            ${!isEditing
-                                        ? "bg-gray-100 text-gray-500 cursor-not-allowed"
-                                        : "bg-white border-gray-300 text-gray-900"
-                                    }`}
-                                placeholder="City Name"
-                                value={formData.CityName || ""}
-                                readOnly={!isEditing}
-                                onChange={isEditing ? handleChange : undefined}
-                            />
-                        </>
-                    )}
-                    {isEditing && (
-                        <>
-                            <Listbox
-                                value={city.find(r => r.city_code === formData.CityCode) || null}
-                                onChange={(selectedCity) => {
-                                    handleCityChange(selectedCity);
-                                    setFormData(prev => ({
-                                        ...prev,
-                                        CityCode: selectedCity?.city_code || "",
-                                        CityName: selectedCity?.city_name || ""
-                                    }));
-                                }}
-                            >
-                                <div className="relative">
-                                    <Listbox.Button className="w-full border rounded-md px-3 py-2 text-left bg-white shadow-sm">
-                                        {formData.CityCode
-                                            ? formData.CityName
-                                            : "Select city"}
-                                    </Listbox.Button>
-
-                                    <Listbox.Options className="absolute mt-1 w-full border rounded-md bg-white shadow-lg max-h-60 overflow-auto z-50">
-                                        {city.length > 0 ? (
-                                            city.map((p, index) => (
-                                                <Listbox.Option
-                                                    key={`${p.city_code}-${index}`}
-                                                    value={p}
-                                                    className={({ active }) =>
-                                                        `px-3 py-2 cursor-pointer ${active ? "bg-green-100 text-green-900" : ""}`
-                                                    }
-                                                >
-                                                    {p.city_name}
-                                                </Listbox.Option>
-                                            ))
-                                        ) : (
-                                            <div className="px-3 py-2 text-gray-500">No city found</div>
-                                        )}
-                                    </Listbox.Options>
-                                </div>
-                            </Listbox>
-
-                        </>
-                    )}
-                </div>
-                <div className="p-2">
-                    <label
-                        htmlFor="BrgyName"
-                        className="block mb-2 text-sm font-medium text-gray-900 dark:text-white"
-                    >
-                        <strong>Barangay</strong>
-                    </label>
-                    {!isEditing && (
-                        <>
-                            <input
-                                type="text"
-                                id="BrgyName"
-                                className={`shadow-xs border text-sm rounded-lg block w-full p-2.5
-                            focus:ring-blue-500 focus:border-blue-500
-                            ${!isEditing
-                                        ? "bg-gray-100 text-gray-500 cursor-not-allowed"
-                                        : "bg-white border-gray-300 text-gray-900"
-                                    }`}
-                                placeholder="Barangay name"
-                                value={formData.BrgyName || ""}
-                                readOnly
-                            />
-                        </>
-                    )}
-
-                    {isEditing && (
-                        <>
-                            <Listbox
-                                value={barangay.find(r => r.brgy_code === formData.BrgyCode) || null}
-                                onChange={(selectedBarangay) => {
-                                    setFormData(prev => ({
-                                        ...prev,
-                                        BrgyCode: selectedBarangay?.brgy_code || "",
-                                        BrgyName: selectedBarangay?.brgy_name || ""
-                                    }));
-                                }}
-                            >
-                                <div className="relative">
-                                    <Listbox.Button className="w-full border rounded-md px-3 py-2 text-left bg-white shadow-sm">
-                                        {formData.BrgyCode
-                                            ? formData.BrgyName
-                                            : "Select barangay"}
-                                    </Listbox.Button>
-
-                                    <Listbox.Options className="absolute mt-1 w-full border rounded-md bg-white shadow-lg max-h-60 overflow-auto z-50">
-                                        {city.length > 0 ? (
-                                            city.map((p, index) => (
-                                                <Listbox.Option
-                                                    key={`${p.brgy_code}-${index}`}
-                                                    value={p}
-                                                    className={({ active }) =>
-                                                        `px-3 py-2 cursor-pointer ${active ? "bg-green-100 text-green-900" : ""}`
-                                                    }
-                                                >
-                                                    {p.brgy_name}
-                                                </Listbox.Option>
-                                            ))
-                                        ) : (
-                                            <div className="px-3 py-2 text-gray-500">No barangay found</div>
-                                        )}
-                                    </Listbox.Options>
-                                </div>
-                            </Listbox>
-                        </>
-                    )}
-
-                </div>
-                <div className="p-2">
-                    <label
-                        htmlFor="HomeStreetAddress"
-                        className="block mb-2 text-sm font-medium text-gray-900 dark:text-white"
-                    >
-                        <strong>Home No | Street</strong>
-                    </label>
-                    <input
-                        type="text"
-                        id="HomeStreetAddress"
-                        className={`shadow-xs border text-sm rounded-lg block w-full p-2.5
-                            focus:ring-blue-500 focus:border-blue-500
-                            ${!isEditing
-                                ? "bg-gray-100 text-gray-500 cursor-not-allowed"
-                                : "bg-white border-gray-300 text-gray-900"
-                            }`}
-                        placeholder="Home No | Street"
-                        value={formData.HomeStreetAddress || ""}
-                        readOnly={!isEditing}
-                        onChange={isEditing ? handleChange : undefined}
+                    <SelectField
+                        label="Nationality" placeholder="Select nationality" list={nationality}
+                        isEditing={isEditing} displayValue={formData.NationalityName}
+                        selected={nationality.find((r) => r.NationalityId === formData.NationalityId) || null}
+                        valueKey="NationalityId" labelKey="NationalityName"
+                        onChange={pick(setFormData, "NationalityId", "NationalityName", "NationalityId", "NationalityName")}
                     />
-                </div>
-            </div>
+                    <SelectField
+                        label="Religion" placeholder="Select religion" list={religion}
+                        isEditing={isEditing} displayValue={formData.ReligionName}
+                        selected={religion.find((r) => r.ReligionId === formData.ReligionId) || null}
+                        valueKey="ReligionId" labelKey="ReligionName"
+                        onChange={pick(setFormData, "ReligionId", "ReligionName", "ReligionId", "ReligionName")}
+                    />
+                </FormGrid>
+            </FormSectionCard>
+
+            <FormSectionCard icon={<FaSchool />} title="Enrollment Information" color="cyan">
+                <FormGrid>
+                    <SelectField
+                        label="Campus" placeholder="Select campus" list={campuses}
+                        isEditing={isEditing} displayValue={formData.CampusName}
+                        selected={campuses.find((r) => r.CampusId === formData.CampusId) || null}
+                        valueKey="CampusId" labelKey="CampusName"
+                        onChange={(c) => setFormData((prev) => ({ ...prev, CampusId: c?.CampusId || 0, CampusName: c?.CampusName || "" }))}
+                    />
+                    <SelectField
+                        label="Division" placeholder="Select division" list={divisions}
+                        isEditing={isEditing} displayValue={formData.DivName}
+                        selected={divisions.find((r) => r.DivId === formData.DivId) || null}
+                        valueKey="DivId" labelKey="DivName"
+                        onChange={(d) => {
+                            handleDivisionChange(d);
+                            setFormData((prev) => ({ ...prev, DivId: d?.DivId || 0, DivName: d?.DivName || "" }));
+                        }}
+                    />
+                    <SelectField
+                        label="Level" placeholder="Select level" list={levels}
+                        isEditing={isEditing} displayValue={formData.LevelName}
+                        selected={levels.find((r) => r.LevelId === formData.LevelId) || null}
+                        valueKey="LevelId" labelKey="LevelName"
+                        onChange={(l) => {
+                            handleLevelChange(l);
+                            setFormData((prev) => ({ ...prev, LevelId: l?.LevelId || 0, LevelName: l?.LevelName || "" }));
+                        }}
+                    />
+                    {formData.LevelId === 15 && (
+                        <SelectField
+                            label="Strand" placeholder="Select strand" list={strand}
+                            isEditing={isEditing} displayValue={formData.StrandName}
+                            selected={strand.find((r) => r.StrandId === formData.StrandId) || null}
+                            valueKey="StrandId" labelKey="StrandName"
+                            onChange={(s) => setFormData((prev) => ({ ...prev, StrandId: s?.StrandId || 0, StrandName: s?.StrandName || "" }))}
+                        />
+                    )}
+                </FormGrid>
+            </FormSectionCard>
+
+            <FormSectionCard icon={<FaMapMarkerAlt />} title="Address Information" color="blue">
+                <FormGrid>
+                    <SelectField
+                        label="Province" placeholder="Select province" list={province}
+                        isEditing={isEditing} displayValue={formData.ProvinceName}
+                        selected={province.find((r) => r.province_code === formData.ProvinceCode) || null}
+                        valueKey="province_code" labelKey="province_name"
+                        onChange={(p) => {
+                            handleProvinceChange(p);
+                            setFormData((prev) => ({ ...prev, ProvinceCode: p?.province_code || "", ProvinceName: p?.province_name || "" }));
+                        }}
+                    />
+                    <SelectField
+                        label="City/Municipality" placeholder="Select city" list={city}
+                        isEditing={isEditing} displayValue={formData.CityName}
+                        selected={city.find((r) => r.city_code === formData.CityCode) || null}
+                        valueKey="city_code" labelKey="city_name"
+                        onChange={(c) => {
+                            handleCityChange(c);
+                            setFormData((prev) => ({ ...prev, CityCode: c?.city_code || "", CityName: c?.city_name || "" }));
+                        }}
+                    />
+                    <SelectField
+                        label="Barangay" placeholder="Select barangay" list={barangay}
+                        isEditing={isEditing} displayValue={formData.BrgyName}
+                        selected={barangay.find((r) => r.brgy_code === formData.BrgyCode) || null}
+                        valueKey="brgy_code" labelKey="brgy_name"
+                        onChange={(b) => setFormData((prev) => ({ ...prev, BrgyCode: b?.brgy_code || "", BrgyName: b?.brgy_name || "" }))}
+                    />
+                    <TextField id="HomeStreetAddress" label="Home No | Street" value={formData.HomeStreetAddress} isEditing={isEditing} onChange={handleChange} />
+                </FormGrid>
+            </FormSectionCard>
 
             {isEditing && (
-                <div className="flex justify-end items-end pt-2">
+                <div className="flex justify-end gap-2 pt-2">
                     <button
                         type="submit"
-                        className="px-6 py-2 bg-green-600 text-white font-medium rounded-lg shadow hover:bg-green-800 transition"
                         onClick={handleSubmit}
+                        className="px-4 py-2 bg-green-600 hover:bg-green-700 text-white text-xs font-medium rounded-lg shadow hover:shadow-lg transition-all duration-200 flex items-center gap-2"
                     >
-                        Submit
+                        <FaSave className="text-xs" />
+                        <span>Save Changes</span>
                     </button>
                 </div>
             )}
-            <div className="flex items-center pt-4">
-                <h2 className="text-xl font-bold text-green-700 mr-4 whitespace-nowrap">
-                    Other Information
-                </h2>
-                <div className="flex-grow">
-                    <hr className="border-t border-gray-400" />
+
+            <div className="bg-white rounded-lg shadow border border-gray-200 overflow-hidden">
+                <div className="px-4 pt-3">
+                    <h3 className="text-sm font-bold text-gray-800">Other Information</h3>
+                    <div className="mt-2 flex flex-wrap gap-2 border-b border-gray-200">
+                        {tabs.map(({ key, label, icon: TabIcon }) => (
+                            <button
+                                key={key}
+                                type="button"
+                                onClick={() => setActive(key)}
+                                className={`flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-t-lg border-b-2 -mb-px transition
+                                    ${active === key
+                                        ? "border-green-600 text-green-700 bg-green-50"
+                                        : "border-transparent text-gray-500 hover:text-green-700 hover:bg-gray-50"}`}
+                            >
+                                <TabIcon size={16} />
+                                {label}
+                            </button>
+                        ))}
+                    </div>
+                </div>
+                <div className="p-4 min-h-[150px]">
+                    <AnimatePresence mode="wait">
+                        <motion.div
+                            key={active}
+                            initial={{ x: 30, opacity: 0 }}
+                            animate={{ x: 0, opacity: 1 }}
+                            exit={{ x: -30, opacity: 0 }}
+                            transition={{ duration: 0.25 }}
+                        >
+                            {active === "one" && (studentData?.AppId && studentData?.LevelId
+                                ? <ExaminationSettingsComponent AppId={studentData.AppId} levelId={studentData.LevelId} />
+                                : <Spinner text="Loading examination settings..." />)}
+                            {active === "two" && (studentData?.AppId
+                                ? <ExaminationResultComponent AppId={studentData.AppId} />
+                                : <Spinner text="Loading examination results..." />)}
+                        </motion.div>
+                    </AnimatePresence>
                 </div>
             </div>
-            <div className="bg-yellow-50 border border-yellow-400 text-yellow-700 px-4 py-3 rounded relative mt-4" role="alert">
-                <strong className="font-bold">Note: </strong>
-                <span className="block sm:inline">Please click the button below to change the panel.</span>
-            </div>
-            <div className="flex justify-center gap-4 mb-6 pt-4">
-                <OutlineGreenBtn label="Examination Settings" onClick={() => setActive("one")} className="w-72 py-4 text-xl" />
-                <OutlineGreenBtn label="Examination Result" onClick={() => setActive("two")} className="w-72 py-4 text-xl" />
-            </div>
 
-            {/* Panels with sliding animation */}
-            <div className="relative min-h-[150px]"> {/* min-h ensures smooth height */}
-                <AnimatePresence mode="wait">
-
-                    {/* Only render ExaminationSettings when we have valid data */}
-                    {active === "one" && studentData?.AppId && studentData?.LevelId && (
-                        <motion.div
-                            key="one"
-                            initial={{ x: 50, opacity: 0 }}
-                            animate={{ x: 0, opacity: 1 }}
-                            exit={{ x: -50, opacity: 0 }}
-                            transition={{ duration: 0.4 }}
-                            className="absolute w-full bg-white p-6 shadow rounded-lg"
-                        >
-                            <ExaminationSettingsComponent AppId={studentData.AppId} levelId={studentData.LevelId} />
-                        </motion.div>
-                    )}
-
-                    {/* Show loading state when data is not ready */}
-                    {active === "one" && (!studentData?.AppId || !studentData?.LevelId) && (
-                        <motion.div
-                            key="loading-one"
-                            initial={{ opacity: 0 }}
-                            animate={{ opacity: 1 }}
-                            exit={{ opacity: 0 }}
-                            transition={{ duration: 0.3 }}
-                            className="absolute w-full bg-white p-6 shadow rounded-lg"
-                        >
-                            <div className="flex flex-col items-center justify-center gap-3 py-12">
-                                <svg className="animate-spin h-8 w-8 text-green-600" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-                                    <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
-                                    <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8z"></path>
-                                </svg>
-                                <span className="text-gray-600 text-lg">Loading examination settings...</span>
-                                <span className="text-gray-500 text-sm">Please wait while we fetch student data.</span>
-                            </div>
-                        </motion.div>
-                    )}
-
-                    {/* Only render ExaminationResult when we have valid AppId */}
-                    {active === "two" && studentData?.AppId && (
-                        <motion.div
-                            key="two"
-                            initial={{ x: 50, opacity: 0 }}
-                            animate={{ x: 0, opacity: 1 }}
-                            exit={{ x: -50, opacity: 0 }}
-                            transition={{ duration: 0.4 }}
-                            className="absolute w-full bg-white p-6 shadow rounded-lg"
-                        >
-                            <ExaminationResultComponent AppId={studentData.AppId} />
-                        </motion.div>
-                    )}
-
-                    {/* Show loading state for examination result */}
-                    {active === "two" && !studentData?.AppId && (
-                        <motion.div
-                            key="loading-two"
-                            initial={{ opacity: 0 }}
-                            animate={{ opacity: 1 }}
-                            exit={{ opacity: 0 }}
-                            transition={{ duration: 0.3 }}
-                            className="absolute w-full bg-white p-6 shadow rounded-lg"
-                        >
-                            <div className="flex flex-col items-center justify-center gap-3 py-12">
-                                <svg className="animate-spin h-8 w-8 text-green-600" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-                                    <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
-                                    <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8z"></path>
-                                </svg>
-                                <span className="text-gray-600 text-lg">Loading examination results...</span>
-                            </div>
-                        </motion.div>
-                    )}
-                </AnimatePresence>
-                <ModalComponent
-                    isOpen={isModalOpen}
-                    onClose={() => setIsModalOpen(false)}
-                    title={<span className="font-bold text-lg text-red-700">Warning</span>}
-                    body="Are you sure you want to submit?"
-                    buttons={[
-                        { label: "Yes", type: "green", onClick: handleSubmit },
-                        { label: "No", type: "red" },
-                    ]}
-                />
-            </div>
-        </>
+            <ModalComponent
+                isOpen={isModalOpen}
+                onClose={() => setIsModalOpen(false)}
+                title={<span className="font-bold text-lg text-red-700">Warning</span>}
+                body="Are you sure you want to submit?"
+                buttons={[
+                    { label: "Yes", type: "green", onClick: handleSubmit },
+                    { label: "No", type: "red" },
+                ]}
+            />
+        </div>
     );
 };
 

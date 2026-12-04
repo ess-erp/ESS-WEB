@@ -38,6 +38,7 @@ import {
 } from "../states/NotificationState/Action";
 import { updateEnrollmentCountRealtime } from "../states/AdmissionState/Action";
 import { updateCfwEnrollmentCountRealtime } from "../states/CfwState/Action";
+import { NOTIFICATION_TYPES, getNotificationRoute } from "./notificationTypes";
 
 let connection = null;
 
@@ -130,12 +131,14 @@ const SignalRListener = ({ userId, userRole }) => {
                             const appNumber = appNumberMatch ? appNumberMatch[1] : '';
 
                             dispatch(showToast({
+                                ...data,
                                 title: data.Title || data.title || "New Test Permit",
                                 message: data.Message || data.message,
                                 type: "info",
+                                // /cashier/paymentform does not exist; the cashier payment page is /cashier/cashierpayment
                                 action: appNumber ? {
                                     label: "View Payment",
-                                    url: `/cashier/paymentform?appNumber=${appNumber}`
+                                    url: getNotificationRoute('TEST_PERMIT', userRole)
                                 } : undefined
                             }));
                         }
@@ -145,6 +148,17 @@ const SignalRListener = ({ userId, userRole }) => {
                                 title: data.Title || data.title || "Test Permit Issued",
                                 message: data.Message || data.message,
                                 type: "success"
+                            }));
+                        }
+                        // For CFW Psychometrician role, the student is ready for assessment.
+                        // ...data keeps TypeOfNotification + NotificationId, which the toast needs to be clickable.
+                        else if (userRole === 2) {
+                            dispatch(showToast({
+                                ...data,
+                                title: data.Title || data.title || "New Test Permit Issued",
+                                message: data.Message || data.message,
+                                type: "info",
+                                action: { label: "View Applications", url: getNotificationRoute('TEST_PERMIT', userRole) }
                             }));
                         }
                         else {
@@ -204,7 +218,7 @@ const SignalRListener = ({ userId, userRole }) => {
                                 type: "success",
                                 action: {
                                     label: "View Transactions",
-                                    url: `/cashier/transaction-history`
+                                    url: `/cashier/transactionhistory`
                                 }
                             }));
                         } else {
@@ -222,13 +236,26 @@ const SignalRListener = ({ userId, userRole }) => {
                                 type: "warning",
                                 action: {
                                     label: "View Transactions",
-                                    url: `/cashier/transaction-history`
+                                    url: `/cashier/transactionhistory`
                                 }
                             }));
                         } else {
                             // Default toast for other roles
                             dispatch(showToast(data));
                         }
+                    }
+                    // RAW_SCORE_ENCODED, ADMISSION_LETTER, ASSESSMENT_PLAN_PAID, CALENDAR_EVENT,
+                    // TICKET_CREATED, TICKET_STATUS_CHANGED (see notificationTypes.js).
+                    // ...data keeps TypeOfNotification + NotificationId so the toast can open the page.
+                    else if (NOTIFICATION_TYPES[notificationType]) {
+                        const route = getNotificationRoute(notificationType, userRole);
+                        dispatch(showToast({
+                            ...data,
+                            title: data.Title || data.title,
+                            message: data.Message || data.message,
+                            type: NOTIFICATION_TYPES[notificationType].toastType,
+                            action: route ? { label: "View", url: route } : undefined
+                        }));
                     }
                     else {
                         // Default notification handling for other types
@@ -274,7 +301,7 @@ const SignalRListener = ({ userId, userRole }) => {
                             type: "info",
                             action: {
                                 label: "View Payment",
-                                url: `/cashier/paymentform?appNumber=${data.appNumber}`
+                                url: `/cashier/cashierpayment`
                             }
                         }));
                     }

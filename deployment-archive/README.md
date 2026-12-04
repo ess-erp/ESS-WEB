@@ -43,7 +43,7 @@ That's it! GitHub Actions handles the rest automatically.
 
 For the latest deployment documentation, see:
 
-- **Main Guide:** `GITHUB-ACTIONS-SETUP.md` (root folder)
+- **Main Guide:** `Documentation/GITHUB-ACTIONS-SETUP.md`
 - **GitHub Actions:** `.github/README.md`
 - **AWS Deployment:** `aws-deployment/README.md`
 - **Quick Start:** `aws-deployment/QUICKSTART.md`

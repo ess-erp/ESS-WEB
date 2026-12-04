@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import Breadcrumb from "../../components/SharedComponents/Breadcrumb";
 import EnrollmentStatusComponent from '../../components/AdmissionComponents/EnrollmentStatusComponent';
-import AnnouncementComponent from '../../components/AdmissionComponents/AnnouncementComponent';
+import AnnouncementDashboardWidget from '../../components/SharedComponents/AnnouncementDashboardWidget';
 
 const Dashboard = () => {
     useEffect(() => {
@@ -36,7 +36,7 @@ const Dashboard = () => {
                                 <span className="block sm:inline">This is the central hub for managing purchase orders, vendor management, and inventory tracking.</span>
                             </div>
                             <EnrollmentStatusComponent />
-                            <AnnouncementComponent />
+                            <AnnouncementDashboardWidget />
                         </div>
                     </section></div>);
 };

@@ -1,7 +1,9 @@
 ﻿import { useEffect, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import Breadcrumb from "../../components/SharedComponents/Breadcrumb";
-import SectionEntryComponent from "../../components/SruComponents/SectionEntryComponent";
+import SectionCreatedDataTable from "../../components/AcademicComponents/SectionCreatedDataTable";
+import InactiveAndActiveDataTable from "../../components/AcademicComponents/InactiveAndActiveDataTable";
+import SectionStudentAssignmentComponent from "../../components/SruComponents/SectionStudentAssignmentComponent";
 import HouseEntryComponent from "../../components/SruComponents/HouseEntryComponent";
 const SectionAndHouseEntry = () => {
 
@@ -15,6 +17,18 @@ const SectionAndHouseEntry = () => {
     ];
 
     const [entryType, setEntryType] = useState("section");
+
+    const [user] = useState(() => JSON.parse(localStorage.getItem("userData") || "null"));
+    const userId = user?.UserId;
+
+    // Section whose students are being managed, and a key that reloads the lists after saving
+    const [selectedSection, setSelectedSection] = useState(null);
+    const [refreshKey, setRefreshKey] = useState(0);
+
+    const openAssignment = (section) => {
+        setSelectedSection(section);
+        setTimeout(() => document.getElementById("section-assignment")?.scrollIntoView({ behavior: "smooth" }), 100);
+    };
 
     const slideVariants = {
         initial: { opacity: 0, x: 40 },
@@ -70,7 +84,7 @@ const SectionAndHouseEntry = () => {
                 {/* Title */}
                 <div className="flex justify-center mb-2">
                     <h2 className="text-2xl font-bold text-green-700 mt-2">
-                        {entryType === "section" ? "Section Entry" : "House Entry"}
+                        {entryType === "section" ? "Sections" : "House Entry"}
                     </h2>
                 </div>
 
@@ -79,7 +93,7 @@ const SectionAndHouseEntry = () => {
                     <strong className="font-bold">Note: </strong>
                     <span>
                         {entryType === "section"
-                            ? "For creation of section please use the tables below."
+                            ? "Sections are created by the Academics office. Choose a section to add or remove its students."
                             : "For creation of house please use the tables below."}
                     </span>
                 </div>
@@ -96,7 +110,32 @@ const SectionAndHouseEntry = () => {
                             transition={{ duration: 0.3 }}
                         >
                             {entryType === "section" ? (
-                                <SectionEntryComponent />
+                                <div>
+                                    {/* Sections created by Academics (no create/delete here) */}
+                                    <InactiveAndActiveDataTable
+                                        key={`created-${refreshKey}`}
+                                        userId={userId}
+                                        readOnly
+                                        setLevel={openAssignment}
+                                        setSelection={() => {}}
+                                    />
+
+                                    {/* Add / remove students of the chosen section */}
+                                    {selectedSection && (
+                                        <SectionStudentAssignmentComponent
+                                            key={selectedSection.SectionId}
+                                            section={selectedSection}
+                                            onClose={() => setSelectedSection(null)}
+                                            onSaved={() => setRefreshKey((k) => k + 1)}
+                                        />
+                                    )}
+
+                                    <SectionCreatedDataTable
+                                        key={`assigned-${refreshKey}`}
+                                        readOnly
+                                        onManageStudents={openAssignment}
+                                    />
+                                </div>
                             ) : (
                                 <div>
                                 <HouseEntryComponent />

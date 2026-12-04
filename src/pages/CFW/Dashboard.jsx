@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import Breadcrumb from "../../components/SharedComponents/Breadcrumb";
-import AnnouncementComponent from '../../components/AdmissionComponents/AnnouncementComponent';
+import AnnouncementDashboardWidget from '../../components/SharedComponents/AnnouncementDashboardWidget';
 
 const Dashboard = () => {
     useEffect(() => {
@@ -34,7 +34,7 @@ const Dashboard = () => {
                                 <strong className="font-bold">Note: </strong>
                                 <span className="block sm:inline">This is the status of on-going enrollment of student.</span>
                             </div> */}
-                            <AnnouncementComponent />
+                            <AnnouncementDashboardWidget />
                         </div>
                     </section></div>);
 };

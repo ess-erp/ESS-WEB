@@ -1225,43 +1225,48 @@ export const fetchGeneralLedgerRequest = () => ({ type: 'FETCH_GENERAL_LEDGER_RE
 export const fetchGeneralLedgerSuccess = (data) => ({ type: 'FETCH_GENERAL_LEDGER_SUCCESS', payload: data });
 export const fetchGeneralLedgerFailure = (error) => ({ type: 'FETCH_GENERAL_LEDGER_FAILURE', payload: error });
 
-// fetchGeneralLedger — paginated, filterable general ledger list
-// Returns all GL entries with search, date range, account, and school year filtering
-// Endpoint: GET /accounting/get-general-ledger
-export const fetchGeneralLedger = (filters = {}) => async (dispatch) => {
+// fetchGeneralLedger — paginated, filterable general ledger list (positional parameters)
+// Returns GL entries with search, date range, account, and school year filtering
+// Endpoint: GET /accounting/get-general-ledger?page=&pageSize=&search=&schoolYearId=&accountId=&dateFrom=&dateTo=
+export const fetchGeneralLedger = (
+    page = 1,
+    pageSize = 10,
+    search = '',
+    schoolYearId = null,
+    accountId = null,
+    dateFrom = null,
+    dateTo = null
+) => async (dispatch) => {
     dispatch(fetchGeneralLedgerRequest());
     try {
         const token = getToken();
-        const params = new URLSearchParams({
-            search: filters.search || '',
-            page: (filters.page || 1).toString(),
-            pageSize: (filters.pageSize || 10).toString()
-        });
-        if (filters.schoolYearId) params.append('schoolYearId', filters.schoolYearId.toString());
-        if (filters.accountId) params.append('accountId', filters.accountId.toString());
-        if (filters.dateFrom) params.append('dateFrom', filters.dateFrom);
-        if (filters.dateTo) params.append('dateTo', filters.dateTo);
-        
-        const res = await fetch(`${import.meta.env.VITE_API_DOMAIN}/accounting/get-general-ledger?${params}`, {
+        let url = `${baseUrl}/accounting/get-general-ledger?page=${page}&pageSize=${pageSize}&search=${encodeURIComponent(search ?? '')}`;
+        if (schoolYearId) url += `&schoolYearId=${schoolYearId}`;
+        if (accountId) url += `&accountId=${accountId}`;
+        if (dateFrom) url += `&dateFrom=${encodeURIComponent(dateFrom)}`;
+        if (dateTo) url += `&dateTo=${encodeURIComponent(dateTo)}`;
+
+        const res = await fetch(url, {
             method: 'GET',
-            headers: {
-                'Authorization': `Bearer ${token}`,
-            },
+            headers: { Authorization: `Bearer ${token}` },
         });
+
         if (!res.ok) {
-            throw new Error(`HTTP error! status: ${res.status}`);
+            const errorData = await res.json().catch(() => ({}));
+            throw new Error(errorData.message || `HTTP error! status: ${res.status}`);
         }
+
         const data = await res.json();
         dispatch(fetchGeneralLedgerSuccess(data));
-        return { 
-            ok: true, 
-            data: data.data ?? data, 
-            summary: data.summary ?? { totalDebits: 0, totalCredits: 0, netBalance: 0 },
-            totalRecords: data.totalRecords ?? 0 
+        return {
+            ok: true,
+            data: data.data ?? data,
+            summary: data.summary ?? null,
+            totalRecords: data.totalRecords ?? 0,
         };
     } catch (err) {
         dispatch(fetchGeneralLedgerFailure(err.message));
-        return { ok: false, err: err.message };
+        return { ok: false, error: err.message };
     }
 };
 

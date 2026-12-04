@@ -65,7 +65,7 @@ export const fetchStudentByIdData = (appId) => async (dispatch) => {
         const url = `${baseUrl}/parent/get-student-data-by-appid?appId=${appId}`;
 
         const response = await fetch(url, {
-            method: 'POST',
+            method: 'GET',
             headers: {
                 'Content-Type': 'application/json',
                 'Authorization': `Bearer ${token}`,
@@ -131,7 +131,7 @@ export const fetchListOfStudentTableData = (userId, type, page, pageSize, search
         const url = `${baseUrl}/parent/list-of-studenttable?userId=${userId}&type=${type}&page=${page}&pageSize=${pageSize}&search=${search}`;
 
         const response = await fetch(url, {
-            method: 'POST',
+            method: 'GET',
             headers: {
                 'Content-Type': 'application/json',
                 'Authorization': `Bearer ${token}`,

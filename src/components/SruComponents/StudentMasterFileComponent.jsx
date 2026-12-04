@@ -1,106 +1,67 @@
-
-import { useEffect, useState } from "react";
-// import { useDispatch, useSelector } from "react-redux";
+import { useState } from "react";
 import { useLocation } from "react-router-dom";
-import OutlineGreenBtn from "../ButtonsComponents/OutlineGreenBtn";
 import { motion, AnimatePresence } from "framer-motion";
+import { History, FileText } from "lucide-react";
+import FormToolbar from "../SharedComponents/FormToolbar";
 import StudentInfoComponent from "./StudentInfoComponent";
 import EnrollmentHistoryComponent from "./EnrollmentHistoryComponent";
 import StudentDocumentsTableComponent from "./StudentDocumentsTableComponent";
 
-const StudentMasterFileComponent = () => {
+const tabs = [
+    { key: "one", label: "Enrollment History", icon: History },
+    { key: "two", label: "List of Documents", icon: FileText },
+];
 
+const StudentMasterFileComponent = ({ header }) => {
     const { search } = useLocation();
     const query = new URLSearchParams(search);
     const studentId = query.get("StudentId");
     const [isEditing, setIsEditing] = useState(false);
     const [active, setActive] = useState("one");
-    const user = useState(() => {
+    const [user] = useState(() => {
         const savedUser = localStorage.getItem("userData");
         return savedUser ? JSON.parse(savedUser) : null;
     });
+
     return (
-        <div>
-            <div className="flex items-center mt-2">
-                <h2 className="text-xl font-bold text-green-700 mr-4 whitespace-nowrap">
-                    Student Information
-                </h2>
-                <div className="flex-grow">
-                    <hr className="border-t border-gray-400" />
-                </div>
-            </div>
-            {/* Student information component start here */}
-            <div className="flex justify-end items-end p-2">
-                <label className="inline-flex items-center cursor-pointer">
-                    <input
-                        type="checkbox"
-                        className="sr-only peer"
-                        checked={isEditing}
-                        onChange={() => setIsEditing(!isEditing)}
-                    />
-                    <div className="w-11 h-6 bg-gray-200 peer-focus:outline-none peer-focus:ring-2 peer-focus:ring-blue-500
-                        rounded-full peer dark:bg-gray-700 peer-checked:after:translate-x-full
-                        peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px]
-                        after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5
-                        after:transition-all dark:border-gray-600 peer-checked:bg-green-600 relative" />
-                    <span className="ml-3 text-sm font-medium text-gray-900">
-                        {isEditing ? "Editing On" : "Editing Off"}
-                    </span>
-                </label>
-            </div>
-            <StudentInfoComponent studentId={studentId} isEditing={isEditing} userId={user[0].UserId} />
-            <div className="flex items-center pt-4">
-                <h2 className="text-xl font-bold text-green-700 mr-4 whitespace-nowrap">
-                    Other Information
-                </h2>
-                <div className="flex-grow">
-                    <hr className="border-t border-gray-400" />
-                </div>
-            </div>
-            <div className="grid grid-cols-2 gap-2 mb-6 pt-4">
-                <OutlineGreenBtn label="Enrollment History" onClick={() => setActive("one")} />
-                <OutlineGreenBtn label="List of Documents" onClick={() => setActive("two")} />
-            </div>
-            <div className="relative min-h-[150px]"> {/* min-h ensures smooth height */}
-                <AnimatePresence mode="wait">
-                    {active === "one" && (
-                        <motion.div
-                            key="one"
-                            initial={{ x: 50, opacity: 0 }}
-                            animate={{ x: 0, opacity: 1 }}
-                            exit={{ x: -50, opacity: 0 }}
-                            transition={{ duration: 0.4 }}
-                            className="absolute w-full bg-white p-6 shadow rounded-lg"
-                        >
-                            {/* <ListOfDocsTableComponent studentId={formData.StudentId} /> */}
-                            <EnrollmentHistoryComponent studentId={studentId} />
+        <div className="space-y-3">
+            <FormToolbar header={header} isEditing={isEditing} onToggleEdit={() => setIsEditing((v) => !v)} />
+            <StudentInfoComponent studentId={studentId} isEditing={isEditing} userId={user?.UserId} />
 
-                        </motion.div>
-                    )}
-
-                    {active === "two" && (
+            <div className="bg-white rounded-lg shadow border border-gray-200 overflow-hidden">
+                <div className="px-4 pt-3">
+                    <h3 className="text-sm font-bold text-gray-800">Other Information</h3>
+                    <div className="mt-2 flex flex-wrap gap-2 border-b border-gray-200">
+                        {tabs.map(({ key, label, icon: Icon }) => (
+                            <button
+                                key={key}
+                                type="button"
+                                onClick={() => setActive(key)}
+                                className={`flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-t-lg border-b-2 -mb-px transition
+                                    ${active === key
+                                        ? "border-green-600 text-green-700 bg-green-50"
+                                        : "border-transparent text-gray-500 hover:text-green-700 hover:bg-gray-50"}`}
+                            >
+                                <Icon size={16} />
+                                {label}
+                            </button>
+                        ))}
+                    </div>
+                </div>
+                <div className="p-4 min-h-[150px]">
+                    <AnimatePresence mode="wait">
                         <motion.div
-                            key="two"
-                            initial={{ x: 50, opacity: 0 }}
+                            key={active}
+                            initial={{ x: 30, opacity: 0 }}
                             animate={{ x: 0, opacity: 1 }}
-                            exit={{ x: -50, opacity: 0 }}
-                            transition={{ duration: 0.4 }}
-                            className="absolute w-full bg-white p-6 shadow rounded-lg"
+                            exit={{ x: -30, opacity: 0 }}
+                            transition={{ duration: 0.25 }}
                         >
-                            <StudentDocumentsTableComponent studentId={studentId} />
+                            {active === "one" && <EnrollmentHistoryComponent studentId={studentId} />}
+                            {active === "two" && <StudentDocumentsTableComponent studentId={studentId} />}
                         </motion.div>
-                    )}
-                </AnimatePresence>
-                {/* <ModalComponent
-                    isOpen={isModalOpen}
-                    onClose={() => setIsModalOpen(false)}
-                    title={<span className="font-bold text-lg text-red-700">Warning</span>}
-                    body="Are you sure you want to submit?"
-                    buttons={[
-                        { label: "Yes", type: "green", onClick: handleSubmit },
-                        { label: "No", type: "red" },
-                    ]}
-                /> */}
+                    </AnimatePresence>
+                </div>
             </div>
         </div>
     );

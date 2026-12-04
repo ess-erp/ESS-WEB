@@ -13,7 +13,6 @@ import {
   Package,
   ShoppingCart,
   Receipt,
-  BarChart3,
   Clock,
   Calculator,
   Hash,
@@ -23,6 +22,16 @@ import {
   Shield,
   UserCog,
   KeyRound,
+  ListTree,
+  ArrowLeftRight,
+  NotebookPen,
+  Landmark,
+  GraduationCap,
+  BookOpen,
+  FileSpreadsheet,
+  ReceiptText,
+  ClipboardList,
+  HandCoins,
 } from "lucide-react";
 import { CreditCardIcon } from "@heroicons/react/24/outline";
 import { useNavigate, useLocation } from "react-router-dom";
@@ -298,6 +307,11 @@ const Sidebar = () => {
       icon: Ban,
       path: "/academic/studentholdclearance",
     },
+    {
+      name: "Section Entry",
+      icon: FilePlus,
+      path: "/academic/sectionentry",
+    },
     ...sharedMenu,
   ];
 
@@ -342,11 +356,6 @@ const Sidebar = () => {
       name: "Employee Payroll",
       icon: Receipt,
       path: "/hrd/employee-payroll",
-    },
-    {
-      name: "Payroll Reports",
-      icon: BarChart3,
-      path: "/hrd/payroll-reports",
     },
     {
       name: "Deductions Management",
@@ -469,52 +478,52 @@ const Sidebar = () => {
     },
     {
       name: "Chart of Account",
-      icon: Calculator,
+      icon: ListTree,
       path: "/accounting/chartofaccounts",
     },
     {
       name: "Transaction Types",
-      icon: Calculator,
+      icon: ArrowLeftRight,
       path: "/accounting/addcoatransaction",
     },
     {
       name: "Journal Entry",
-      icon: Calculator,
+      icon: NotebookPen,
       path: "/accounting/journalentry",
     },
     {
       name: "Cash & Bank Reconciliation",
-      icon: Calculator,
+      icon: Landmark,
       path: "/accounting/cash-bank",
     },
     {
       name: "Student Ledger",
-      icon: Calculator,
+      icon: GraduationCap,
       path: "/accounting/student-ledger",
     },
     {
       name: "General Ledger",
-      icon: Calculator,
+      icon: BookOpen,
       path: "/accounting/general-ledger",
     },
     {
       name: "Financial Reports",
-      icon: Calculator,
+      icon: FileSpreadsheet,
       path: "/accounting/financial-reports",
     },
     {
       name: "SI / OR Series",
-      icon: Calculator,
+      icon: ReceiptText,
       path: "/accounting/siseries",
     },
     {
       name: "Fee Assessment",
-      icon: Calculator,
+      icon: ClipboardList,
       path: "/accounting/fee-assessment",
     },
     {
       name: "Payroll Approval",
-      icon: Calculator,
+      icon: HandCoins,
       path: "/accounting/payroll-process-approval",
     },
     ...sharedMenu,
@@ -620,6 +629,10 @@ const Sidebar = () => {
           name: "Student Hold/Clearance",
           path: "/academic/studentholdclearance",
         },
+        {
+          name: "Section Entry",
+          path: "/academic/sectionentry",
+        },
       ],
     },
     {
@@ -723,10 +736,6 @@ const Sidebar = () => {
         {
           name: "Employee Payroll",
           path: "/hrd/employee-payroll",
-        },
-        {
-          name: "Payroll Reports",
-          path: "/hrd/payroll-reports",
         },
         {
           name: "Deductions Management",

@@ -1,5 +1,6 @@
 import { X } from "lucide-react";
 import ModalComponent from "../ButtonsComponents/ModalComponent";
+import { isUserActive } from "../../utils/userStatusUtils";
 
 const UserFormModalComponent = ({
     isOpen,
@@ -140,7 +141,7 @@ const UserFormModalComponent = ({
                                 <input
                                     type="checkbox"
                                     className="w-5 h-5 text-blue-600 border-gray-300 rounded focus:ring-2 focus:ring-blue-500"
-                                    checked={formData.activeStatus !== false && formData.activeStatus !== 0}
+                                    checked={isUserActive(formData)}
                                     onChange={(e) =>
                                         setFormData({ ...formData, activeStatus: e.target.checked ? 1 : 0 })
                                     }

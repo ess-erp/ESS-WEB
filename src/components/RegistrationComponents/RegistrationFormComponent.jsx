@@ -279,7 +279,7 @@ const RegistrationFormComponent = () => {
                 >
                   <InputField
                     name="Fname"
-                    label="First Name"
+                    label="Parent First Name"
                     register={register}
                     isEditing={true}
                     placeholder="Enter your first name"
@@ -338,7 +338,8 @@ const RegistrationFormComponent = () => {
                       }
                     }}
                   />
-                  <div className="pt-2">
+                  <div className="pt-2 flex flex-col sm:flex-row gap-2">
+                    <RedBtn label="← Back" onClick={() => navigate("/")} />
                     <GreenBtn label="Next →" onClick={handleNext} />
                   </div>
                 </motion.div>

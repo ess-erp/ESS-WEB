@@ -1,4 +1,9 @@
 @import "tailwindcss";
+@import "./styles/dark-theme.css";
+
+/* dark: utilities follow the toggle (the "dark" class on <html>), not the OS setting.
+   :is() gives them higher specificity than the global overrides in dark-theme.css. */
+@custom-variant dark (&:is(.dark *));
 
 @theme {
   /* Your custom animations can be defined here if needed */
@@ -9,9 +14,9 @@
   line-height: 1.5;
   font-weight: 400;
 
-  color-scheme: light dark;
-  color: rgba(255, 255, 255, 0.87);
-  background-color: #242424;
+  color-scheme: light;
+  color: #213547;
+  background-color: #ffffff;
 
   font-synthesis: none;
   text-rendering: optimizeLegibility;

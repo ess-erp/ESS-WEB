@@ -10,6 +10,7 @@ import {
     CREATE_INVENTORY_STOCK_REQUEST, CREATE_INVENTORY_STOCK_SUCCESS, CREATE_INVENTORY_STOCK_FAILURE,
     // Supplier
     FETCH_GET_SUPPLIER_REQUEST, FETCH_GET_SUPPLIER_SUCCESS, FETCH_GET_SUPPLIER_FAILURE,
+    FETCH_SUPPLIER_LIST_REQUEST, FETCH_SUPPLIER_LIST_SUCCESS, FETCH_SUPPLIER_LIST_FAILURE,
     CREATE_SUPPLIER_REQUEST, CREATE_SUPPLIER_SUCCESS, CREATE_SUPPLIER_FAILURE,
     UPDATE_SUPPLIER_REQUEST, UPDATE_SUPPLIER_SUCCESS, UPDATE_SUPPLIER_FAILURE,
     // RF Number Series
@@ -38,6 +39,7 @@ const initialState = {
     createInventoryStockState: { ...s },
     // Supplier
     supplierState: { ...s },
+    supplierListState: { ...s },
     createSupplierState: { ...s },
     updateSupplierState: { ...s },
     // RF Number Series
@@ -83,6 +85,10 @@ const purchasingReducer = (state = initialState, action) => {
         case FETCH_GET_SUPPLIER_REQUEST: return { ...state, supplierState: req() };
         case FETCH_GET_SUPPLIER_SUCCESS: return { ...state, supplierState: ok(action.payload) };
         case FETCH_GET_SUPPLIER_FAILURE: return { ...state, supplierState: err(action.payload) };
+
+        case FETCH_SUPPLIER_LIST_REQUEST: return { ...state, supplierListState: req() };
+        case FETCH_SUPPLIER_LIST_SUCCESS: return { ...state, supplierListState: ok(action.payload) };
+        case FETCH_SUPPLIER_LIST_FAILURE: return { ...state, supplierListState: err(action.payload) };
 
         case CREATE_SUPPLIER_REQUEST: return { ...state, createSupplierState: req() };
         case CREATE_SUPPLIER_SUCCESS: return { ...state, createSupplierState: ok(action.payload) };

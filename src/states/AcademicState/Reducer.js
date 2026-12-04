@@ -31,6 +31,15 @@ import {
     CREATE_STUDENT_HOLD_REQUEST, CREATE_STUDENT_HOLD_SUCCESS, CREATE_STUDENT_HOLD_FAILURE,
     REMOVE_STUDENT_HOLD_REQUEST, REMOVE_STUDENT_HOLD_SUCCESS, REMOVE_STUDENT_HOLD_FAILURE,
     SEARCH_STUDENT_FOR_HOLD_REQUEST, SEARCH_STUDENT_FOR_HOLD_SUCCESS, SEARCH_STUDENT_FOR_HOLD_FAILURE,
+    FETCH_INSERT_SECTION_NAME_REQUEST, FETCH_INSERT_SECTION_NAME_SUCCESS, FETCH_INSERT_SECTION_NAME_FAILURE,
+    FETCH_GET_SECTION_NAME_REQUEST, FETCH_GET_SECTION_NAME_SUCCESS, FETCH_GET_SECTION_NAME_FAILURE,
+    FETCH_GET_ENROLLED_STUDENT_REQUEST, FETCH_GET_ENROLLED_STUDENT_SUCCESS, FETCH_GET_ENROLLED_STUDENT_FAILURE,
+    FETCH_INSERT_STUDENT_SECTION_REQUEST, FETCH_INSERT_STUDENT_SECTION_SUCCESS, FETCH_INSERT_STUDENT_SECTION_FAILURE,
+    FETCH_GET_STUDENT_SECTION_LIST_REQUEST, FETCH_GET_STUDENT_SECTION_LIST_SUCCESS, FETCH_GET_STUDENT_SECTION_LIST_FAILURE,
+    FETCH_STUDENTS_IN_SECTION_REQUEST, FETCH_STUDENTS_IN_SECTION_SUCCESS, FETCH_STUDENTS_IN_SECTION_FAILURE,
+    UPDATE_STUDENT_SECTION_REQUEST, UPDATE_STUDENT_SECTION_SUCCESS, UPDATE_STUDENT_SECTION_FAILURE,
+    DELETE_SECTION_REQUEST, DELETE_SECTION_SUCCESS, DELETE_SECTION_FAILURE,
+    DELETE_INACTIVE_SECTION_REQUEST, DELETE_INACTIVE_SECTION_SUCCESS, DELETE_INACTIVE_SECTION_FAILURE,
 } from "./ActionType";
 
 const initialDataState = {
@@ -73,6 +82,15 @@ const initialState = {
     createStudentHoldState: { ...initialDataState },
     removeStudentHoldState: { ...initialDataState },
     searchStudentForHoldState: { ...initialDataState },
+    insertSectionName: { ...initialDataState },
+    sectionTableState: { ...initialDataState },
+    enrolledStudentState: { ...initialDataState },
+    insertStudentSection: { ...initialDataState },
+    studentSectionListState: { ...initialDataState },
+    studentsInSectionState: { ...initialDataState },
+    updateStudentSectionState: { ...initialDataState },
+    deleteSectionState: { ...initialDataState },
+    deleteInactiveSectionState: { ...initialDataState },
 };
 
 const academicReducer = (state = initialState, action) => {
@@ -310,6 +328,73 @@ const academicReducer = (state = initialState, action) => {
         case SEARCH_STUDENT_FOR_HOLD_FAILURE:
             return { ...state, searchStudentForHoldState: { loading: false, data: [], error: action.payload } };
 
+        // ── Section Entry (moved from SRU) ──
+        case FETCH_INSERT_SECTION_NAME_REQUEST:
+            return { ...state, insertSectionName: { loading: true, data: [], error: '' } };
+        case FETCH_INSERT_SECTION_NAME_SUCCESS:
+            return { ...state, insertSectionName: { loading: false, data: action.payload, error: '' } };
+        case FETCH_INSERT_SECTION_NAME_FAILURE:
+            return { ...state, insertSectionName: { loading: false, data: [], error: action.payload } };
+
+        case FETCH_GET_SECTION_NAME_REQUEST:
+            return { ...state, sectionTableState: { loading: true, data: [], error: '' } };
+        case FETCH_GET_SECTION_NAME_SUCCESS:
+            return { ...state, sectionTableState: { loading: false, data: action.payload, error: '' } };
+        case FETCH_GET_SECTION_NAME_FAILURE:
+            return { ...state, sectionTableState: { loading: false, data: [], error: action.payload } };
+
+        case FETCH_GET_ENROLLED_STUDENT_REQUEST:
+            return { ...state, enrolledStudentState: { loading: true, data: [], error: '' } };
+        case FETCH_GET_ENROLLED_STUDENT_SUCCESS:
+            return { ...state, enrolledStudentState: { loading: false, data: action.payload, error: '' } };
+        case FETCH_GET_ENROLLED_STUDENT_FAILURE:
+            return { ...state, enrolledStudentState: { loading: false, data: [], error: action.payload } };
+
+        case FETCH_INSERT_STUDENT_SECTION_REQUEST:
+            return { ...state, insertStudentSection: { loading: true, data: [], error: '' } };
+        case FETCH_INSERT_STUDENT_SECTION_SUCCESS:
+            return { ...state, insertStudentSection: { loading: false, data: action.payload, error: '' } };
+        case FETCH_INSERT_STUDENT_SECTION_FAILURE:
+            return { ...state, insertStudentSection: { loading: false, data: [], error: action.payload } };
+
+        case FETCH_GET_STUDENT_SECTION_LIST_REQUEST:
+            return { ...state, studentSectionListState: { loading: true, data: [], error: '' } };
+        case FETCH_GET_STUDENT_SECTION_LIST_SUCCESS:
+            return { ...state, studentSectionListState: { loading: false, data: action.payload, error: '' } };
+        case FETCH_GET_STUDENT_SECTION_LIST_FAILURE:
+            return { ...state, studentSectionListState: { loading: false, data: [], error: action.payload } };
+
+        // Students in Section
+        case FETCH_STUDENTS_IN_SECTION_REQUEST:
+            return { ...state, studentsInSectionState: { loading: true, data: [], error: '' } };
+        case FETCH_STUDENTS_IN_SECTION_SUCCESS:
+            return { ...state, studentsInSectionState: { loading: false, data: action.payload, error: '' } };
+        case FETCH_STUDENTS_IN_SECTION_FAILURE:
+            return { ...state, studentsInSectionState: { loading: false, data: [], error: action.payload } };
+
+        case UPDATE_STUDENT_SECTION_REQUEST:
+            return { ...state, updateStudentSectionState: { loading: true, data: null, error: '' } };
+        case UPDATE_STUDENT_SECTION_SUCCESS:
+            return { ...state, updateStudentSectionState: { loading: false, data: action.payload, error: '' } };
+        case UPDATE_STUDENT_SECTION_FAILURE:
+            return { ...state, updateStudentSectionState: { loading: false, data: null, error: action.payload } };
+
+        // Delete Section
+        case DELETE_SECTION_REQUEST:
+            return { ...state, deleteSectionState: { loading: true, data: [], error: '' } };
+        case DELETE_SECTION_SUCCESS:
+            return { ...state, deleteSectionState: { loading: false, data: action.payload, error: '' } };
+        case DELETE_SECTION_FAILURE:
+            return { ...state, deleteSectionState: { loading: false, data: [], error: action.payload } };
+
+        // Delete Inactive Section
+        case DELETE_INACTIVE_SECTION_REQUEST:
+            return { ...state, deleteInactiveSectionState: { loading: true, data: [], error: '' } };
+        case DELETE_INACTIVE_SECTION_SUCCESS:
+            return { ...state, deleteInactiveSectionState: { loading: false, data: action.payload, error: '' } };
+        case DELETE_INACTIVE_SECTION_FAILURE:
+            return { ...state, deleteInactiveSectionState: { loading: false, data: [], error: action.payload } };
+
         default:
             return state;
     }
@@ -317,4 +402,3 @@ const academicReducer = (state = initialState, action) => {
 export default academicReducer;
 
 // NOTE: The new reducer cases for UPDATE and TOGGLE actions should be added before the default case in the switch statement above
-

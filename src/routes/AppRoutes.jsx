@@ -19,6 +19,7 @@ import CfwExamRoomTemplate from "../pages/CFW/ExamRoomTemplates";
 import CfwTemplates from "../pages/CFW/Templates";
 import StudentHoldClearance from "../pages/CFW/StudentHoldClearance";
 import AcademicStudentHoldClearance from "../pages/AcademicStaff/StudentHoldClearance";
+import AcademicSectionEntry from "../pages/AcademicStaff/SectionEntry";
 import CashierDashboard from "../pages/Cashier/Dashboard";
 //import CashierStudentOnlineApplication from "../pages/Cashier/StudentOnlineApplication";
 import CashierPayment from "../pages/Cashier/CashierPayment";
@@ -31,6 +32,7 @@ import SruSchoolCalendar from "../pages/SRU/SchoolCalendar";
 import SruArcMasterList from "../pages/SRU/ArcMasterList";
 import SruGradeReportTemplate from "../pages/SRU/GradeReportTemplate";
 import SruSummarySheet from "../pages/SRU/SummarySheet";
+import SruHonorListReport from "../pages/SRU/HonorListReport";
 import AcademicDashboard from "../pages/AcademicStaff/Dashboard";
 import AcadFacultyLoadEntry from "../pages/AcademicStaff/FacultyLoadEntry";
 import AcadSubjectLoadEntry from "../pages/AcademicStaff/SubjectLoadEntry";
@@ -50,7 +52,6 @@ import HrDeductionsManagement from "../pages/HumanResources/DeductionsManagement
 import HrFacultyLoadEntryPrototype from "../pages/HumanResources/FacultyLoadEntryPrototype";
 import PayrollProcessing from "../pages/HumanResources/PayrollProcessing";
 import EmployeePayrollList from "../pages/HumanResources/EmployeePayrollList";
-import PayrollSummaryReport from "../pages/HumanResources/PayrollSummaryReport";
 import EmployeeDataManagement from "../components/HrComponents/EmployeeDataManagementComponent";
 import ParentDashboard from "../pages/ParentPortal/Dashboard";
 import ParentEnrollStudent from "../pages/ParentPortal/EnrollStudent";
@@ -309,6 +310,14 @@ const AppRoutes = () => (
             </ProtectedRoutes>
           }
         />
+        <Route
+          path="/sru/honorlistreport"
+          element={
+            <ProtectedRoutes allowedRoles={[5, 20]}>
+              <SruHonorListReport />
+            </ProtectedRoutes>
+          }
+        />
         {/* End of Sru modules */}
 
         {/* start of academic modules */}
@@ -365,6 +374,14 @@ const AppRoutes = () => (
           element={
             <ProtectedRoutes allowedRoles={[6, 20]}>
               <AcademicStudentHoldClearance />
+            </ProtectedRoutes>
+          }
+        />
+        <Route
+          path="/academic/sectionentry"
+          element={
+            <ProtectedRoutes allowedRoles={[6, 20]}>
+              <AcademicSectionEntry />
             </ProtectedRoutes>
           }
         />
@@ -434,14 +451,6 @@ const AppRoutes = () => (
           element={
             <ProtectedRoutes allowedRoles={[7, 8, 9, 10, 20]}>
               <EmployeePayrollList />
-            </ProtectedRoutes>
-          }
-        />
-        <Route
-          path="/hrd/payroll-reports"
-          element={
-            <ProtectedRoutes allowedRoles={[7, 8, 9, 10, 20]}>
-              <PayrollSummaryReport />
             </ProtectedRoutes>
           }
         />

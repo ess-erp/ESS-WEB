@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef, useMemo } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import { motion, AnimatePresence } from "framer-motion";
 import { 
@@ -19,8 +19,9 @@ import {
 import DataTable from "react-data-table-component";
 import ModalComponent from "../ButtonsComponents/ModalComponent";
 import SearchableSelect from "../ButtonsComponents/SearchableSelect";
-import { fetchGetRequestFormData, createRequestFormData } from "../../states/PurchasingState/Action";
-import { showToast } from "../../states/NotificationState/Action";
+import { fetchGetRequestFormData, createRequestFormData, fetchSupplierListData } from "../../states/PurchasingState/Action";
+import { fetchCampusData } from "../../states/OnlineApplicationState/Action";
+import { fetchAllEmployees } from "../../states/HumanResourcesState/Action";
 
 // ─── Status Options ───────────────────────────────────────────────────────────
 const STATUS_OPTIONS = [
@@ -60,45 +61,50 @@ const RequestFormDataTable = () => {
     const [isViewModal, setIsViewModal] = useState(false);
     const [selectedRequest, setSelectedRequest] = useState(null);
 
-    // Form State for Redesigned Form
-    const [formNumber, setFormNumber] = useState("");
-    const [requestDate, setRequestDate] = useState(new Date().toISOString().split('T')[0]);
-    const [requestedBy, setRequestedBy] = useState(null);
-    const [campus, setCampus] = useState(null);
-    const [transactionType, setTransactionType] = useState({
-        jobOrder: false,
-        cashAdvance: false,
-        outsideTransaction: false,
-        services: false,
-        billing: false,
-        others: false
-    });
-    const [items, setItems] = useState([
-        { qty: "", unit: "", description: "", unitCost: "", amount: "" }
-    ]);
-    const [usedFor, setUsedFor] = useState("");
-    const [suppliers, setSuppliers] = useState([
-        { supplierName: "", address: "", contactNumber: "" },
-        { supplierName: "", address: "", contactNumber: "" },
-        { supplierName: "", address: "", contactNumber: "" }
-    ]);
-
-    // Dummy user options for "Requested By" dropdown
-    const [userOptions, setUserOptions] = useState([
-        { value: 1, label: "Victor Montero" },
-        { value: 2, label: "John Doe" },
-        { value: 3, label: "Jane Smith" },
-        { value: 4, label: "Maria Santos" },
-        { value: 5, label: "Juan dela Cruz" }
-    ]);
-
-    // Campus options
-    const campusOptions = [
-        { value: "Main", label: "Main Campus" },
-        { value: "South", label: "South Campus" }
+    // ── Requisition form state ───────────────────────────────────────────────
+    const TRANSACTION_TYPES = [
+        { value: "JobOrder", label: "Job Order" },
+        { value: "CashAdvance", label: "Cash Advance" },
+        { value: "OutsideTransaction", label: "Outside Transaction" },
+        { value: "Services", label: "Services" },
+        { value: "Billing", label: "Billing" },
+        { value: "Others", label: "Others" },
     ];
 
+    const rowId = useRef(1);
+    const newItem = () => ({ id: rowId.current++, qty: "", unit: "", description: "", unitCost: "", amount: "" });
+    const newSupplierRow = () => ({ id: rowId.current++, supplier: null });
+    const [requestDate, setRequestDate] = useState(new Date().toISOString().split("T")[0]);
+    const [requestedBy, setRequestedBy] = useState(null);
+    const [campus, setCampus] = useState(null);
+    const [transactionType, setTransactionType] = useState("");
+    const [transactionOther, setTransactionOther] = useState("");
+    const [items, setItems] = useState(() => [newItem()]);
+    const [usedFor, setUsedFor] = useState("");
+    const [unitHead, setUnitHead] = useState(null);
+    const [budgetOfficer, setBudgetOfficer] = useState(null);
+    const [approver, setApprover] = useState(null);
+    const [supplierRows, setSupplierRows] = useState(() => [newSupplierRow()]);
     const [formErrors, setFormErrors] = useState({});
+    const [resultModal, setResultModal] = useState({ open: false, success: true, message: "" });
+
+    // ── Dropdown data (reused from existing Redux slices) ────────────────────
+    const toArray = (v) => (Array.isArray(v) ? v : v?.data || v?.Data || []);
+    const campusList = useSelector((s) => toArray(s.online.campusState?.data));
+    const employeeList = useSelector((s) => toArray(s.hr.allEmployeesState?.data));
+    const supplierList = useSelector((s) => toArray(s.purchasing.supplierListState?.data));
+
+    const campusOptions = campusList.map((c) => ({ value: c.CampusId, label: c.CampusName }));
+    const employeeOptions = employeeList.map((e) => ({ value: e.EmployeeId ?? e.Id, label: e.Fullname }));
+    const supplierOptions = supplierList.map((x) => ({
+        value: x.SupplierId,
+        label: x.CompanyName || x.TradeName,
+        address: x.BillingAddress || x.ShippingAddress || "",
+        contact: x.ContactPhone || x.CorporatePhone || "",
+    }));
+
+    const totalAmount = items.reduce((sum, i) => sum + (parseFloat(i.amount) || 0), 0);
+    const money = (v) => Number(v || 0).toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
     // ── Fetch Data ────────────────────────────────────────────────────────────
     const fetchData = () => {
@@ -121,136 +127,98 @@ const RequestFormDataTable = () => {
     };
 
     const handleOpenAddModal = () => {
-        // Generate form number
-        const randomNum = Math.floor(100000 + Math.random() * 900000);
-        setFormNumber(randomNum.toString());
-        
-        // Reset form
-        setRequestDate(new Date().toISOString().split('T')[0]);
+        dispatch(fetchCampusData());
+        dispatch(fetchAllEmployees());
+        dispatch(fetchSupplierListData());
+        setRequestDate(new Date().toISOString().split("T")[0]);
         setRequestedBy(null);
         setCampus(null);
-        setTransactionType({
-            jobOrder: false,
-            cashAdvance: false,
-            outsideTransaction: false,
-            services: false,
-            billing: false,
-            others: false
-        });
-        setItems([
-            { qty: "", unit: "", description: "", unitCost: "", amount: "" }
-        ]);
+        setTransactionType("");
+        setTransactionOther("");
+        setItems([newItem()]);
         setUsedFor("");
-        setSuppliers([
-            { supplierName: "", address: "", contactNumber: "" },
-            { supplierName: "", address: "", contactNumber: "" },
-            { supplierName: "", address: "", contactNumber: "" }
-        ]);
+        setUnitHead(null);
+        setBudgetOfficer(null);
+        setApprover(null);
+        setSupplierRows([newSupplierRow()]);
         setFormErrors({});
         setIsAddModal(true);
     };
 
-    // Handle add new item row
-    const handleAddItem = () => {
-        setItems([...items, { qty: "", unit: "", description: "", unitCost: "", amount: "" }]);
-    };
+    // Items rows
+    const handleAddItem = () => setItems((prev) => [...prev, newItem()]);
+    const handleRemoveItem = (id) => setItems((prev) => (prev.length > 1 ? prev.filter((i) => i.id !== id) : prev));
+    const handleItemChange = (id, field, value) =>
+        setItems((prev) =>
+            prev.map((i) => {
+                if (i.id !== id) return i;
+                const next = { ...i, [field]: value };
+                if (field === "qty" || field === "unitCost") {
+                    next.amount = ((parseFloat(next.qty) || 0) * (parseFloat(next.unitCost) || 0)).toFixed(2);
+                }
+                return next;
+            })
+        );
 
-    // Handle remove item row
-    const handleRemoveItem = (index) => {
-        if (items.length > 1) {
-            const updatedItems = items.filter((_, i) => i !== index);
-            setItems(updatedItems);
-        }
-    };
-
-    // Handle item field change
-    const handleItemChange = (index, field, value) => {
-        const updatedItems = [...items];
-        updatedItems[index][field] = value;
-        
-        // Auto-calculate amount if qty and unitCost are provided
-        if (field === "qty" || field === "unitCost") {
-            const qty = parseFloat(updatedItems[index].qty) || 0;
-            const unitCost = parseFloat(updatedItems[index].unitCost) || 0;
-            updatedItems[index].amount = (qty * unitCost).toFixed(2);
-        }
-        
-        setItems(updatedItems);
-    };
-
-    // Handle supplier field change
-    const handleSupplierChange = (index, field, value) => {
-        const updatedSuppliers = [...suppliers];
-        updatedSuppliers[index][field] = value;
-        setSuppliers(updatedSuppliers);
-    };
-
-    // Handle transaction type checkbox
-    const handleTransactionTypeChange = (type) => {
-        setTransactionType({ ...transactionType, [type]: !transactionType[type] });
-    };
+    // Supplier rows
+    const handleAddSupplier = () => setSupplierRows((prev) => [...prev, newSupplierRow()]);
+    const handleRemoveSupplier = (id) => setSupplierRows((prev) => prev.filter((r) => r.id !== id));
+    const handleSupplierChange = (id, supplier) =>
+        setSupplierRows((prev) => prev.map((r) => (r.id === id ? { ...r, supplier } : r)));
 
     const validateForm = () => {
         const errors = {};
-        
-        if (!requestedBy) {
-            errors.requestedBy = "Please select who is requesting";
-        }
+        if (!requestDate) errors.requestDate = "Request date is required";
+        if (!requestedBy) errors.requestedBy = "Please select who is requesting";
+        if (!campus) errors.campus = "Please select campus";
+        if (!transactionType) errors.transactionType = "Please select a transaction type";
+        if (transactionType === "Others" && !transactionOther.trim()) errors.transactionType = "Please specify the other transaction";
 
-        if (!campus) {
-            errors.campus = "Please select campus";
-        }
-        
-        if (!requestDate) {
-            errors.requestDate = "Request date is required";
-        }
-
-        // Check if at least one transaction type is selected
-        const hasTransactionType = Object.values(transactionType).some(val => val === true);
-        if (!hasTransactionType) {
-            errors.transactionType = "Please select at least one transaction type";
-        }
-
-        // Check if at least one item has description
-        const hasItems = items.some(item => item.description.trim() !== "");
-        if (!hasItems) {
-            errors.items = "Please add at least one item with description";
-        }
+        const filled = items.filter((i) => i.description.trim() !== "");
+        if (filled.length === 0) errors.items = "Please add at least one item with a description";
+        else if (filled.some((i) => !(parseFloat(i.qty) > 0))) errors.items = "Every item needs a quantity greater than 0";
 
         setFormErrors(errors);
         return Object.keys(errors).length === 0;
     };
 
     const handleSubmit = async () => {
-        if (!validateForm()) {
-            dispatch(showToast("error", "Please fill in all required fields"));
-            return;
-        }
+        if (!validateForm()) return;
 
         const payload = {
-            FormNumber: formNumber,
             RequestDate: requestDate,
-            RequestedByUserId: requestedBy?.value,
-            Campus: campus?.value,
-            TransactionTypes: transactionType,
-            Items: items.filter(item => item.description.trim() !== ""),
+            CampusId: campus.value,
+            RequestedByEmployeeId: requestedBy.value,
+            TransactionType: transactionType,
+            TransactionTypeOther: transactionType === "Others" ? transactionOther.trim() : null,
             UsedFor: usedFor,
-            Suppliers: suppliers.filter(s => s.supplierName.trim() !== ""),
-            Status: "Pending"
+            UnitHeadEmployeeId: unitHead?.value ?? null,
+            BudgetOfficerEmployeeId: budgetOfficer?.value ?? null,
+            ApproverEmployeeId: approver?.value ?? null,
+            CreatedByUserId: user?.UserId,
+            Items: items
+                .filter((i) => i.description.trim() !== "")
+                .map((i) => ({
+                    Qty: parseFloat(i.qty) || 0,
+                    Unit: i.unit,
+                    Description: i.description.trim(),
+                    UnitCost: parseFloat(i.unitCost) || 0,
+                    Amount: parseFloat(i.amount) || 0,
+                })),
+            Suppliers: supplierRows.filter((r) => r.supplier).map((r) => ({ SupplierId: r.supplier.value })),
         };
 
-        try {
-            const result = await dispatch(createRequestFormData(payload));
-            
-            if (result.ok) {
-                dispatch(showToast("success", "Requisition form submitted successfully!"));
-                setIsAddModal(false);
-                fetchData(); // Refresh the table
-            } else {
-                dispatch(showToast("error", result.data?.message || "Failed to submit requisition form"));
-            }
-        } catch (error) {
-            dispatch(showToast("error", "An error occurred while submitting requisition form"));
+        const result = await dispatch(createRequestFormData(payload));
+        if (result.ok && result.data?.success !== false) {
+            setIsAddModal(false);
+            setResultModal({ open: true, success: true, message: result.data?.message || "Requisition form submitted successfully!" });
+            fetchData();
+        } else {
+            setResultModal({
+                open: true,
+                success: false,
+                message: result.data?.message || result.err?.message || "Failed to submit requisition form",
+            });
         }
     };
 
@@ -259,6 +227,124 @@ const RequestFormDataTable = () => {
         setStatusFilter(null);
         setPage(1);
     };
+
+    // Editable item columns. Handlers use functional setState, so the columns can stay stable
+    // and the inputs keep focus while typing.
+    const cellInput = "w-full px-2 py-1.5 text-sm border border-gray-200 rounded focus:outline-none focus:ring-2 focus:ring-green-400";
+    const itemColumns = useMemo(
+        () => [
+            {
+                name: "QTY.",
+                width: "100px",
+                cell: (r) => (
+                    <input type="number" min="0" step="1" value={r.qty} placeholder="0"
+                        onChange={(e) => handleItemChange(r.id, "qty", e.target.value)}
+                        className={`${cellInput} text-center`} />
+                ),
+            },
+            {
+                name: "UNIT",
+                width: "130px",
+                cell: (r) => (
+                    <input type="text" value={r.unit} placeholder="e.g. roll"
+                        onChange={(e) => handleItemChange(r.id, "unit", e.target.value)}
+                        className={cellInput} />
+                ),
+            },
+            {
+                name: "DESCRIPTION",
+                grow: 3,
+                minWidth: "240px",
+                cell: (r) => (
+                    <input type="text" value={r.description} placeholder="Item description"
+                        onChange={(e) => handleItemChange(r.id, "description", e.target.value)}
+                        className={cellInput} />
+                ),
+            },
+            {
+                name: "UNIT COST",
+                width: "150px",
+                cell: (r) => (
+                    <input type="number" min="0" step="0.01" value={r.unitCost} placeholder="0.00"
+                        onChange={(e) => handleItemChange(r.id, "unitCost", e.target.value)}
+                        className={`${cellInput} text-right`} />
+                ),
+            },
+            {
+                name: "AMOUNT",
+                width: "150px",
+                right: true,
+                cell: (r) => <span className="text-sm font-semibold text-gray-800">₱{money(r.amount)}</span>,
+            },
+            {
+                name: "",
+                width: "70px",
+                center: true,
+                cell: (r) => (
+                    <button type="button" onClick={() => handleRemoveItem(r.id)}
+                        className="p-1.5 text-red-600 hover:bg-red-50 rounded transition" title="Remove row">
+                        <Trash2 size={16} />
+                    </button>
+                ),
+            },
+        ],
+        []
+    );
+
+    const selectedSupplierIds = supplierRows.filter((r) => r.supplier).map((r) => r.supplier.value);
+    const supplierColumns = [
+        {
+            name: "#",
+            width: "60px",
+            cell: (_r, index) => <span className="text-sm font-semibold text-gray-600">{index + 1}</span>,
+        },
+        {
+            name: "SUPPLIER NAME",
+            grow: 2,
+            minWidth: "260px",
+            cell: (r) => (
+                <div className="w-full py-1">
+                    <SearchableSelect
+                        options={supplierOptions.filter((o) => o.value === r.supplier?.value || !selectedSupplierIds.includes(o.value))}
+                        value={r.supplier}
+                        onChange={(opt) => handleSupplierChange(r.id, opt)}
+                        placeholder="Search supplier..."
+                        showSearchIcon={false}
+                    />
+                </div>
+            ),
+        },
+        {
+            name: "ADDRESS",
+            grow: 2,
+            minWidth: "220px",
+            cell: (r) => <span className="text-sm text-gray-700">{r.supplier?.address || "—"}</span>,
+        },
+        {
+            name: "CONTACT #",
+            width: "170px",
+            cell: (r) => <span className="text-sm text-gray-700">{r.supplier?.contact || "—"}</span>,
+        },
+        {
+            name: "",
+            width: "70px",
+            center: true,
+            cell: (r) => (
+                <button type="button" onClick={() => handleRemoveSupplier(r.id)}
+                    className="p-1.5 text-red-600 hover:bg-red-50 rounded transition" title="Remove supplier">
+                    <Trash2 size={16} />
+                </button>
+            ),
+        },
+    ];
+
+    const tableStyles = {
+        headRow: { style: { backgroundColor: "#f9fafb", minHeight: "40px" } },
+        headCells: { style: { fontSize: "11px", fontWeight: "700", color: "#6b7280" } },
+        rows: { style: { minHeight: "52px" } },
+    };
+
+    const fieldLabel = "block mb-1.5 text-xs font-bold text-gray-700 uppercase tracking-wide";
 
     // ── Status Badge ──────────────────────────────────────────────────────────
     const getStatusBadge = (status) => {
@@ -575,315 +661,173 @@ const RequestFormDataTable = () => {
                 </div>
             </div>
 
-            {/* Add New Request Modal - Redesigned Requisition Form */}
+            {/* Add New Request Modal - Requisition Form */}
             <ModalComponent
                 isOpen={isAddModal}
                 onClose={() => setIsAddModal(false)}
                 title={
-                    <div className="flex items-center justify-between w-full">
-                        <div className="flex items-center gap-2">
-                            <div className="bg-green-600 text-white rounded-lg p-2">
-                                <FileText size={20} />
-                            </div>
-                            <div>
-                                <p className="font-bold text-base text-gray-900">ELIZABETH SETON SCHOOL</p>
-                                <p className="text-xs text-gray-600">Service Administration Unit</p>
-                                <p className="text-xs text-gray-600">Purchasing Department</p>
-                                <p className="text-xs font-bold text-red-600">REQUISITION FORM</p>
-                            </div>
+                    <div className="flex items-center justify-center w-full gap-3">
+                        <div className="bg-green-600 text-white rounded-lg p-2">
+                            <FileText size={20} />
                         </div>
-                        <div className="text-right">
-                            <div className="bg-gray-100 border-2 border-gray-400 px-3 py-1 rounded">
-                                <p className="text-xs text-gray-600">№</p>
-                                <p className="text-xl font-bold text-red-600">{formNumber}</p>
-                            </div>
+                        <div className="text-center">
+                            <p className="font-bold text-base text-gray-900">New Requisition Form</p>
+                            <p className="text-xs text-gray-500">Elizabeth Seton School · Service Administration Unit · Purchasing Department</p>
                         </div>
                     </div>
                 }
                 size="w-[95vw] max-w-6xl"
                 maxHeight="90vh"
                 body={
-                    <div className="overflow-y-auto max-h-[calc(90vh-180px)] px-4 py-4 space-y-4">
-                        {/* Date, Requested By, and Campus Row */}
-                        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 border-b pb-4">
-                            <div>
-                                <label className="block mb-2 text-sm font-bold text-gray-900">
-                                    DATE: <span className="text-red-500">*</span>
-                                </label>
-                                <input
-                                    type="date"
-                                    value={requestDate}
-                                    onChange={(e) => setRequestDate(e.target.value)}
-                                    className={`w-full px-4 py-2.5 border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-green-400 ${
-                                        formErrors.requestDate ? "border-red-500" : "border-gray-300"
-                                    }`}
-                                />
-                                {formErrors.requestDate && (
-                                    <p className="text-red-500 text-xs mt-1">{formErrors.requestDate}</p>
-                                )}
+                    <div className="overflow-y-auto max-h-[calc(90vh-180px)] px-4 py-4 space-y-4 text-left">
+                        {/* Request details */}
+                        <div className="rounded-lg border border-gray-200 p-4 space-y-4">
+                            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                                <div>
+                                    <label className={fieldLabel}>Date <span className="text-red-500">*</span></label>
+                                    <input
+                                        type="date"
+                                        value={requestDate}
+                                        onChange={(e) => setRequestDate(e.target.value)}
+                                        className={`w-full px-3 py-2 border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-green-400 ${
+                                            formErrors.requestDate ? "border-red-500" : "border-gray-300"
+                                        }`}
+                                    />
+                                    {formErrors.requestDate && <p className="text-red-500 text-xs mt-1">{formErrors.requestDate}</p>}
+                                </div>
+                                <div>
+                                    <label className={fieldLabel}>Requested By <span className="text-red-500">*</span></label>
+                                    <SearchableSelect
+                                        options={employeeOptions}
+                                        value={requestedBy}
+                                        onChange={setRequestedBy}
+                                        placeholder="Search employee..."
+                                        showSearchIcon={false}
+                                    />
+                                    {formErrors.requestedBy && <p className="text-red-500 text-xs mt-1">{formErrors.requestedBy}</p>}
+                                </div>
+                                <div>
+                                    <label className={fieldLabel}>Campus <span className="text-red-500">*</span></label>
+                                    <SearchableSelect
+                                        options={campusOptions}
+                                        value={campus}
+                                        onChange={setCampus}
+                                        placeholder="Select campus..."
+                                        showSearchIcon={false}
+                                    />
+                                    {formErrors.campus && <p className="text-red-500 text-xs mt-1">{formErrors.campus}</p>}
+                                </div>
                             </div>
+
                             <div>
-                                <label className="block mb-2 text-sm font-bold text-gray-900">
-                                    REQUESTED BY: <span className="text-red-500">*</span>
-                                </label>
-                                <SearchableSelect
-                                    label=""
-                                    options={userOptions}
-                                    value={requestedBy}
-                                    onChange={setRequestedBy}
-                                    placeholder="Search and select user..."
-                                    showSearchIcon={true}
-                                />
-                                {formErrors.requestedBy && (
-                                    <p className="text-red-500 text-xs mt-1">{formErrors.requestedBy}</p>
-                                )}
-                            </div>
-                            <div>
-                                <label className="block mb-2 text-sm font-bold text-gray-900">
-                                    CAMPUS: <span className="text-red-500">*</span>
-                                </label>
-                                <SearchableSelect
-                                    label=""
-                                    options={campusOptions}
-                                    value={campus}
-                                    onChange={setCampus}
-                                    placeholder="Select campus..."
-                                    showSearchIcon={false}
-                                />
-                                {formErrors.campus && (
-                                    <p className="text-red-500 text-xs mt-1">{formErrors.campus}</p>
-                                )}
+                                <label className={fieldLabel}>Transaction Type <span className="text-red-500">*</span></label>
+                                <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
+                                    {TRANSACTION_TYPES.map((t) => (
+                                        <label key={t.value} className="flex items-center gap-2 cursor-pointer">
+                                            <input
+                                                type="radio"
+                                                name="transactionType"
+                                                value={t.value}
+                                                checked={transactionType === t.value}
+                                                onChange={() => setTransactionType(t.value)}
+                                                className="w-4 h-4 text-green-600 border-gray-300 focus:ring-green-500"
+                                            />
+                                            <span className="text-sm text-gray-700">{t.label}</span>
+                                        </label>
+                                    ))}
+                                    {transactionType === "Others" && (
+                                        <input
+                                            type="text"
+                                            value={transactionOther}
+                                            onChange={(e) => setTransactionOther(e.target.value)}
+                                            placeholder="Specify..."
+                                            className="px-3 py-1.5 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-green-400"
+                                        />
+                                    )}
+                                </div>
+                                {formErrors.transactionType && <p className="text-red-500 text-xs mt-1">{formErrors.transactionType}</p>}
                             </div>
                         </div>
 
-                        {/* Transaction Type Checkboxes */}
-                        <div className="border-b pb-4">
-                            <label className="block mb-2 text-sm font-bold text-gray-900">
-                                TRANSACTION TYPE: <span className="text-red-500">*</span>
-                            </label>
-                            <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
-                                <label className="flex items-center gap-2 cursor-pointer">
-                                    <input
-                                        type="checkbox"
-                                        checked={transactionType.jobOrder}
-                                        onChange={() => handleTransactionTypeChange("jobOrder")}
-                                        className="w-4 h-4 text-green-600 border-gray-300 rounded focus:ring-green-500"
-                                    />
-                                    <span className="text-sm text-gray-700">( ) JOB ORDER</span>
-                                </label>
-                                <label className="flex items-center gap-2 cursor-pointer">
-                                    <input
-                                        type="checkbox"
-                                        checked={transactionType.cashAdvance}
-                                        onChange={() => handleTransactionTypeChange("cashAdvance")}
-                                        className="w-4 h-4 text-green-600 border-gray-300 rounded focus:ring-green-500"
-                                    />
-                                    <span className="text-sm text-gray-700">( ) CASH ADVANCE</span>
-                                </label>
-                                <label className="flex items-center gap-2 cursor-pointer">
-                                    <input
-                                        type="checkbox"
-                                        checked={transactionType.outsideTransaction}
-                                        onChange={() => handleTransactionTypeChange("outsideTransaction")}
-                                        className="w-4 h-4 text-green-600 border-gray-300 rounded focus:ring-green-500"
-                                    />
-                                    <span className="text-sm text-gray-700">( ) OUTSIDE TRANSACTION</span>
-                                </label>
-                                <label className="flex items-center gap-2 cursor-pointer">
-                                    <input
-                                        type="checkbox"
-                                        checked={transactionType.services}
-                                        onChange={() => handleTransactionTypeChange("services")}
-                                        className="w-4 h-4 text-green-600 border-gray-300 rounded focus:ring-green-500"
-                                    />
-                                    <span className="text-sm text-gray-700">( ) SERVICES</span>
-                                </label>
-                                <label className="flex items-center gap-2 cursor-pointer">
-                                    <input
-                                        type="checkbox"
-                                        checked={transactionType.billing}
-                                        onChange={() => handleTransactionTypeChange("billing")}
-                                        className="w-4 h-4 text-green-600 border-gray-300 rounded focus:ring-green-500"
-                                    />
-                                    <span className="text-sm text-gray-700">( ) BILLING</span>
-                                </label>
-                                <label className="flex items-center gap-2 cursor-pointer">
-                                    <input
-                                        type="checkbox"
-                                        checked={transactionType.others}
-                                        onChange={() => handleTransactionTypeChange("others")}
-                                        className="w-4 h-4 text-green-600 border-gray-300 rounded focus:ring-green-500"
-                                    />
-                                    <span className="text-sm text-gray-700">( ) OTHERS</span>
-                                </label>
-                            </div>
-                            {formErrors.transactionType && (
-                                <p className="text-red-500 text-xs mt-2">{formErrors.transactionType}</p>
-                            )}
-                        </div>
-
-                        {/* Items Table */}
-                        <div className="border-b pb-4">
-                            <div className="flex items-center justify-between mb-3">
-                                <label className="block text-sm font-bold text-gray-900">
-                                    ITEMS: <span className="text-red-500">*</span>
-                                </label>
+                        {/* Items */}
+                        <div className="rounded-lg border border-gray-200 overflow-hidden">
+                            <div className="flex items-center justify-between px-4 py-2.5 bg-gray-50 border-b border-gray-200">
+                                <h4 className="text-sm font-bold text-gray-800">Items <span className="text-red-500">*</span></h4>
                                 <button
+                                    type="button"
                                     onClick={handleAddItem}
                                     className="flex items-center gap-1 px-3 py-1.5 bg-green-600 hover:bg-green-700 text-white text-xs font-semibold rounded-lg transition"
                                 >
-                                    <Plus size={14} />
-                                    Add Item
+                                    <Plus size={14} /> Add Row
                                 </button>
                             </div>
-                            
-                            <div className="overflow-x-auto">
-                                <table className="min-w-full border-collapse border border-gray-300">
-                                    <thead className="bg-gray-100">
-                                        <tr>
-                                            <th className="border border-gray-300 px-3 py-2 text-xs font-bold text-gray-700 text-center w-16">QTY.</th>
-                                            <th className="border border-gray-300 px-3 py-2 text-xs font-bold text-gray-700 text-center w-24">UNIT</th>
-                                            <th className="border border-gray-300 px-3 py-2 text-xs font-bold text-gray-700 text-center">DESCRIPTION</th>
-                                            <th className="border border-gray-300 px-3 py-2 text-xs font-bold text-gray-700 text-center w-32">UNIT COST</th>
-                                            <th className="border border-gray-300 px-3 py-2 text-xs font-bold text-gray-700 text-center w-32">AMOUNT</th>
-                                            <th className="border border-gray-300 px-3 py-2 text-xs font-bold text-gray-700 text-center w-16">ACTION</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody>
-                                        {items.map((item, index) => (
-                                            <tr key={index}>
-                                                <td className="border border-gray-300 p-1">
-                                                    <input
-                                                        type="number"
-                                                        min="0"
-                                                        step="1"
-                                                        value={item.qty}
-                                                        onChange={(e) => handleItemChange(index, "qty", e.target.value)}
-                                                        placeholder="0"
-                                                        className="w-full px-2 py-1.5 text-sm border-0 focus:outline-none focus:ring-2 focus:ring-green-400 text-center"
-                                                    />
-                                                </td>
-                                                <td className="border border-gray-300 p-1">
-                                                    <input
-                                                        type="text"
-                                                        value={item.unit}
-                                                        onChange={(e) => handleItemChange(index, "unit", e.target.value)}
-                                                        placeholder="e.g., roll"
-                                                        className="w-full px-2 py-1.5 text-sm border-0 focus:outline-none focus:ring-2 focus:ring-green-400"
-                                                    />
-                                                </td>
-                                                <td className="border border-gray-300 p-1">
-                                                    <input
-                                                        type="text"
-                                                        value={item.description}
-                                                        onChange={(e) => handleItemChange(index, "description", e.target.value)}
-                                                        placeholder="Enter description"
-                                                        className="w-full px-2 py-1.5 text-sm border-0 focus:outline-none focus:ring-2 focus:ring-green-400"
-                                                    />
-                                                </td>
-                                                <td className="border border-gray-300 p-1">
-                                                    <input
-                                                        type="number"
-                                                        min="0"
-                                                        step="0.01"
-                                                        value={item.unitCost}
-                                                        onChange={(e) => handleItemChange(index, "unitCost", e.target.value)}
-                                                        placeholder="0.00"
-                                                        className="w-full px-2 py-1.5 text-sm border-0 focus:outline-none focus:ring-2 focus:ring-green-400 text-right"
-                                                    />
-                                                </td>
-                                                <td className="border border-gray-300 p-1">
-                                                    <input
-                                                        type="text"
-                                                        value={item.amount}
-                                                        readOnly
-                                                        placeholder="0.00"
-                                                        className="w-full px-2 py-1.5 text-sm border-0 bg-gray-50 text-right font-semibold"
-                                                    />
-                                                </td>
-                                                <td className="border border-gray-300 p-1 text-center">
-                                                    {items.length > 1 && (
-                                                        <button
-                                                            onClick={() => handleRemoveItem(index)}
-                                                            className="p-1 text-red-600 hover:bg-red-50 rounded transition"
-                                                            title="Remove row"
-                                                        >
-                                                            <Trash2 size={16} />
-                                                        </button>
-                                                    )}
-                                                </td>
-                                            </tr>
-                                        ))}
-                                    </tbody>
-                                </table>
+                            <DataTable
+                                columns={itemColumns}
+                                data={items}
+                                keyField="id"
+                                customStyles={tableStyles}
+                                dense
+                                noDataComponent={<div className="py-6 text-sm text-gray-500">No items</div>}
+                            />
+                            <div className="flex justify-end items-center gap-3 px-4 py-2.5 border-t border-gray-200 bg-gray-50">
+                                <span className="text-xs font-bold text-gray-600 uppercase">Total</span>
+                                <span className="text-base font-bold text-gray-900">₱{money(totalAmount)}</span>
                             </div>
-                            {formErrors.items && (
-                                <p className="text-red-500 text-xs mt-2">{formErrors.items}</p>
-                            )}
+                        </div>
+                        {formErrors.items && <p className="text-red-500 text-xs -mt-2">{formErrors.items}</p>}
+
+                        {/* Used for + approvers */}
+                        <div className="rounded-lg border border-gray-200 p-4 space-y-4">
+                            <div>
+                                <label className={fieldLabel}>Used For</label>
+                                <textarea
+                                    value={usedFor}
+                                    onChange={(e) => setUsedFor(e.target.value)}
+                                    placeholder="What will this requisition be used for?"
+                                    rows={2}
+                                    className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-green-400"
+                                />
+                            </div>
+                            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                                <div>
+                                    <label className={fieldLabel}>Unit Head</label>
+                                    <SearchableSelect options={employeeOptions} value={unitHead} onChange={setUnitHead}
+                                        placeholder="Search employee..." showSearchIcon={false} />
+                                </div>
+                                <div>
+                                    <label className={fieldLabel}>Budget Officer</label>
+                                    <SearchableSelect options={employeeOptions} value={budgetOfficer} onChange={setBudgetOfficer}
+                                        placeholder="Search employee..." showSearchIcon={false} />
+                                </div>
+                                <div>
+                                    <label className={fieldLabel}>Approval (Service Administration Head)</label>
+                                    <SearchableSelect options={employeeOptions} value={approver} onChange={setApprover}
+                                        placeholder="Search employee..." showSearchIcon={false} />
+                                </div>
+                            </div>
                         </div>
 
-                        {/* Used For */}
-                        <div className="border-b pb-4">
-                            <label className="block mb-2 text-sm font-bold text-gray-900">
-                                USED FOR:
-                            </label>
-                            <textarea
-                                value={usedFor}
-                                onChange={(e) => setUsedFor(e.target.value)}
-                                placeholder="Enter what this requisition will be used for"
-                                rows={2}
-                                className="w-full px-4 py-2.5 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-green-400"
+                        {/* Suggested suppliers */}
+                        <div className="rounded-lg border border-gray-200 overflow-hidden">
+                            <div className="flex items-center justify-between px-4 py-2.5 bg-gray-50 border-b border-gray-200">
+                                <h4 className="text-sm font-bold text-gray-800">Suggested Suppliers</h4>
+                                <button
+                                    type="button"
+                                    onClick={handleAddSupplier}
+                                    className="flex items-center gap-1 px-3 py-1.5 bg-green-600 hover:bg-green-700 text-white text-xs font-semibold rounded-lg transition"
+                                >
+                                    <Plus size={14} /> Add Row
+                                </button>
+                            </div>
+                            <DataTable
+                                columns={supplierColumns}
+                                data={supplierRows}
+                                keyField="id"
+                                customStyles={tableStyles}
+                                dense
+                                noDataComponent={<div className="py-6 text-sm text-gray-500">No suggested suppliers. Click Add Row to add one.</div>}
                             />
                         </div>
-
-                        {/* Suggested Suppliers */}
-                        {/* <div>
-                            <label className="block mb-3 text-sm font-bold text-gray-900">
-                                SUGGESTED SUPPLIERS:
-                            </label>
-                            <div className="space-y-3">
-                                {suppliers.map((supplier, index) => (
-                                    <div key={index} className="grid grid-cols-1 md:grid-cols-3 gap-3 p-3 bg-gray-50 rounded-lg border border-gray-200">
-                                        <div>
-                                            <label className="block mb-1 text-xs font-medium text-gray-700">
-                                                Supplier Name {index + 1}
-                                            </label>
-                                            <input
-                                                type="text"
-                                                value={supplier.supplierName}
-                                                onChange={(e) => handleSupplierChange(index, "supplierName", e.target.value)}
-                                                placeholder="Enter supplier name"
-                                                className="w-full px-3 py-2 border border-gray-300 rounded text-sm focus:outline-none focus:ring-2 focus:ring-green-400"
-                                            />
-                                        </div>
-                                        <div>
-                                            <label className="block mb-1 text-xs font-medium text-gray-700">
-                                                Address
-                                            </label>
-                                            <input
-                                                type="text"
-                                                value={supplier.address}
-                                                onChange={(e) => handleSupplierChange(index, "address", e.target.value)}
-                                                placeholder="Enter address"
-                                                className="w-full px-3 py-2 border border-gray-300 rounded text-sm focus:outline-none focus:ring-2 focus:ring-green-400"
-                                            />
-                                        </div>
-                                        <div>
-                                            <label className="block mb-1 text-xs font-medium text-gray-700">
-                                                Contact #
-                                            </label>
-                                            <input
-                                                type="text"
-                                                value={supplier.contactNumber}
-                                                onChange={(e) => handleSupplierChange(index, "contactNumber", e.target.value)}
-                                                placeholder="Enter contact number"
-                                                className="w-full px-3 py-2 border border-gray-300 rounded text-sm focus:outline-none focus:ring-2 focus:ring-green-400"
-                                            />
-                                        </div>
-                                    </div>
-                                ))}
-                            </div>
-                        </div> */}
                     </div>
                 }
                 buttons={[
@@ -897,6 +841,25 @@ const RequestFormDataTable = () => {
                         label: "Cancel",
                         type: "red",
                         onClick: () => setIsAddModal(false),
+                    },
+                ]}
+            />
+
+            {/* Result Modal */}
+            <ModalComponent
+                isOpen={resultModal.open}
+                onClose={() => setResultModal((p) => ({ ...p, open: false }))}
+                title={
+                    <span className={`font-bold text-lg ${resultModal.success ? "text-green-700" : "text-red-700"}`}>
+                        {resultModal.success ? "Success" : "Error"}
+                    </span>
+                }
+                body={resultModal.message}
+                buttons={[
+                    {
+                        label: "OK",
+                        type: resultModal.success ? "green" : "red",
+                        onClick: () => setResultModal((p) => ({ ...p, open: false })),
                     },
                 ]}
             />

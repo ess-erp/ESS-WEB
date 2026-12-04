@@ -1,6 +1,10 @@
-import { Edit, Power, UserCog } from "lucide-react";
+import { Edit, Power, UserCog, Star } from "lucide-react";
 import DataTable from "react-data-table-component";
+import { isUserActive } from "../../utils/userStatusUtils";
 
+// Columns follow SuperAdminUserDto from GET /super-admin/users:
+// userId, fname, mname, lname, email, campusId, campusName, dateCreated, dateUpdated,
+// activeStatus, roles [{ userRoleId, userRole, userRoleName, isPrimaryRole }], roleIds
 const UserDataTableComponent = ({ 
     data = [], 
     loading = false, 
@@ -12,11 +16,17 @@ const UserDataTableComponent = ({
     onPageChange,
     onRowsPerPageChange
 }) => {
-    // Helper function to format full name from backend fields
     const formatFullName = (user) => {
-        if (user.fullName) return user.fullName;
         const parts = [user.fname || user.Fname, user.mname || user.Mname, user.lname || user.Lname].filter(Boolean);
-        return parts.length > 0 ? parts.join(' ') : user.name || 'N/A';
+        return parts.length > 0 ? parts.join(' ') : 'N/A';
+    };
+
+    const getRoles = (user) => user.roles || user.Roles || [];
+
+    const formatDate = (value) => {
+        if (!value) return "—";
+        const date = new Date(value);
+        return isNaN(date) ? "—" : date.toLocaleDateString("en-PH", { year: "numeric", month: "short", day: "numeric" });
     };
 
     // ── DataTable Columns ────────────────────────────────────────────────────
@@ -26,7 +36,7 @@ const UserDataTableComponent = ({
             cell: (row) => (
                 <div className="py-2">
                     <div className="font-semibold text-gray-900">{formatFullName(row)}</div>
-                    <div className="text-sm text-gray-500">{row.email || 'N/A'}</div>
+                    <div className="text-sm text-gray-500">{row.email || row.Email || 'N/A'}</div>
                 </div>
             ),
             sortable: true,
@@ -34,84 +44,72 @@ const UserDataTableComponent = ({
             grow: 2,
         },
         {
-            name: "Username",
-            selector: (row) => row.username,
+            name: "Campus",
+            selector: (row) => row.campusName || row.CampusName || "N/A",
             sortable: true,
-            cell: (row) => (
-                <span className="font-mono text-sm bg-gray-100 px-2 py-1 rounded">
-                    {row.username}
-                </span>
-            ),
-            width: "150px",
+            width: "160px",
         },
         {
-            name: "Department",
-            selector: (row) => row.department?.name || row.departmentName || row.department || "N/A",
-            sortable: true,
-            width: "150px",
-        },
-        {
-            name: "Role",
-            selector: (row) => row.roles,
+            name: "Roles",
             sortable: false,
             cell: (row) => {
-                const roles = row.roles || [];
+                const roles = getRoles(row);
                 return (
                     <div className="flex flex-wrap gap-1 py-2">
                         {roles.length > 0 ? (
-                            roles.map((role, index) => (
-                                <span
-                                    key={index}
-                                    className="px-2 py-1 bg-blue-100 text-blue-700 text-xs font-semibold rounded-full"
-                                >
-                                    {role.name || role}
-                                </span>
-                            ))
+                            roles.map((role) => {
+                                const isPrimary = role.isPrimaryRole ?? role.IsPrimaryRole;
+                                return (
+                                    <span
+                                        key={role.userRoleId ?? role.UserRoleId}
+                                        title={isPrimary ? "Primary role" : undefined}
+                                        className={`inline-flex items-center gap-1 px-2 py-1 text-xs font-semibold rounded-full ${
+                                            isPrimary ? "bg-green-100 text-green-700" : "bg-blue-100 text-blue-700"
+                                        }`}
+                                    >
+                                        {isPrimary && <Star size={10} className="fill-current" />}
+                                        {role.userRoleName || role.UserRoleName || role.userRole || role.UserRole}
+                                    </span>
+                                );
+                            })
                         ) : (
                             <span className="text-gray-400 text-sm">No roles</span>
                         )}
                     </div>
                 );
             },
-            width: "200px",
+            grow: 2,
+        },
+        {
+            name: "Date Created",
+            selector: (row) => row.dateCreated || row.DateCreated || "",
+            cell: (row) => formatDate(row.dateCreated || row.DateCreated),
+            sortable: true,
+            width: "140px",
         },
         {
             name: "Status",
             cell: (row) => {
-                // Handle both ActiveStatus (backend) and isActive (frontend) formats
-                const activeStatus = row.activeStatus ?? row.ActiveStatus;
-                const isActive = row.isActive ?? (activeStatus === true || activeStatus === 1);
-                const status = isActive ? "Active" : "Inactive";
-                
+                const isActive = isUserActive(row);
                 return (
                     <span
                         className={`px-3 py-1 rounded-full text-xs font-semibold ${
-                            status === "Active"
-                                ? "bg-green-100 text-green-700"
-                                : status === "Suspended"
-                                ? "bg-yellow-100 text-yellow-700"
-                                : "bg-gray-100 text-gray-700"
+                            isActive ? "bg-green-100 text-green-700" : "bg-gray-100 text-gray-700"
                         }`}
                     >
-                        {status}
+                        {isActive ? "Active" : "Inactive"}
                     </span>
                 );
             },
             sortable: true,
-            selector: (row) => {
-                const activeStatus = row.activeStatus ?? row.ActiveStatus;
-                const isActive = row.isActive ?? (activeStatus === true || activeStatus === 1);
-                return isActive ? "Active" : "Inactive";
-            },
+            selector: (row) => (isUserActive(row) ? "Active" : "Inactive"),
             width: "120px",
             center: true,
         },
         {
             name: "Actions",
             cell: (row) => {
-                const activeStatus = row.activeStatus ?? row.ActiveStatus;
-                const isActive = row.isActive ?? (activeStatus === true || activeStatus === 1);
-                
+                const isActive = isUserActive(row);
                 return (
                     <div className="flex items-center gap-2">
                         <button
@@ -145,11 +143,13 @@ const UserDataTableComponent = ({
         <DataTable
             columns={columns}
             data={data}
+            keyField="userId"
             progressPending={loading}
             pagination
             paginationServer
-            paginationTotalRows={totalRecords}
+            paginationTotalRows={totalRecords ?? 0}
             paginationDefaultPage={page}
+            paginationPerPage={pageSize}
             onChangePage={(newPage) => onPageChange && onPageChange(newPage)}
             onChangeRowsPerPage={(newSize, newPage) => {
                 onRowsPerPageChange && onRowsPerPageChange(newSize, newPage);

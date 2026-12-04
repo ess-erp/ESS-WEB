@@ -31,6 +31,15 @@ import {
     CREATE_STUDENT_HOLD_REQUEST, CREATE_STUDENT_HOLD_SUCCESS, CREATE_STUDENT_HOLD_FAILURE,
     REMOVE_STUDENT_HOLD_REQUEST, REMOVE_STUDENT_HOLD_SUCCESS, REMOVE_STUDENT_HOLD_FAILURE,
     SEARCH_STUDENT_FOR_HOLD_REQUEST, SEARCH_STUDENT_FOR_HOLD_SUCCESS, SEARCH_STUDENT_FOR_HOLD_FAILURE,
+    FETCH_INSERT_SECTION_NAME_REQUEST, FETCH_INSERT_SECTION_NAME_SUCCESS, FETCH_INSERT_SECTION_NAME_FAILURE,
+    FETCH_GET_SECTION_NAME_REQUEST, FETCH_GET_SECTION_NAME_SUCCESS, FETCH_GET_SECTION_NAME_FAILURE,
+    FETCH_GET_ENROLLED_STUDENT_REQUEST, FETCH_GET_ENROLLED_STUDENT_SUCCESS, FETCH_GET_ENROLLED_STUDENT_FAILURE,
+    FETCH_INSERT_STUDENT_SECTION_REQUEST, FETCH_INSERT_STUDENT_SECTION_SUCCESS, FETCH_INSERT_STUDENT_SECTION_FAILURE,
+    FETCH_GET_STUDENT_SECTION_LIST_REQUEST, FETCH_GET_STUDENT_SECTION_LIST_SUCCESS, FETCH_GET_STUDENT_SECTION_LIST_FAILURE,
+    FETCH_STUDENTS_IN_SECTION_REQUEST, FETCH_STUDENTS_IN_SECTION_SUCCESS, FETCH_STUDENTS_IN_SECTION_FAILURE,
+    UPDATE_STUDENT_SECTION_REQUEST, UPDATE_STUDENT_SECTION_SUCCESS, UPDATE_STUDENT_SECTION_FAILURE,
+    DELETE_SECTION_REQUEST, DELETE_SECTION_SUCCESS, DELETE_SECTION_FAILURE,
+    DELETE_INACTIVE_SECTION_REQUEST, DELETE_INACTIVE_SECTION_SUCCESS, DELETE_INACTIVE_SECTION_FAILURE,
 } from "./ActionType";
 import { getToken } from "../../services/tokenServices";
 
@@ -1043,4 +1052,313 @@ export const removeStudentHold = (holdId) => async (dispatch) => {
         dispatch(removeStudentHoldFailure(error.message));
         return { ok: false, error: error.message };
     }
+};
+
+/* =========================================================
+   SECTION ENTRY (moved from SRU)
+   Section creation belongs to Academics. The API routes are still under /sru/.
+========================================================= */
+export const fetchInsertSectionNameRequest = () => ({ type: FETCH_INSERT_SECTION_NAME_REQUEST });
+export const fetchInsertSectionNameSuccess = (data) => ({ type: FETCH_INSERT_SECTION_NAME_SUCCESS, payload: data });
+export const fetchInsertSectionNameFailure = (error) => ({ type: FETCH_INSERT_SECTION_NAME_FAILURE, payload: error });
+
+export const fetchInsertSectionNameData = (formData) => async (dispatch) => {
+    dispatch(fetchInsertSectionNameRequest());
+    try {
+        const token = getToken();
+        const url = `${baseUrl}/academic/insert-section-name`;
+
+        const response = await fetch(url, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'Authorization': `Bearer ${token}`
+            },
+            body: JSON.stringify(formData),
+        });
+
+        const res = await response.json();
+
+        dispatch(fetchInsertSectionNameSuccess(res));
+        return { ok: true, data: res };
+    }
+    catch (error) {
+        dispatch(fetchInsertSectionNameFailure(error.message));
+        return { ok: false, error };
+    };
+};
+
+export const fetchGetSectionNameRequest = () => ({ type: FETCH_GET_SECTION_NAME_REQUEST });
+export const fetchGetSectionNameSuccess = (data) => ({ type: FETCH_GET_SECTION_NAME_SUCCESS, payload: data });
+export const fetchGetSectionNameFailure = (error) => ({ type: FETCH_GET_SECTION_NAME_FAILURE, payload: error });
+
+export const fetchGetSectionNameData = (page, pageSize, search, schoolYear = '') => async (dispatch) => {
+    dispatch(fetchGetSectionNameRequest());
+    try {
+        const token = getToken();
+        const params = new URLSearchParams({
+            page: page,
+            pageSize: pageSize,
+            search: search || '',
+            schoolYear: schoolYear
+        });
+        const url = `${baseUrl}/academic/get-created-section-list?${params}`;
+
+        const response = await fetch(url, {
+            method: 'GET',
+            headers: {
+                'Authorization': `Bearer ${token}`
+            },
+        });
+
+        if (!response.ok) {
+            throw new Error(`HTTP error! status: ${response.status}`);
+        }
+
+        const res = await response.json();
+
+        dispatch(fetchGetSectionNameSuccess(res));
+        return { ok: true, data: res.data, totalRecords: res.totalRecords };
+    }
+    catch (error) {
+        dispatch(fetchGetSectionNameFailure(error.message));
+        return { ok: false, error: error.message };
+    };
+};
+
+export const fetchGetEnrolledStudentRequest = () => ({ type: FETCH_GET_ENROLLED_STUDENT_REQUEST });
+export const fetchGetEnrolledStudentSuccess = (data) => ({ type: FETCH_GET_ENROLLED_STUDENT_SUCCESS, payload: data });
+export const fetchGetEnrolledStudentFailure = (error) => ({ type: FETCH_GET_ENROLLED_STUDENT_FAILURE, payload: error });
+
+export const fetchGetEnrolledStudentData = (levelId, page, pageSize, search) => async (dispatch) => {
+    dispatch(fetchGetEnrolledStudentRequest());
+    try {
+        const token = getToken();
+        const params = new URLSearchParams({
+            levelId: levelId,
+            page: page,
+            pageSize: pageSize,
+            search: search || ''
+        });
+        const url = `${baseUrl}/sru/get-enrolled-student-list?${params}`;
+
+        const response = await fetch(url, {
+            method: 'GET',
+            headers: {
+                'Authorization': `Bearer ${token}`
+            },
+        });
+
+        if (!response.ok) {
+            throw new Error(`HTTP error! status: ${response.status}`);
+        }
+
+        const res = await response.json();
+
+        dispatch(fetchGetEnrolledStudentSuccess(res));
+        return { ok: true, data: res.data, totalRecords: res.totalRecords };
+    }
+    catch (error) {
+        dispatch(fetchGetEnrolledStudentFailure(error.message));
+        return { ok: false, error: error.message };
+    };
+};
+
+
+export const fetchInsertStudentSectionRequest = () => ({ type: FETCH_INSERT_STUDENT_SECTION_REQUEST });
+export const fetchInsertStudentSectionSuccess = (data) => ({ type: FETCH_INSERT_STUDENT_SECTION_SUCCESS, payload: data });
+export const fetchInsertStudentSectionFailure = (error) => ({ type: FETCH_INSERT_STUDENT_SECTION_FAILURE, payload: error });
+
+export const fetchInsertStudentSectionData = (formData) => async (dispatch) => {
+    dispatch(fetchInsertStudentSectionRequest());
+    try {
+        const token = getToken();
+        const url = `${baseUrl}/academic/insert-student-section`;
+
+        const response = await fetch(url, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'Authorization': `Bearer ${token}`
+            },
+            body: JSON.stringify(formData),
+        });
+
+        const res = await response.json();
+
+        dispatch(fetchInsertStudentSectionSuccess(res));
+        return { ok: true, data: res };
+    }
+    catch (error) {
+        dispatch(fetchInsertStudentSectionFailure(error.message));
+        return { ok: false, error };
+    };
+};
+
+export const fetchGetStudentSectionListRequest = () => ({ type: FETCH_GET_STUDENT_SECTION_LIST_REQUEST });
+export const fetchGetStudentSectionListSuccess = (data) => ({ type: FETCH_GET_STUDENT_SECTION_LIST_SUCCESS, payload: data });
+export const fetchGetStudentSectionListFailure = (error) => ({ type: FETCH_GET_STUDENT_SECTION_LIST_FAILURE, payload: error });
+
+export const fetchGetStudentSectionListData = (page, pageSize, search, schoolYear = '') => async (dispatch) => {
+    dispatch(fetchGetStudentSectionListRequest());
+    try {
+        const token = getToken();
+        const params = new URLSearchParams({
+            page: page,
+            pageSize: pageSize,
+            search: search || '',
+            schoolYear: schoolYear
+        });
+        const url = `${baseUrl}/academic/get-section-student-list?${params}`;
+
+        const response = await fetch(url, {
+            method: 'GET',
+            headers: {
+                'Authorization': `Bearer ${token}`
+            },
+        });
+
+        if (!response.ok) {
+            throw new Error(`HTTP error! status: ${response.status}`);
+        }
+
+        const res = await response.json();
+
+        dispatch(fetchGetStudentSectionListSuccess(res));
+        return { ok: true, data: res.data, totalRecords: res.totalRecords };
+    }
+    catch (error) {
+        dispatch(fetchGetStudentSectionListFailure(error.message));
+        return { ok: false, error: error.message };
+    };
+};
+
+
+// ── Fetch Students in Section ───────────────────────────────────────────────
+export const fetchStudentsInSectionRequest = () => ({ type: FETCH_STUDENTS_IN_SECTION_REQUEST });
+export const fetchStudentsInSectionSuccess = (data) => ({ type: FETCH_STUDENTS_IN_SECTION_SUCCESS, payload: data });
+export const fetchStudentsInSectionFailure = (error) => ({ type: FETCH_STUDENTS_IN_SECTION_FAILURE, payload: error });
+
+export const fetchStudentsInSection = (sectionId) => async (dispatch) => {
+    dispatch(fetchStudentsInSectionRequest());
+    try {
+        const token = getToken();
+        const url = `${baseUrl}/sru/get-students-in-section?sectionId=${sectionId}`;
+
+        const response = await fetch(url, {
+            method: 'GET',
+            headers: {
+                'Content-Type': 'application/json',
+                'Authorization': `Bearer ${token}`
+            },
+        });
+
+        const res = await response.json();
+
+        dispatch(fetchStudentsInSectionSuccess(res));
+        return { ok: true, data: res.data };
+    }
+    catch (error) {
+        dispatch(fetchStudentsInSectionFailure(error.message));
+        return { ok: false, error };
+    };
+};
+
+// ── Update Students in Section ───────────────────────────────────────────────
+// Saves the complete student list of a section: students not in the list are removed,
+// new ones are added. Payload: { SectionId, UpdatedByUserId, SectionListChildDtos: [{ StudentId, StudentNumber }] }
+export const updateStudentSectionRequest = () => ({ type: UPDATE_STUDENT_SECTION_REQUEST });
+export const updateStudentSectionSuccess = (data) => ({ type: UPDATE_STUDENT_SECTION_SUCCESS, payload: data });
+export const updateStudentSectionFailure = (error) => ({ type: UPDATE_STUDENT_SECTION_FAILURE, payload: error });
+
+export const updateStudentSection = (payload) => async (dispatch) => {
+    dispatch(updateStudentSectionRequest());
+    try {
+        const token = getToken();
+        const url = `${baseUrl}/sru/update-student-section`;
+
+        const response = await fetch(url, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                Authorization: `Bearer ${token}`
+            },
+            body: JSON.stringify(payload)
+        });
+
+        if (!response.ok) {
+            const errorData = await response.json().catch(() => ({}));
+            throw new Error(errorData.message || `HTTP error! status: ${response.status}`);
+        }
+
+        const res = await response.json();
+        dispatch(updateStudentSectionSuccess(res));
+        return { ok: true, data: res.data, message: res.message };
+    } catch (error) {
+        dispatch(updateStudentSectionFailure(error.message));
+        return { ok: false, error: error.message };
+    }
+};
+
+// ── Delete Section ───────────────────────────────────────────────────────────
+export const deleteSectionRequest = () => ({ type: DELETE_SECTION_REQUEST });
+export const deleteSectionSuccess = (data) => ({ type: DELETE_SECTION_SUCCESS, payload: data });
+export const deleteSectionFailure = (error) => ({ type: DELETE_SECTION_FAILURE, payload: error });
+
+export const deleteSection = (sectionId, userId) => async (dispatch) => {
+    dispatch(deleteSectionRequest());
+    try {
+        const token = getToken();
+        const url = `${baseUrl}/academic/delete-section`;
+
+        const response = await fetch(url, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'Authorization': `Bearer ${token}`
+            },
+            body: JSON.stringify({ sectionId, userId }),
+        });
+
+        const res = await response.json();
+
+        dispatch(deleteSectionSuccess(res));
+        return { ok: true, data: res };
+    }
+    catch (error) {
+        dispatch(deleteSectionFailure(error.message));
+        return { ok: false, error };
+    };
+};
+
+
+// ── Delete Inactive Section ──────────────────────────────────────────────────
+export const deleteInactiveSectionRequest = () => ({ type: DELETE_INACTIVE_SECTION_REQUEST });
+export const deleteInactiveSectionSuccess = (data) => ({ type: DELETE_INACTIVE_SECTION_SUCCESS, payload: data });
+export const deleteInactiveSectionFailure = (error) => ({ type: DELETE_INACTIVE_SECTION_FAILURE, payload: error });
+
+export const deleteInactiveSection = (sectionId, userId) => async (dispatch) => {
+    dispatch(deleteInactiveSectionRequest());
+    try {
+        const token = getToken();
+        const url = `${baseUrl}/academic/delete-inactive-section`;
+
+        const response = await fetch(url, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'Authorization': `Bearer ${token}`
+            },
+            body: JSON.stringify({ sectionId, userId }),
+        });
+
+        const res = await response.json();
+
+        dispatch(deleteInactiveSectionSuccess(res));
+        return { ok: true, data: res };
+    }
+    catch (error) {
+        dispatch(deleteInactiveSectionFailure(error.message));
+        return { ok: false, error };
+    };
 };

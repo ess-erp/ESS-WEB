@@ -2,8 +2,13 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
+    <script>
+      // Apply the browser/OS theme before first paint to avoid a flash (same rule as src/context/ThemeContext.jsx)
+      try {
+        if (window.matchMedia("(prefers-color-scheme: dark)").matches) document.documentElement.classList.add("dark");
+      } catch (e) {}
+    </script>
     <link rel="icon" type="image/png" href="/assets/img/seton-logo.png" />
-    <link href="/src/style.css" rel="stylesheet">
     <script src="https://accounts.google.com/gsi/client" async defer onload="window.dispatchEvent(new Event('google-loaded'))"></script>
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Janus - ERP</title>

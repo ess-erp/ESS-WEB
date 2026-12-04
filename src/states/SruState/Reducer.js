@@ -2,11 +2,6 @@ import {
     FETCH_ENROLLMENTTABLE_REQUEST, FETCH_ENROLLMENTTABLE_SUCCESS, FETCH_ENROLLMENTTABLE_FAILURE,
     FETCH_STUDENT_INFO_REQUEST, FETCH_STUDENT_INFO_SUCCESS, FETCH_STUDENT_INFO_FAILURE,
     FETCH_UPDATE_STUDENT_INFO_REQUEST, FETCH_UPDATE_STUDENT_INFO_SUCCESS, FETCH_UPDATE_STUDENT_INFO_FAILURE,
-    FETCH_INSERT_SECTION_NAME_REQUEST, FETCH_INSERT_SECTION_NAME_SUCCESS, FETCH_INSERT_SECTION_NAME_FAILURE,
-    FETCH_GET_SECTION_NAME_REQUEST, FETCH_GET_SECTION_NAME_SUCCESS, FETCH_GET_SECTION_NAME_FAILURE,
-    FETCH_GET_ENROLLED_STUDENT_REQUEST, FETCH_GET_ENROLLED_STUDENT_SUCCESS, FETCH_GET_ENROLLED_STUDENT_FAILURE,
-    FETCH_INSERT_STUDENT_SECTION_REQUEST, FETCH_INSERT_STUDENT_SECTION_SUCCESS, FETCH_INSERT_STUDENT_SECTION_FAILURE,
-    FETCH_GET_STUDENT_SECTION_LIST_REQUEST, FETCH_GET_STUDENT_SECTION_LIST_SUCCESS, FETCH_GET_STUDENT_SECTION_LIST_FAILURE,
     FETCH_INSERT_HOUSE_NAME_REQUEST, FETCH_INSERT_HOUSE_NAME_SUCCESS, FETCH_INSERT_HOUSE_NAME_FAILURE,
     FETCH_GET_HOUSE_NAME_REQUEST, FETCH_GET_HOUSE_NAME_SUCCESS, FETCH_GET_HOUSE_NAME_FAILURE,
     FETCH_GET_HOUSE_STUDENT_REQUEST, FETCH_GET_HOUSE_STUDENT_SUCCESS, FETCH_GET_HOUSE_STUDENT_FAILURE,
@@ -30,9 +25,6 @@ import {
     FETCH_INSERT_SCHOOL_CALENDAR_CHILD_REQUEST, FETCH_INSERT_SCHOOL_CALENDAR_CHILD_SUCCESS, FETCH_INSERT_SCHOOL_CALENDAR_CHILD_FAILURE,
     FETCH_UPDATE_SCHOOL_CALENDAR_CHILD_REQUEST, FETCH_UPDATE_SCHOOL_CALENDAR_CHILD_SUCCESS, FETCH_UPDATE_SCHOOL_CALENDAR_CHILD_FAILURE,
     FETCH_DELETE_SCHOOL_CALENDAR_CHILD_REQUEST, FETCH_DELETE_SCHOOL_CALENDAR_CHILD_SUCCESS, FETCH_DELETE_SCHOOL_CALENDAR_CHILD_FAILURE,
-    FETCH_STUDENTS_IN_SECTION_REQUEST, FETCH_STUDENTS_IN_SECTION_SUCCESS, FETCH_STUDENTS_IN_SECTION_FAILURE,
-    DELETE_SECTION_REQUEST, DELETE_SECTION_SUCCESS, DELETE_SECTION_FAILURE,
-    DELETE_INACTIVE_SECTION_REQUEST, DELETE_INACTIVE_SECTION_SUCCESS, DELETE_INACTIVE_SECTION_FAILURE,
     FETCH_STUDENT_DOCUMENTS_LIST_REQUEST, FETCH_STUDENT_DOCUMENTS_LIST_SUCCESS, FETCH_STUDENT_DOCUMENTS_LIST_FAILURE,
     FETCH_STUDENT_DOCUMENT_DETAILS_REQUEST, FETCH_STUDENT_DOCUMENT_DETAILS_SUCCESS, FETCH_STUDENT_DOCUMENT_DETAILS_FAILURE,
     UPLOAD_STUDENT_DOCUMENT_REQUEST, UPLOAD_STUDENT_DOCUMENT_SUCCESS, UPLOAD_STUDENT_DOCUMENT_FAILURE,
@@ -49,11 +41,6 @@ const initialGeneralState = {
     tableState: { ...initialState },
     studentDataState: { ...initialState },
     updateStudentDataState: { ...initialState },
-    insertSectionName: { ...initialState },
-    sectionTableState: { ...initialState },
-    enrolledStudentState: { ...initialState },
-    insertStudentSection: { ...initialState },
-    studentSectionListState: { ...initialState },
     insertHouseName: { ...initialState },
     houseTableState: { ...initialState },
     houseStudentState: { ...initialState },
@@ -80,9 +67,6 @@ const initialGeneralState = {
     insertSchoolCalendarChildState: { ...initialState },
     updateSchoolCalendarChildState: { ...initialState },
     deleteSchoolCalendarChildState: { ...initialState },
-    studentsInSectionState: { ...initialState },
-    deleteSectionState: { ...initialState },
-    deleteInactiveSectionState: { ...initialState },
 };
 const sruReducer = (state = initialGeneralState, action) => {
     switch (action.type) {
@@ -108,41 +92,6 @@ const sruReducer = (state = initialGeneralState, action) => {
             return { ...state, updateStudentDataState: { loading: false, data: action.payload, error: '' } };
         case FETCH_UPDATE_STUDENT_INFO_FAILURE:
             return { ...state, updateStudentDataState: { loading: false, data: [], error: action.payload } };
-
-        case FETCH_INSERT_SECTION_NAME_REQUEST:
-            return { ...state, insertSectionName: { loading: true, data: [], error: '' } };
-        case FETCH_INSERT_SECTION_NAME_SUCCESS:
-            return { ...state, insertSectionName: { loading: false, data: action.payload, error: '' } };
-        case FETCH_INSERT_SECTION_NAME_FAILURE:
-            return { ...state, insertSectionName: { loading: false, data: [], error: action.payload } };
-
-        case FETCH_GET_SECTION_NAME_REQUEST:
-            return { ...state, sectionTableState: { loading: true, data: [], error: '' } };
-        case FETCH_GET_SECTION_NAME_SUCCESS:
-            return { ...state, sectionTableState: { loading: false, data: action.payload, error: '' } };
-        case FETCH_GET_SECTION_NAME_FAILURE:
-            return { ...state, sectionTableState: { loading: false, data: [], error: action.payload } };
-
-        case FETCH_GET_ENROLLED_STUDENT_REQUEST:
-            return { ...state, enrolledStudentState: { loading: true, data: [], error: '' } };
-        case FETCH_GET_ENROLLED_STUDENT_SUCCESS:
-            return { ...state, enrolledStudentState: { loading: false, data: action.payload, error: '' } };
-        case FETCH_GET_ENROLLED_STUDENT_FAILURE:
-            return { ...state, enrolledStudentState: { loading: false, data: [], error: action.payload } };
-
-        case FETCH_INSERT_STUDENT_SECTION_REQUEST:
-            return { ...state, insertStudentSection: { loading: true, data: [], error: '' } };
-        case FETCH_INSERT_STUDENT_SECTION_SUCCESS:
-            return { ...state, insertStudentSection: { loading: false, data: action.payload, error: '' } };
-        case FETCH_INSERT_STUDENT_SECTION_FAILURE:
-            return { ...state, insertStudentSection: { loading: false, data: [], error: action.payload } };
-
-        case FETCH_GET_STUDENT_SECTION_LIST_REQUEST:
-            return { ...state, studentSectionListState: { loading: true, data: [], error: '' } };
-        case FETCH_GET_STUDENT_SECTION_LIST_SUCCESS:
-            return { ...state, studentSectionListState: { loading: false, data: action.payload, error: '' } };
-        case FETCH_GET_STUDENT_SECTION_LIST_FAILURE:
-            return { ...state, studentSectionListState: { loading: false, data: [], error: action.payload } };
 
         case FETCH_INSERT_HOUSE_NAME_REQUEST:
             return { ...state, insertHouseName: { loading: true, data: [], error: '' } };
@@ -306,30 +255,6 @@ const sruReducer = (state = initialGeneralState, action) => {
             return { ...state, deleteSchoolCalendarChildState: { loading: false, data: action.payload, error: '' } };
         case FETCH_DELETE_SCHOOL_CALENDAR_CHILD_FAILURE:
             return { ...state, deleteSchoolCalendarChildState: { loading: false, data: [], error: action.payload } };
-
-        // Students in Section
-        case FETCH_STUDENTS_IN_SECTION_REQUEST:
-            return { ...state, studentsInSectionState: { loading: true, data: [], error: '' } };
-        case FETCH_STUDENTS_IN_SECTION_SUCCESS:
-            return { ...state, studentsInSectionState: { loading: false, data: action.payload, error: '' } };
-        case FETCH_STUDENTS_IN_SECTION_FAILURE:
-            return { ...state, studentsInSectionState: { loading: false, data: [], error: action.payload } };
-
-        // Delete Section
-        case DELETE_SECTION_REQUEST:
-            return { ...state, deleteSectionState: { loading: true, data: [], error: '' } };
-        case DELETE_SECTION_SUCCESS:
-            return { ...state, deleteSectionState: { loading: false, data: action.payload, error: '' } };
-        case DELETE_SECTION_FAILURE:
-            return { ...state, deleteSectionState: { loading: false, data: [], error: action.payload } };
-
-        // Delete Inactive Section
-        case DELETE_INACTIVE_SECTION_REQUEST:
-            return { ...state, deleteInactiveSectionState: { loading: true, data: [], error: '' } };
-        case DELETE_INACTIVE_SECTION_SUCCESS:
-            return { ...state, deleteInactiveSectionState: { loading: false, data: action.payload, error: '' } };
-        case DELETE_INACTIVE_SECTION_FAILURE:
-            return { ...state, deleteInactiveSectionState: { loading: false, data: [], error: action.payload } };
 
         // Student Documents List
         case FETCH_STUDENT_DOCUMENTS_LIST_REQUEST:

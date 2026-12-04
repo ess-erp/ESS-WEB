@@ -1,7 +1,9 @@
 import { useEffect, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import { useForm } from "react-hook-form";
-import { Pencil, Eye, FileText, User } from "lucide-react";
+import { Eye, FileText } from "lucide-react";
+import { FaUser, FaSchool, FaMapMarkerAlt, FaUsers, FaPhoneAlt, FaSave } from "react-icons/fa";
+import FormSectionCard, { FormGrid } from "../SharedComponents/FormSectionCard";
 import DataTable from 'react-data-table-component';
 import RHFListbox from "../ButtonsComponents/RHFListbox";
 import InputField from "../ButtonsComponents/InputField";
@@ -499,351 +501,103 @@ const ApplicationFormComponent = ({ isEditing, appId, userId }) => {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-3">
       {/* Student Information Form - Always Visible */}
-      <form onSubmit={handleSubmit(onSubmit)}>
-        <div>
-          <div className="grid grid-cols-3 gap-4 pt-4 items-end w-full">
-          <InputField
-            name="AppNumber"
-            label="Application Number"
-            register={register}
-            isEditing={false}
-            displayValue={studentData.AppNumber}
-          />
-          <InputField
-            name="Lrn"
-            label="LRN"
-            register={register}
-            isEditing={isEditing}
-            displayValue={studentData.Lrn}
-          />
-        </div>
-        <div className="grid grid-cols-3 gap-4 pt-4 items-end w-full">
-          <InputField
-            name="Fname"
-            label="First Name"
-            register={register}
-            isEditing={isEditing}
-            displayValue={studentData.Fname}
-          />
-          <InputField
-            name="Mname"
-            label="Middle Name"
-            register={register}
-            isEditing={isEditing}
-            displayValue={studentData.Mname}
-          />
-          <InputField
-            name="Lname"
-            label="Last Name"
-            register={register}
-            isEditing={isEditing}
-            displayValue={studentData.Lname}
-          />
-          <InputField
-            name="Gender"
-            label="Gender"
-            register={register}
-            isEditing={isEditing}
-            displayValue={studentData.Gender}
-          />
-          <InputField
-            name="DateOfBirth"
-            label="Date of birth"
-            register={register}
-            isEditing={isEditing}
-            displayValue={
-              isEditing
-                ? toDateInputValue(studentData.DateOfBirth)
-                : formatDate(studentData.DateOfBirth)
-            }
-            {...(isEditing ? { type: "date" } : {})}
-          />
-          <InputField
-            name="PlaceOfBirth"
-            label="Place of birth"
-            register={register}
-            isEditing={isEditing}
-            displayValue={studentData.PlaceOfBirth}
-          />
-
-          <RHFListbox
-            name="Campus"
-            control={control}
-            list={campusList}
-            label="Campus"
-            labelKey="CampusName"
-            isEditing={!isEditing}
-            displayValue={studentData.CampusName}
-          />
-          <RHFListbox
-            name="Division"
-            control={control}
-            list={divisionList}
-            label="Division"
-            labelKey="DivName"
-            isEditing={!isEditing}
-            displayValue={studentData.DivName}
-          />
-          <RHFListbox
-            name="Level"
-            control={control}
-            list={levelList}
-            label="Level"
-            labelKey="LevelName"
-            isEditing={!isEditing}
-            displayValue={studentData.LevelName}
-          />
-
-          {level?.LevelId === 15 && (
-            <RHFListbox
-              name="Strand"
-              control={control}
-              list={strandList}
-              label="Strand"
-              labelKey="StrandName"
-              isEditing={!isEditing}
-              displayValue={studentData.StrandName}
+      <form onSubmit={handleSubmit(onSubmit)} className="space-y-3">
+        <FormSectionCard icon={<FaUser />} title="Student Information" color="green">
+          <FormGrid>
+            <InputField name="AppNumber" label="Application Number" register={register} isEditing={false} displayValue={studentData.AppNumber} />
+            <InputField name="Lrn" label="LRN" register={register} isEditing={isEditing} displayValue={studentData.Lrn} />
+            <InputField name="Fname" label="First Name" register={register} isEditing={isEditing} displayValue={studentData.Fname} />
+            <InputField name="Mname" label="Middle Name" register={register} isEditing={isEditing} displayValue={studentData.Mname} />
+            <InputField name="Lname" label="Last Name" register={register} isEditing={isEditing} displayValue={studentData.Lname} />
+            <InputField name="Gender" label="Gender" register={register} isEditing={isEditing} displayValue={studentData.Gender} />
+            <InputField
+              name="DateOfBirth"
+              label="Date of birth"
+              register={register}
+              isEditing={isEditing}
+              displayValue={isEditing ? toDateInputValue(studentData.DateOfBirth) : formatDate(studentData.DateOfBirth)}
+              {...(isEditing ? { type: "date" } : {})}
             />
-          )}
+            <InputField name="PlaceOfBirth" label="Place of birth" register={register} isEditing={isEditing} displayValue={studentData.PlaceOfBirth} />
+            <InputField name="StudentType" label="Student Type" register={register} isEditing={isEditing} displayValue={studentData.StudentType} />
+            <RHFListbox name="Nationality" control={control} list={nationalityList} label="Nationality" labelKey="NationalityName" isEditing={!isEditing} displayValue={studentData.NationalityName} />
+            <RHFListbox name="Religion" control={control} list={religionList} label="Religion" labelKey="ReligionName" isEditing={!isEditing} displayValue={studentData.ReligionName} />
+          </FormGrid>
+        </FormSectionCard>
 
-          <RHFListbox
-            name="Nationality"
-            control={control}
-            list={nationalityList}
-            label="Nationality"
-            labelKey="NationalityName"
-            isEditing={!isEditing}
-            displayValue={studentData.NationalityName}
-          />
-          <RHFListbox
-            name="Religion"
-            control={control}
-            list={religionList}
-            label="Religion"
-            labelKey="ReligionName"
-            isEditing={!isEditing}
-            displayValue={studentData.ReligionName}
-          />
-          <RHFListbox
-            name="Province"
-            control={control}
-            list={provinceList}
-            label="Province"
-            labelKey="province_name"
-            isEditing={!isEditing}
-            displayValue={studentData.ProvinceName}
-          />
-          <RHFListbox
-            name="City"
-            control={control}
-            list={cityList}
-            label="City"
-            labelKey="city_name"
-            isEditing={!isEditing}
-            displayValue={studentData.CityName}
-          />
-          <RHFListbox
-            name="Barangay"
-            control={control}
-            list={brgyList}
-            label="Barangay"
-            labelKey="brgy_name"
-            isEditing={!isEditing}
-            displayValue={studentData.BrgyName}
-          />
-          <InputField
-            name="HomeStreet"
-            label="Home Street No."
-            register={register}
-            isEditing={isEditing}
-            displayValue={studentData.HomeStreet}
-          />
-          <InputField
-            name="StudentType"
-            label="Student Type"
-            register={register}
-            isEditing={isEditing}
-            displayValue={studentData.StudentType}
-          />
-        </div>
-      </div>
-      <div className="flex items-center pt-4">
-        <h2 className="text-xl font-bold text-green-700 mr-4 whitespace-nowrap">
-          Parents Information
-        </h2>
-        <div className="flex-grow">
-          <hr className="border-t border-gray-400" />
-        </div>
-      </div>
-      <div className="flex items-center pt-4">
-        <div className="w-6 h-6 flex items-center justify-center rounded-full bg-green-600 text-white text-sm font-bold mr-2">
-          i
-        </div>
+        <FormSectionCard icon={<FaSchool />} title="Enrollment Information" color="cyan">
+          <FormGrid>
+            <RHFListbox name="Campus" control={control} list={campusList} label="Campus" labelKey="CampusName" isEditing={!isEditing} displayValue={studentData.CampusName} />
+            <RHFListbox name="Division" control={control} list={divisionList} label="Division" labelKey="DivName" isEditing={!isEditing} displayValue={studentData.DivName} />
+            <RHFListbox name="Level" control={control} list={levelList} label="Level" labelKey="LevelName" isEditing={!isEditing} displayValue={studentData.LevelName} />
+            {level?.LevelId === 15 && (
+              <RHFListbox name="Strand" control={control} list={strandList} label="Strand" labelKey="StrandName" isEditing={!isEditing} displayValue={studentData.StrandName} />
+            )}
+          </FormGrid>
+        </FormSectionCard>
 
-        <h2 className="text-l font-bold text-green-700 whitespace-nowrap">
-          Father's Information
-        </h2>
-      </div>
+        <FormSectionCard icon={<FaMapMarkerAlt />} title="Address Information" color="blue">
+          <FormGrid>
+            <RHFListbox name="Province" control={control} list={provinceList} label="Province" labelKey="province_name" isEditing={!isEditing} displayValue={studentData.ProvinceName} />
+            <RHFListbox name="City" control={control} list={cityList} label="City/Municipality" labelKey="city_name" isEditing={!isEditing} displayValue={studentData.CityName} />
+            <RHFListbox name="Barangay" control={control} list={brgyList} label="Barangay" labelKey="brgy_name" isEditing={!isEditing} displayValue={studentData.BrgyName} />
+            <InputField name="HomeStreet" label="Home Street No." register={register} isEditing={isEditing} displayValue={studentData.HomeStreet} />
+          </FormGrid>
+        </FormSectionCard>
 
-      <div className="grid grid-cols-3 gap-2 pt-4">
-        <InputField
-          name="FathersFname"
-          label="First Name"
-          register={register}
-          isEditing={isEditing}
-          displayValue={studentData.FathersFname}
-        />
-        <InputField
-          name="FathersMname"
-          label="Middle Name"
-          register={register}
-          isEditing={isEditing}
-          displayValue={studentData.FathersMname}
-        />
-        <InputField
-          name="FathersLname"
-          label="Last Name"
-          register={register}
-          isEditing={isEditing}
-          displayValue={studentData.FathersLname}
-        />
-        {/* <InputField name="FathersEmail" label="Email" register={register} isEditing={isEditing} displayValue={studentData.FathersEmail} /> */}
-        <InputField
-          name="FathersMobileNo"
-          label="Mobile Phone No."
-          register={register}
-          isEditing={isEditing}
-          displayValue={studentData.FathersMobileNo}
-        />
-        <InputField
-          name="FathersOccupation"
-          label="Occupation"
-          register={register}
-          isEditing={isEditing}
-          displayValue={studentData.FathersOccupation}
-        />
-      </div>
-      <div className="flex items-center pt-4">
-        <div className="w-6 h-6 flex items-center justify-center rounded-full bg-green-600 text-white text-sm font-bold mr-2">
-          i
-        </div>
+        <FormSectionCard icon={<FaUsers />} title="Parents Information" color="indigo">
+          <div className="space-y-3">
+            <div>
+              <div className="flex items-center gap-2 mb-2">
+                <div className="w-5 h-5 flex items-center justify-center rounded-full bg-blue-600 text-white text-xs font-bold">F</div>
+                <h4 className="text-xs font-semibold text-gray-700">Father's Information</h4>
+              </div>
+              <FormGrid className="pl-7">
+                <InputField name="FathersFname" label="First Name" register={register} isEditing={isEditing} displayValue={studentData.FathersFname} />
+                <InputField name="FathersMname" label="Middle Name" register={register} isEditing={isEditing} displayValue={studentData.FathersMname} />
+                <InputField name="FathersLname" label="Last Name" register={register} isEditing={isEditing} displayValue={studentData.FathersLname} />
+                <InputField name="FathersMobileNo" label="Mobile Phone No." register={register} isEditing={isEditing} displayValue={studentData.FathersMobileNo} />
+                <InputField name="FathersOccupation" label="Occupation" register={register} isEditing={isEditing} displayValue={studentData.FathersOccupation} />
+              </FormGrid>
+            </div>
+            <div className="border-t border-gray-200" />
+            <div>
+              <div className="flex items-center gap-2 mb-2">
+                <div className="w-5 h-5 flex items-center justify-center rounded-full bg-pink-600 text-white text-xs font-bold">M</div>
+                <h4 className="text-xs font-semibold text-gray-700">Mother's Information</h4>
+              </div>
+              <FormGrid className="pl-7">
+                <InputField name="MothersFname" label="First Name" register={register} isEditing={isEditing} displayValue={studentData.MothersFname} />
+                <InputField name="MothersMname" label="Middle Name" register={register} isEditing={isEditing} displayValue={studentData.MothersMname} />
+                <InputField name="MothersLname" label="Last Name" register={register} isEditing={isEditing} displayValue={studentData.MothersLname} />
+                <InputField name="MothersMobileNo" label="Mobile Phone No." register={register} isEditing={isEditing} displayValue={studentData.MothersMobileNo} />
+                <InputField name="MothersOccupation" label="Occupation" register={register} isEditing={isEditing} displayValue={studentData.MothersOccupation} />
+              </FormGrid>
+            </div>
+          </div>
+        </FormSectionCard>
 
-        <h2 className="text-l font-bold text-green-700 whitespace-nowrap">
-          Mother's Information
-        </h2>
-      </div>
-      <div className="grid grid-cols-3 gap-2 pt-4">
-        <InputField
-          name="MothersFname"
-          label="First Name"
-          register={register}
-          isEditing={isEditing}
-          displayValue={studentData.MothersFname}
-        />
-        <InputField
-          name="MothersMname"
-          label="Middle Name"
-          register={register}
-          isEditing={isEditing}
-          displayValue={studentData.MothersMname}
-        />
-        <InputField
-          name="MothersLname"
-          label="Last Name"
-          register={register}
-          isEditing={isEditing}
-          displayValue={studentData.MothersLname}
-        />
-        {/* <InputField name="MothersEmail" label="Email" register={register} isEditing={isEditing} displayValue={studentData.MothersEmail} /> */}
-        <InputField
-          name="MothersMobileNo"
-          label="Mobile Phone No."
-          register={register}
-          isEditing={isEditing}
-          displayValue={studentData.MothersMobileNo}
-        />
-        <InputField
-          name="MothersOccupation"
-          label="Occupation"
-          register={register}
-          isEditing={isEditing}
-          displayValue={studentData.MothersOccupation}
-        />
-      </div>
-      <div className="flex items-center pt-4">
-        <h2 className="text-xl font-bold text-green-700 mr-4 whitespace-nowrap">
-          Emergency Contact Person Information
-        </h2>
-        <div className="flex-grow">
-          <hr className="border-t border-gray-400" />
-        </div>
-      </div>
-      <div className="grid grid-cols-3 gap-2 pt-4">
-        <InputField
-          name="ContactPerson"
-          label="Fullname"
-          register={register}
-          isEditing={isEditing}
-          displayValue={studentData.ContactPerson}
-        />
-        <InputField
-          name="ContactEmail"
-          label="Email"
-          register={register}
-          isEditing={isEditing}
-          displayValue={studentData.ContactEmail}
-          isValidEmail={isValidEmail}
-        />
-        <InputField
-          name="Relationship"
-          label="Relationship"
-          register={register}
-          isEditing={isEditing}
-          displayValue={studentData.Relationship}
-        />
-      </div>
+        <FormSectionCard icon={<FaPhoneAlt />} title="Emergency Contact Person Information" color="orange">
+          <FormGrid>
+            <InputField name="ContactPerson" label="Fullname" register={register} isEditing={isEditing} displayValue={studentData.ContactPerson} />
+            <InputField name="ContactEmail" label="Email" register={register} isEditing={isEditing} displayValue={studentData.ContactEmail} isValidEmail={isValidEmail} />
+            <InputField name="Relationship" label="Relationship" register={register} isEditing={isEditing} displayValue={studentData.Relationship} />
+          </FormGrid>
+        </FormSectionCard>
 
-      {/* {isEditing && (
-                <div className="flex justify-end items-end pt-2 gap-2">
-                    <button
-                        type="submit"
-                        className="px-6 py-2 bg-green-600 text-white font-medium rounded-lg shadow hover:bg-green-800 transition"
-                        onClick={handleSubmit(onSubmit)}
-                    >
-                        Save
-                    </button>
-                    <button
-                        // type="submit"
-                        className="px-6 py-2 bg-blue-600 text-white font-medium rounded-lg shadow hover:bg-green-800 transition"
-                        // onClick={handleSubmit(onSubmit)}
-                    >
-                        Proceed to Test Permit
-                    </button>
-                </div>
-            )} */}
-
-      <div className="flex justify-end items-end pt-2 gap-2">
         {isEditing && (
-          <button
-            type="submit"
-            className="px-6 py-2 bg-green-600 text-white font-medium rounded-lg shadow hover:bg-green-800 transition"
-          >
-            Save
-          </button>
+          <div className="flex justify-end gap-2 pt-2">
+            <button
+              type="submit"
+              className="px-4 py-2 bg-green-600 hover:bg-green-700 text-white text-xs font-medium rounded-lg shadow hover:shadow-lg transition-all duration-200 flex items-center gap-2"
+            >
+              <FaSave className="text-xs" />
+              <span>Save Changes</span>
+            </button>
+          </div>
         )}
-
-        {/* <button
-          type="button"
-          className="px-6 py-2 bg-blue-600 text-white font-medium rounded-lg shadow hover:bg-blue-800 transition"
-          onClick={handleSubmit((data) => {
-            onSubmit(data, "enroll");
-          })}
-        >
-          Proceed to Enrollment
-        </button> */}
-      </div>
       </form>
 
       {/* Documents Tab Section - Below the Form */}
