@@ -388,7 +388,7 @@ export const fetchAnnouncements = () => async (dispatch) => {
     dispatch(fetchAnnouncementsRequest());
     try {
         const token = getToken();
-        const url = `${baseUrl}/shared/announcements`;
+        const url = `${baseUrl}/shared/get-announcements`;
 
         const response = await fetch(url, {
             method: 'GET',
@@ -447,7 +447,7 @@ export const updateAnnouncement = (announcementId, formData) => async (dispatch)
     dispatch(updateAnnouncementRequest());
     try {
         const token = getToken();
-        const url = `${baseUrl}/shared/announcements/${announcementId}`;
+        const url = `${baseUrl}/shared/update-announcements/${announcementId}`;
 
         const response = await fetch(url, {
             method: 'PUT',
@@ -475,7 +475,7 @@ export const deleteAnnouncement = (announcementId) => async (dispatch) => {
     dispatch(deleteAnnouncementRequest());
     try {
         const token = getToken();
-        const url = `${baseUrl}/shared/announcements/${announcementId}`;
+        const url = `${baseUrl}/shared/delete-announcements/${announcementId}`;
 
         const response = await fetch(url, {
             method: 'DELETE',
@@ -502,7 +502,7 @@ export const markAnnouncementRead = (announcementId) => async (dispatch) => {
     dispatch(markAnnouncementReadRequest());
     try {
         const token = getToken();
-        const url = `${baseUrl}/shared/announcements/${announcementId}/read`;
+        const url = `${baseUrl}/shared/mark-announcements/${announcementId}/read`;
 
         const response = await fetch(url, {
             method: 'POST',
