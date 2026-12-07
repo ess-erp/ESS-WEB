@@ -19,7 +19,7 @@ import {
 import DataTable from "react-data-table-component";
 import ModalComponent from "../ButtonsComponents/ModalComponent";
 import SearchableSelect from "../ButtonsComponents/SearchableSelect";
-import { fetchGetRequestFormData, createRequestFormData, fetchSupplierListData } from "../../states/PurchasingState/Action";
+import { fetchGetRequestFormData, createRequestFormData, fetchSupplierListData, fetchTransactionTypeListData } from "../../states/PurchasingState/Action";
 import { fetchCampusData } from "../../states/OnlineApplicationState/Action";
 import { fetchAllEmployees } from "../../states/HumanResourcesState/Action";
 
@@ -62,23 +62,13 @@ const RequestFormDataTable = () => {
     const [selectedRequest, setSelectedRequest] = useState(null);
 
     // ── Requisition form state ───────────────────────────────────────────────
-    const TRANSACTION_TYPES = [
-        { value: "JobOrder", label: "Job Order" },
-        { value: "CashAdvance", label: "Cash Advance" },
-        { value: "OutsideTransaction", label: "Outside Transaction" },
-        { value: "Services", label: "Services" },
-        { value: "Billing", label: "Billing" },
-        { value: "Others", label: "Others" },
-    ];
-
     const rowId = useRef(1);
     const newItem = () => ({ id: rowId.current++, qty: "", unit: "", description: "", unitCost: "", amount: "" });
     const newSupplierRow = () => ({ id: rowId.current++, supplier: null });
     const [requestDate, setRequestDate] = useState(new Date().toISOString().split("T")[0]);
     const [requestedBy, setRequestedBy] = useState(null);
     const [campus, setCampus] = useState(null);
-    const [transactionType, setTransactionType] = useState("");
-    const [transactionOther, setTransactionOther] = useState("");
+    const [transactionType, setTransactionType] = useState(null);
     const [items, setItems] = useState(() => [newItem()]);
     const [usedFor, setUsedFor] = useState("");
     const [unitHead, setUnitHead] = useState(null);
@@ -92,14 +82,16 @@ const RequestFormDataTable = () => {
     const toArray = (v) => (Array.isArray(v) ? v : v?.data || v?.Data || []);
     const campusList = useSelector((s) => toArray(s.online.campusState?.data));
     const employeeList = useSelector((s) => toArray(s.hr.allEmployeesState?.data));
+    const transactionTypeList = useSelector((s) => toArray(s.purchasing.transactionTypeListState?.data));
     const supplierList = useSelector((s) => toArray(s.purchasing.supplierListState?.data));
 
     const campusOptions = campusList.map((c) => ({ value: c.CampusId, label: c.CampusName }));
     const employeeOptions = employeeList.map((e) => ({ value: e.EmployeeId ?? e.Id, label: e.Fullname }));
+    const transactionTypeOptions = transactionTypeList.map((t) => ({ value: t.FeesChildId, label: t.TransactionType, code: t.TransactionCode }));
     const supplierOptions = supplierList.map((x) => ({
         value: x.SupplierId,
         label: x.CompanyName || x.TradeName,
-        address: x.BillingAddress || x.ShippingAddress || "",
+        address: x.BillingAddress || x.ShippingWarehouseAddress || "",
         contact: x.ContactPhone || x.CorporatePhone || "",
     }));
 
@@ -130,11 +122,11 @@ const RequestFormDataTable = () => {
         dispatch(fetchCampusData());
         dispatch(fetchAllEmployees());
         dispatch(fetchSupplierListData());
+        dispatch(fetchTransactionTypeListData());
         setRequestDate(new Date().toISOString().split("T")[0]);
         setRequestedBy(null);
         setCampus(null);
-        setTransactionType("");
-        setTransactionOther("");
+        setTransactionType(null);
         setItems([newItem()]);
         setUsedFor("");
         setUnitHead(null);
@@ -172,7 +164,6 @@ const RequestFormDataTable = () => {
         if (!requestedBy) errors.requestedBy = "Please select who is requesting";
         if (!campus) errors.campus = "Please select campus";
         if (!transactionType) errors.transactionType = "Please select a transaction type";
-        if (transactionType === "Others" && !transactionOther.trim()) errors.transactionType = "Please specify the other transaction";
 
         const filled = items.filter((i) => i.description.trim() !== "");
         if (filled.length === 0) errors.items = "Please add at least one item with a description";
@@ -187,20 +178,19 @@ const RequestFormDataTable = () => {
 
         const payload = {
             RequestDate: requestDate,
+            RequestorId: requestedBy.value,
             CampusId: campus.value,
-            RequestedByEmployeeId: requestedBy.value,
-            TransactionType: transactionType,
-            TransactionTypeOther: transactionType === "Others" ? transactionOther.trim() : null,
-            UsedFor: usedFor,
-            UnitHeadEmployeeId: unitHead?.value ?? null,
-            BudgetOfficerEmployeeId: budgetOfficer?.value ?? null,
-            ApproverEmployeeId: approver?.value ?? null,
+            TransactionType: transactionType.label.slice(0, 50),
+            Remarks: usedFor.trim(),
+            UnitHeadId: unitHead?.value ?? null,
+            BudgetOfficerId: budgetOfficer?.value ?? null,
+            ApproverId: approver?.value ?? null,
             CreatedByUserId: user?.UserId,
             Items: items
                 .filter((i) => i.description.trim() !== "")
                 .map((i) => ({
-                    Qty: parseFloat(i.qty) || 0,
-                    Unit: i.unit,
+                    Quantity: parseInt(i.qty, 10) || 0,
+                    Unit: i.unit.trim(),
                     Description: i.description.trim(),
                     UnitCost: parseFloat(i.unitCost) || 0,
                     Amount: parseFloat(i.amount) || 0,
@@ -209,19 +199,14 @@ const RequestFormDataTable = () => {
         };
 
         const result = await dispatch(createRequestFormData(payload));
-        if (result.ok && result.data?.success !== false) {
+        if (result.ok) {
             setIsAddModal(false);
-            setResultModal({ open: true, success: true, message: result.data?.message || "Requisition form submitted successfully!" });
+            setResultModal({ open: true, success: true, message: result.message || "Requisition form submitted successfully!" });
             fetchData();
         } else {
-            setResultModal({
-                open: true,
-                success: false,
-                message: result.data?.message || result.err?.message || "Failed to submit requisition form",
-            });
+            setResultModal({ open: true, success: false, message: result.error || "Failed to submit requisition form" });
         }
     };
-
     const handleClearFilters = () => {
         setSearch("");
         setStatusFilter(null);
@@ -368,89 +353,66 @@ const RequestFormDataTable = () => {
     // ── DataTable Columns ─────────────────────────────────────────────────────
     const columns = [
         {
-            name: "Request ID",
-            selector: (r) => r.RequestId || "—",
+            name: "Req. No.",
+            selector: (r) => r.RequisitionMasterId,
+            sortable: true,
+            minWidth: "110px",
+            cell: (r) => <span className="text-xs font-mono font-bold text-gray-900">#{r.RequisitionMasterId}</span>,
+        },
+        {
+            name: "Date",
+            selector: (r) => r.DateRequest,
             sortable: true,
             minWidth: "120px",
             cell: (r) => (
-                <span className="text-xs font-mono font-bold text-gray-900">#{r.RequestId}</span>
+                <span className="text-xs font-semibold text-gray-900">
+                    {r.DateRequest ? new Date(r.DateRequest).toLocaleDateString("en-PH") : "—"}
+                </span>
             ),
-        },
-        {
-            name: "Item Name",
-            selector: (r) => r.ItemName || "—",
-            sortable: true,
-            minWidth: "200px",
-            grow: 2,
-            cell: (r) => (
-                <div className="py-2">
-                    <p className="text-sm font-semibold text-gray-900 truncate">{r.ItemName || "—"}</p>
-                </div>
-            ),
-        },
-        {
-            name: "Quantity",
-            selector: (r) => r.Quantity || 0,
-            sortable: true,
-            minWidth: "100px",
-            cell: (r) => (
-                <span className="text-sm font-bold text-gray-900">{r.Quantity || 0}</span>
-            ),
-        },
-        {
-            name: "Purpose",
-            selector: (r) => r.Purpose || "—",
-            sortable: true,
-            minWidth: "200px",
-            grow: 1,
-            omit: window.innerWidth < 768,
-            cell: (r) => (
-                <span className="text-xs text-gray-700 line-clamp-2">{r.Purpose || "—"}</span>
-            ),
-        },
-        {
-            name: "Requested Date",
-            selector: (r) => r.RequestedDate,
-            sortable: true,
-            minWidth: "150px",
-            cell: (r) => (
-                <div className="py-2">
-                    <p className="text-xs font-semibold text-gray-900">
-                        {r.RequestedDate ? new Date(r.RequestedDate).toLocaleDateString("en-PH") : "—"}
-                    </p>
-                </div>
-            ),
-        },
-        {
-            name: "Status",
-            selector: (r) => r.Status,
-            sortable: true,
-            minWidth: "130px",
-            cell: (r) => getStatusBadge(r.Status || "Pending"),
         },
         {
             name: "Requested By",
-            selector: (r) => r.RequestedByFullName || "—",
+            selector: (r) => r.RequestorName || "—",
             sortable: true,
-            minWidth: "150px",
-            omit: window.innerWidth < 1024,
-            cell: (r) => (
-                <span className="text-xs text-gray-600">{r.RequestedByFullName || "—"}</span>
-            ),
+            minWidth: "170px",
+            grow: 1,
+            cell: (r) => <span className="text-sm font-semibold text-gray-900">{r.RequestorName || "—"}</span>,
         },
         {
-            name: "Date Created",
-            selector: (r) => r.DateCreated,
+            name: "Campus",
+            selector: (r) => r.CampusName || "—",
             sortable: true,
-            minWidth: "140px",
-            omit: window.innerWidth < 1280,
-            cell: (r) => (
-                <div className="py-2">
-                    <p className="text-xs font-semibold text-gray-900">
-                        {r.DateCreated ? new Date(r.DateCreated).toLocaleDateString("en-PH") : "—"}
-                    </p>
-                </div>
-            ),
+            minWidth: "130px",
+            omit: window.innerWidth < 768,
+        },
+        {
+            name: "Transaction",
+            selector: (r) => r.TransactionType || "—",
+            sortable: true,
+            minWidth: "160px",
+        },
+        {
+            name: "Used For",
+            selector: (r) => r.Remarks || "—",
+            minWidth: "200px",
+            grow: 1,
+            omit: window.innerWidth < 1024,
+            cell: (r) => <span className="text-xs text-gray-700 line-clamp-2">{r.Remarks || "—"}</span>,
+        },
+        {
+            name: "Total",
+            selector: (r) => r.TotalAmount || 0,
+            sortable: true,
+            right: true,
+            minWidth: "130px",
+            cell: (r) => <span className="text-sm font-bold text-gray-900">₱{money(r.TotalAmount)}</span>,
+        },
+        {
+            name: "Status",
+            selector: (r) => r.ActiveStatus,
+            sortable: true,
+            minWidth: "130px",
+            cell: (r) => getStatusBadge(r.ActiveStatus || "Pending"),
         },
         {
             name: "Actions",
@@ -471,7 +433,6 @@ const RequestFormDataTable = () => {
             ),
         },
     ];
-
     // Custom styles for DataTable with animation
     const customStyles = {
         headRow: {
@@ -719,35 +680,17 @@ const RequestFormDataTable = () => {
                                 </div>
                             </div>
 
-                            <div>
+                            <div className="md:w-1/3">
                                 <label className={fieldLabel}>Transaction Type <span className="text-red-500">*</span></label>
-                                <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
-                                    {TRANSACTION_TYPES.map((t) => (
-                                        <label key={t.value} className="flex items-center gap-2 cursor-pointer">
-                                            <input
-                                                type="radio"
-                                                name="transactionType"
-                                                value={t.value}
-                                                checked={transactionType === t.value}
-                                                onChange={() => setTransactionType(t.value)}
-                                                className="w-4 h-4 text-green-600 border-gray-300 focus:ring-green-500"
-                                            />
-                                            <span className="text-sm text-gray-700">{t.label}</span>
-                                        </label>
-                                    ))}
-                                    {transactionType === "Others" && (
-                                        <input
-                                            type="text"
-                                            value={transactionOther}
-                                            onChange={(e) => setTransactionOther(e.target.value)}
-                                            placeholder="Specify..."
-                                            className="px-3 py-1.5 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-green-400"
-                                        />
-                                    )}
-                                </div>
+                                <SearchableSelect
+                                    options={transactionTypeOptions}
+                                    value={transactionType}
+                                    onChange={setTransactionType}
+                                    placeholder="Search transaction type..."
+                                    showSearchIcon={false}
+                                />
                                 {formErrors.transactionType && <p className="text-red-500 text-xs mt-1">{formErrors.transactionType}</p>}
-                            </div>
-                        </div>
+                            </div>                        </div>
 
                         {/* Items */}
                         <div className="rounded-lg border border-gray-200 overflow-hidden">

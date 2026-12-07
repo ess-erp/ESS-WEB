@@ -63,9 +63,10 @@ export const decodeUserToken = (token) => {
       'non-adviser-teacher': 15,
       'student': 16,
       'parent': 17,
-      'accountant': 18,
+      'account-receivable': 18,
       'purchasing': 19,
       'super-admin': 20,
+      'account-payable': 21,
       
       // Aliases and variations (for flexibility)
       'Admission': 1,
@@ -103,13 +104,12 @@ export const decodeUserToken = (token) => {
       'Faculty': 15,
       'Student': 16,
       'Parent': 17,
-      'Accountant': 18,
-      'Accountant Officer': 18,
-      'Accounting': 18,
+      'Account Receivable': 18,
       'Purchasing': 19,
       'Purchasing Staff': 19,
       'Super Admin': 20,
       'SuperAdmin': 20,
+      'Account Payable': 21
     };
     
     // Convert role names to IDs

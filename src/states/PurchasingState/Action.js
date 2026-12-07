@@ -11,6 +11,7 @@ import {
     // Supplier
     FETCH_GET_SUPPLIER_REQUEST, FETCH_GET_SUPPLIER_SUCCESS, FETCH_GET_SUPPLIER_FAILURE,
     FETCH_SUPPLIER_LIST_REQUEST, FETCH_SUPPLIER_LIST_SUCCESS, FETCH_SUPPLIER_LIST_FAILURE,
+    FETCH_TRANSACTION_TYPE_LIST_REQUEST, FETCH_TRANSACTION_TYPE_LIST_SUCCESS, FETCH_TRANSACTION_TYPE_LIST_FAILURE,
     CREATE_SUPPLIER_REQUEST, CREATE_SUPPLIER_SUCCESS, CREATE_SUPPLIER_FAILURE,
     UPDATE_SUPPLIER_REQUEST, UPDATE_SUPPLIER_SUCCESS, UPDATE_SUPPLIER_FAILURE,
     // RF Number Series
@@ -28,6 +29,15 @@ const authHeaders = (token) => ({
     'Authorization': `Bearer ${token}`,
 });
 
+// Parses a JSON response and throws with the server message on a non-2xx status.
+const parseResponse = async (response) => {
+    if (!response.ok) {
+        const errorData = await response.json().catch(() => ({}));
+        throw new Error(errorData.message || `HTTP error! status: ${response.status}`);
+    }
+    return response.json();
+};
+
 // ============================================================================
 // Request Form
 // ============================================================================
@@ -36,45 +46,45 @@ export const fetchGetRequestFormRequest = () => ({ type: FETCH_GET_REQUEST_FORM_
 export const fetchGetRequestFormSuccess = (data) => ({ type: FETCH_GET_REQUEST_FORM_SUCCESS, payload: data });
 export const fetchGetRequestFormFailure = (error) => ({ type: FETCH_GET_REQUEST_FORM_FAILURE, payload: error });
 
-export const fetchGetRequestFormData = (page, pageSize, search, status) => async (dispatch) => {
+export const fetchGetRequestFormData = (page = 1, pageSize = 10, search = '', status = '') => async (dispatch) => {
     dispatch(fetchGetRequestFormRequest());
     try {
         const token = getToken();
-        const res = await fetch(
-            `${baseUrl}/purchasing/get-request-forms?page=${page}&pageSize=${pageSize}&search=${search || ''}&status=${status || ''}`,
-            { method: 'GET', headers: authHeaders(token) }
-        );
-        const data = await res.json();
-        dispatch(fetchGetRequestFormSuccess(data));
-        return { ok: true, data };
-    } catch (err) {
-        dispatch(fetchGetRequestFormFailure(err.message));
-        return { ok: false, err };
+        const url = `${baseUrl}/purchasing/get-request-forms?page=${page}&pageSize=${pageSize}&search=${encodeURIComponent(search || '')}&status=${encodeURIComponent(status || '')}`;
+        const response = await fetch(url, { method: 'GET', headers: authHeaders(token) });
+        const res = await parseResponse(response);
+        dispatch(fetchGetRequestFormSuccess(res));
+        return { ok: true, data: res.data, totalRecords: res.totalRecords };
+    } catch (error) {
+        dispatch(fetchGetRequestFormFailure(error.message));
+        return { ok: false, error: error.message };
     }
 };
-
 export const createRequestFormRequest = () => ({ type: CREATE_REQUEST_FORM_REQUEST });
 export const createRequestFormSuccess = (data) => ({ type: CREATE_REQUEST_FORM_SUCCESS, payload: data });
 export const createRequestFormFailure = (error) => ({ type: CREATE_REQUEST_FORM_FAILURE, payload: error });
 
+// Saves one requisition (RequisitionMasterTable + RequisitionChildTable + RequisitionSupplierTable).
+// payload: { RequestDate, RequestorId, CampusId, TransactionType, Remarks, UnitHeadId, BudgetOfficerId,
+//            ApproverId, CreatedByUserId, Items: [{ Quantity, Unit, Description, UnitCost, Amount }],
+//            Suppliers: [{ SupplierId }] }
 export const createRequestFormData = (payload) => async (dispatch) => {
     dispatch(createRequestFormRequest());
     try {
         const token = getToken();
-        const res = await fetch(`${baseUrl}/purchasing/create-request-form`, {
+        const response = await fetch(`${baseUrl}/purchasing/create-request-form`, {
             method: 'POST',
             headers: authHeaders(token),
             body: JSON.stringify(payload),
         });
-        const data = await res.json();
-        dispatch(createRequestFormSuccess(data));
-        return { ok: true, data };
-    } catch (err) {
-        dispatch(createRequestFormFailure(err.message));
-        return { ok: false, err };
+        const res = await parseResponse(response);
+        dispatch(createRequestFormSuccess(res));
+        return { ok: true, data: res.data, message: res.message };
+    } catch (error) {
+        dispatch(createRequestFormFailure(error.message));
+        return { ok: false, error: error.message };
     }
 };
-
 // ============================================================================
 // Purchase Order
 // ============================================================================
@@ -181,23 +191,20 @@ export const fetchGetSupplierRequest = () => ({ type: FETCH_GET_SUPPLIER_REQUEST
 export const fetchGetSupplierSuccess = (data) => ({ type: FETCH_GET_SUPPLIER_SUCCESS, payload: data });
 export const fetchGetSupplierFailure = (error) => ({ type: FETCH_GET_SUPPLIER_FAILURE, payload: error });
 
-export const fetchGetSupplierData = (page, pageSize, search, status) => async (dispatch) => {
+export const fetchGetSupplierData = (page = 1, pageSize = 10, search = '', status = '') => async (dispatch) => {
     dispatch(fetchGetSupplierRequest());
     try {
         const token = getToken();
-        const res = await fetch(
-            `${baseUrl}/purchasing/get-suppliers?page=${page}&pageSize=${pageSize}&search=${search || ''}&status=${status || ''}`,
-            { method: 'GET', headers: authHeaders(token) }
-        );
-        const data = await res.json();
-        dispatch(fetchGetSupplierSuccess(data));
-        return { ok: true, data };
-    } catch (err) {
-        dispatch(fetchGetSupplierFailure(err.message));
-        return { ok: false, err };
+        const url = `${baseUrl}/purchasing/get-suppliers?page=${page}&pageSize=${pageSize}&search=${encodeURIComponent(search || '')}&status=${encodeURIComponent(status || '')}`;
+        const response = await fetch(url, { method: 'GET', headers: authHeaders(token) });
+        const res = await parseResponse(response);
+        dispatch(fetchGetSupplierSuccess(res));
+        return { ok: true, data: res.data, totalRecords: res.totalRecords };
+    } catch (error) {
+        dispatch(fetchGetSupplierFailure(error.message));
+        return { ok: false, error: error.message };
     }
 };
-
 export const fetchSupplierListRequest = () => ({ type: FETCH_SUPPLIER_LIST_REQUEST });
 export const fetchSupplierListSuccess = (data) => ({ type: FETCH_SUPPLIER_LIST_SUCCESS, payload: data });
 export const fetchSupplierListFailure = (error) => ({ type: FETCH_SUPPLIER_LIST_FAILURE, payload: error });
@@ -208,15 +215,29 @@ export const fetchSupplierListData = (search = '') => async (dispatch) => {
         const token = getToken();
         const url = `${baseUrl}/purchasing/get-supplier-list?search=${encodeURIComponent(search)}`;
         const response = await fetch(url, { method: 'GET', headers: authHeaders(token) });
-        if (!response.ok) {
-            const errorData = await response.json().catch(() => ({}));
-            throw new Error(errorData.message || `HTTP error! status: ${response.status}`);
-        }
-        const res = await response.json();
+        const res = await parseResponse(response);
         dispatch(fetchSupplierListSuccess(res));
-        return { ok: true, data: res.data ?? res };
+        return { ok: true, data: res.data };
     } catch (error) {
         dispatch(fetchSupplierListFailure(error.message));
+        return { ok: false, error: error.message };
+    }
+};
+export const fetchTransactionTypeListRequest = () => ({ type: FETCH_TRANSACTION_TYPE_LIST_REQUEST });
+export const fetchTransactionTypeListSuccess = (data) => ({ type: FETCH_TRANSACTION_TYPE_LIST_SUCCESS, payload: data });
+export const fetchTransactionTypeListFailure = (error) => ({ type: FETCH_TRANSACTION_TYPE_LIST_FAILURE, payload: error });
+// Transaction types created by Accounts Payable, for the requisition form dropdown (no paging)
+export const fetchTransactionTypeListData = (search = '') => async (dispatch) => {
+    dispatch(fetchTransactionTypeListRequest());
+    try {
+        const token = getToken();
+        const url = `${baseUrl}/purchasing/get-transaction-type-list?search=${encodeURIComponent(search)}`;
+        const response = await fetch(url, { method: 'GET', headers: authHeaders(token) });
+        const res = await parseResponse(response);
+        dispatch(fetchTransactionTypeListSuccess(res));
+        return { ok: true, data: res.data };
+    } catch (error) {
+        dispatch(fetchTransactionTypeListFailure(error.message));
         return { ok: false, error: error.message };
     }
 };
@@ -224,24 +245,28 @@ export const createSupplierRequest = () => ({ type: CREATE_SUPPLIER_REQUEST });
 export const createSupplierSuccess = (data) => ({ type: CREATE_SUPPLIER_SUCCESS, payload: data });
 export const createSupplierFailure = (error) => ({ type: CREATE_SUPPLIER_FAILURE, payload: error });
 
+// Saves one supplier (SupplierMasterTable) with optional price-list rows (SupplierItemChildTable).
+// payload: SupplierMasterTable columns (CompanyName, TradeName, SupplierCategory, PrimaryContactPerson, JobTitle,
+//   ContactPhone, ContactEmail, CorporatePhone, CorporateEmail, Website, BillingAddress, ShippingWarehouseAddress,
+//   PaymentTerms, DefaultCurrency, CreditLimit, BankName, AccountHolderName, AccountNumber, SwiftRoutingCode, TIN,
+//   TaxRate, IsVatRegistered, ComplianceNotes, ActiveStatus, CreatedByUserId) + optional Items[] (SupplierItemChildTable)
 export const createSupplierData = (payload) => async (dispatch) => {
     dispatch(createSupplierRequest());
     try {
         const token = getToken();
-        const res = await fetch(`${baseUrl}/purchasing/create-supplier`, {
+        const response = await fetch(`${baseUrl}/purchasing/create-supplier`, {
             method: 'POST',
             headers: authHeaders(token),
             body: JSON.stringify(payload),
         });
-        const data = await res.json();
-        dispatch(createSupplierSuccess(data));
-        return { ok: true, data };
-    } catch (err) {
-        dispatch(createSupplierFailure(err.message));
-        return { ok: false, err };
+        const res = await parseResponse(response);
+        dispatch(createSupplierSuccess(res));
+        return { ok: true, data: res.data, message: res.message };
+    } catch (error) {
+        dispatch(createSupplierFailure(error.message));
+        return { ok: false, error: error.message };
     }
 };
-
 export const updateSupplierRequest = () => ({ type: UPDATE_SUPPLIER_REQUEST });
 export const updateSupplierSuccess = (data) => ({ type: UPDATE_SUPPLIER_SUCCESS, payload: data });
 export const updateSupplierFailure = (error) => ({ type: UPDATE_SUPPLIER_FAILURE, payload: error });
@@ -250,20 +275,19 @@ export const updateSupplierData = (payload) => async (dispatch) => {
     dispatch(updateSupplierRequest());
     try {
         const token = getToken();
-        const res = await fetch(`${baseUrl}/purchasing/update-supplier`, {
-            method: 'PUT',
+        const response = await fetch(`${baseUrl}/purchasing/update-supplier`, {
+            method: 'POST',
             headers: authHeaders(token),
             body: JSON.stringify(payload),
         });
-        const data = await res.json();
-        dispatch(updateSupplierSuccess(data));
-        return { ok: true, data };
-    } catch (err) {
-        dispatch(updateSupplierFailure(err.message));
-        return { ok: false, err };
+        const res = await parseResponse(response);
+        dispatch(updateSupplierSuccess(res));
+        return { ok: true, data: res.data, message: res.message };
+    } catch (error) {
+        dispatch(updateSupplierFailure(error.message));
+        return { ok: false, error: error.message };
     }
 };
-
 // ============================================================================
 // RF Number Series
 // ============================================================================

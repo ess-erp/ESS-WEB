@@ -59,7 +59,6 @@ const SupplierDataTable = () => {
 
     // Form State
     const [formData, setFormData] = useState({
-        supplierCode: "",
         companyName: "",
         tradeName: "",
         supplierCategory: "",
@@ -105,31 +104,30 @@ const SupplierDataTable = () => {
     const handleEdit = (supplier) => {
         setFormData({
             supplierId: supplier.SupplierId,
-            supplierCode: supplier.SupplierCode || "",
             companyName: supplier.CompanyName || "",
             tradeName: supplier.TradeName || "",
             supplierCategory: supplier.SupplierCategory || "",
-            contactPerson: supplier.ContactPerson || "",
-            contactTitle: supplier.ContactTitle || "",
+            contactPerson: supplier.PrimaryContactPerson || "",
+            contactTitle: supplier.JobTitle || "",
             contactPhone: supplier.ContactPhone || "",
             contactEmail: supplier.ContactEmail || "",
             billingAddress: supplier.BillingAddress || "",
-            shippingAddress: supplier.ShippingAddress || "",
+            shippingAddress: supplier.ShippingWarehouseAddress || "",
             corporatePhone: supplier.CorporatePhone || "",
             corporateEmail: supplier.CorporateEmail || "",
             website: supplier.Website || "",
             paymentTerms: supplier.PaymentTerms || "",
             defaultCurrency: supplier.DefaultCurrency || "PHP",
             bankName: supplier.BankName || "",
-            accountHolder: supplier.AccountHolder || "",
+            accountHolder: supplier.AccountHolderName || "",
             accountNumber: supplier.AccountNumber || "",
-            swiftCode: supplier.SwiftCode || "",
+            swiftCode: supplier.SwiftRoutingCode || "",
             creditLimit: supplier.CreditLimit || "",
             tin: supplier.TIN || "",
-            vatRegistered: supplier.VATRegistered || false,
+            vatRegistered: supplier.IsVatRegistered || false,
             taxRate: supplier.TaxRate || "",
             complianceNotes: supplier.ComplianceNotes || "",
-            status: supplier.Status || "Active",
+            status: supplier.ActiveStatus || "Active",
         });
         setFormErrors({});
         setIsEditModal(true);
@@ -137,7 +135,6 @@ const SupplierDataTable = () => {
 
     const handleOpenAddModal = () => {
         setFormData({
-            supplierCode: "",
             companyName: "",
             tradeName: "",
             supplierCategory: "",
@@ -214,31 +211,30 @@ const SupplierDataTable = () => {
         }
 
         const payload = {
-            SupplierCode: formData.supplierCode,
             CompanyName: formData.companyName,
             TradeName: formData.tradeName,
             SupplierCategory: formData.supplierCategory,
-            ContactPerson: formData.contactPerson,
-            ContactTitle: formData.contactTitle,
+            PrimaryContactPerson: formData.contactPerson,
+            JobTitle: formData.contactTitle,
             ContactPhone: formData.contactPhone,
             ContactEmail: formData.contactEmail,
             BillingAddress: formData.billingAddress,
-            ShippingAddress: formData.shippingAddress,
+            ShippingWarehouseAddress: formData.shippingAddress,
             CorporatePhone: formData.corporatePhone,
             CorporateEmail: formData.corporateEmail,
             Website: formData.website,
             PaymentTerms: formData.paymentTerms,
             DefaultCurrency: formData.defaultCurrency,
             BankName: formData.bankName,
-            AccountHolder: formData.accountHolder,
+            AccountHolderName: formData.accountHolder,
             AccountNumber: formData.accountNumber,
-            SwiftCode: formData.swiftCode,
+            SwiftRoutingCode: formData.swiftCode,
             CreditLimit: formData.creditLimit ? parseFloat(formData.creditLimit) : 0,
             TIN: formData.tin,
-            VATRegistered: formData.vatRegistered,
+            IsVatRegistered: formData.vatRegistered,
             TaxRate: formData.taxRate ? parseFloat(formData.taxRate) : 0,
             ComplianceNotes: formData.complianceNotes,
-            Status: formData.status,
+            ActiveStatus: formData.status,
             CreatedByUserId: user?.UserId,
         };
 
@@ -250,7 +246,7 @@ const SupplierDataTable = () => {
                 setIsAddModal(false);
                 fetchData();
             } else {
-                dispatch(showToast("error", result.data?.message || "Failed to create supplier"));
+                dispatch(showToast("error", result.error || "Failed to create supplier"));
             }
         } catch (error) {
             dispatch(showToast("error", "An error occurred while creating supplier"));
@@ -265,31 +261,30 @@ const SupplierDataTable = () => {
 
         const payload = {
             SupplierId: formData.supplierId,
-            SupplierCode: formData.supplierCode,
             CompanyName: formData.companyName,
             TradeName: formData.tradeName,
             SupplierCategory: formData.supplierCategory,
-            ContactPerson: formData.contactPerson,
-            ContactTitle: formData.contactTitle,
+            PrimaryContactPerson: formData.contactPerson,
+            JobTitle: formData.contactTitle,
             ContactPhone: formData.contactPhone,
             ContactEmail: formData.contactEmail,
             BillingAddress: formData.billingAddress,
-            ShippingAddress: formData.shippingAddress,
+            ShippingWarehouseAddress: formData.shippingAddress,
             CorporatePhone: formData.corporatePhone,
             CorporateEmail: formData.corporateEmail,
             Website: formData.website,
             PaymentTerms: formData.paymentTerms,
             DefaultCurrency: formData.defaultCurrency,
             BankName: formData.bankName,
-            AccountHolder: formData.accountHolder,
+            AccountHolderName: formData.accountHolder,
             AccountNumber: formData.accountNumber,
-            SwiftCode: formData.swiftCode,
+            SwiftRoutingCode: formData.swiftCode,
             CreditLimit: formData.creditLimit ? parseFloat(formData.creditLimit) : 0,
             TIN: formData.tin,
-            VATRegistered: formData.vatRegistered,
+            IsVatRegistered: formData.vatRegistered,
             TaxRate: formData.taxRate ? parseFloat(formData.taxRate) : 0,
             ComplianceNotes: formData.complianceNotes,
-            Status: formData.status,
+            ActiveStatus: formData.status,
             ModifiedByUserId: user?.UserId,
         };
 
@@ -301,7 +296,7 @@ const SupplierDataTable = () => {
                 setIsEditModal(false);
                 fetchData();
             } else {
-                dispatch(showToast("error", result.data?.message || "Failed to update supplier"));
+                dispatch(showToast("error", result.error || "Failed to update supplier"));
             }
         } catch (error) {
             dispatch(showToast("error", "An error occurred while updating supplier"));
@@ -337,11 +332,11 @@ const SupplierDataTable = () => {
     const columns = [
         {
             name: "Supplier Code",
-            selector: (r) => r.SupplierCode || "—",
+            selector: (r) => r.SupplierId || "—",
             sortable: true,
             minWidth: "140px",
             cell: (r) => (
-                <span className="text-xs font-mono font-bold text-gray-900">#{r.SupplierCode || "—"}</span>
+                <span className="text-xs font-mono font-bold text-gray-900">#{r.SupplierId || "—"}</span>
             ),
         },
         {
@@ -368,13 +363,13 @@ const SupplierDataTable = () => {
         },
         {
             name: "Contact Person",
-            selector: (r) => r.ContactPerson || "—",
+            selector: (r) => r.PrimaryContactPerson || "—",
             sortable: true,
             minWidth: "180px",
             omit: window.innerWidth < 768,
             cell: (r) => (
                 <div className="py-2">
-                    <p className="text-sm font-semibold text-gray-900">{r.ContactPerson || "—"}</p>
+                    <p className="text-sm font-semibold text-gray-900">{r.PrimaryContactPerson || "—"}</p>
                     {r.ContactEmail && <p className="text-xs text-gray-500">{r.ContactEmail}</p>}
                 </div>
             ),
@@ -391,10 +386,10 @@ const SupplierDataTable = () => {
         },
         {
             name: "Status",
-            selector: (r) => r.Status,
+            selector: (r) => r.ActiveStatus,
             sortable: true,
             minWidth: "130px",
-            cell: (r) => getStatusBadge(r.Status || "Active"),
+            cell: (r) => getStatusBadge(r.ActiveStatus || "Active"),
         },
         {
             name: "Actions",
@@ -1071,7 +1066,7 @@ const SupplierDataTable = () => {
                                 <div className="grid grid-cols-2 gap-4">
                                     <div>
                                         <p className="text-xs text-gray-500 font-medium">Supplier Code</p>
-                                        <p className="text-sm font-semibold text-gray-900">{selectedSupplier.SupplierCode || "—"}</p>
+                                        <p className="text-sm font-semibold text-gray-900">{selectedSupplier.SupplierId || "—"}</p>
                                     </div>
                                     <div>
                                         <p className="text-xs text-gray-500 font-medium">Company Name</p>
@@ -1087,7 +1082,7 @@ const SupplierDataTable = () => {
                                     </div>
                                     <div>
                                         <p className="text-xs text-gray-500 font-medium">Status</p>
-                                        {getStatusBadge(selectedSupplier.Status || "Active")}
+                                        {getStatusBadge(selectedSupplier.ActiveStatus || "Active")}
                                     </div>
                                 </div>
                             </div>
@@ -1098,11 +1093,11 @@ const SupplierDataTable = () => {
                                 <div className="grid grid-cols-2 gap-4">
                                     <div>
                                         <p className="text-xs text-gray-500 font-medium">Contact Person</p>
-                                        <p className="text-sm font-semibold text-gray-900">{selectedSupplier.ContactPerson || "—"}</p>
+                                        <p className="text-sm font-semibold text-gray-900">{selectedSupplier.PrimaryContactPerson || "—"}</p>
                                     </div>
                                     <div>
                                         <p className="text-xs text-gray-500 font-medium">Job Title</p>
-                                        <p className="text-sm font-semibold text-gray-900">{selectedSupplier.ContactTitle || "—"}</p>
+                                        <p className="text-sm font-semibold text-gray-900">{selectedSupplier.JobTitle || "—"}</p>
                                     </div>
                                     <div>
                                         <p className="text-xs text-gray-500 font-medium">Contact Phone</p>
@@ -1125,7 +1120,7 @@ const SupplierDataTable = () => {
                                     </div>
                                     <div>
                                         <p className="text-xs text-gray-500 font-medium">Shipping Address</p>
-                                        <p className="text-sm text-gray-900">{selectedSupplier.ShippingAddress || "—"}</p>
+                                        <p className="text-sm text-gray-900">{selectedSupplier.ShippingWarehouseAddress || "—"}</p>
                                     </div>
                                 </div>
                             </div>
@@ -1166,7 +1161,7 @@ const SupplierDataTable = () => {
                                     <div>
                                         <p className="text-xs text-gray-500 font-medium">VAT Status</p>
                                         <p className="text-sm font-semibold text-gray-900">
-                                            {selectedSupplier.VATRegistered ? "VAT Registered" : "Not VAT Registered"}
+                                            {selectedSupplier.IsVatRegistered ? "VAT Registered" : "Not VAT Registered"}
                                         </p>
                                     </div>
                                 </div>
