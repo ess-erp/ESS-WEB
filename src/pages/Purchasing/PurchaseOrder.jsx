@@ -32,7 +32,7 @@ const PurchaseOrder = () => {
                     <div className="bg-green-50 border border-green-400 text-green-700 px-4 py-3 rounded-lg" role="alert">
                         <strong className="font-bold">Order Tracking: </strong>
                         <span className="block sm:inline">
-                            Create and manage purchase orders for suppliers. Track delivery status and maintain supplier records.
+                            View purchase orders issued to suppliers and track their status.
                         </span>
                     </div>
 

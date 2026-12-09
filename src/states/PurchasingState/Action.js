@@ -4,7 +4,6 @@ import {
     CREATE_REQUEST_FORM_REQUEST, CREATE_REQUEST_FORM_SUCCESS, CREATE_REQUEST_FORM_FAILURE,
     // Purchase Order
     FETCH_GET_PURCHASE_ORDER_REQUEST, FETCH_GET_PURCHASE_ORDER_SUCCESS, FETCH_GET_PURCHASE_ORDER_FAILURE,
-    CREATE_PURCHASE_ORDER_REQUEST, CREATE_PURCHASE_ORDER_SUCCESS, CREATE_PURCHASE_ORDER_FAILURE,
     // Inventory
     FETCH_GET_INVENTORY_REQUEST, FETCH_GET_INVENTORY_SUCCESS, FETCH_GET_INVENTORY_FAILURE,
     CREATE_INVENTORY_STOCK_REQUEST, CREATE_INVENTORY_STOCK_SUCCESS, CREATE_INVENTORY_STOCK_FAILURE,
@@ -93,42 +92,29 @@ export const fetchGetPurchaseOrderRequest = () => ({ type: FETCH_GET_PURCHASE_OR
 export const fetchGetPurchaseOrderSuccess = (data) => ({ type: FETCH_GET_PURCHASE_ORDER_SUCCESS, payload: data });
 export const fetchGetPurchaseOrderFailure = (error) => ({ type: FETCH_GET_PURCHASE_ORDER_FAILURE, payload: error });
 
-export const fetchGetPurchaseOrderData = (page, pageSize, search, status) => async (dispatch) => {
+// Paginated PO list. Backend: GET /purchasing/get-purchases → { Data: [...], TotalRecords }
+export const fetchGetPurchaseOrderData = (page = 1, pageSize = 10, search = '', status = '') => async (dispatch) => {
     dispatch(fetchGetPurchaseOrderRequest());
     try {
         const token = getToken();
-        const res = await fetch(
-            `${baseUrl}/purchasing/get-purchase-orders?page=${page}&pageSize=${pageSize}&search=${search || ''}&status=${status || ''}`,
-            { method: 'GET', headers: authHeaders(token) }
-        );
-        const data = await res.json();
-        dispatch(fetchGetPurchaseOrderSuccess(data));
-        return { ok: true, data };
-    } catch (err) {
-        dispatch(fetchGetPurchaseOrderFailure(err.message));
-        return { ok: false, err };
-    }
-};
+        const url = `${baseUrl}/purchasing/get-purchases?page=${page}&pageSize=${pageSize}&search=${encodeURIComponent(search || '')}&status=${encodeURIComponent(status || '')}`;
 
-export const createPurchaseOrderRequest = () => ({ type: CREATE_PURCHASE_ORDER_REQUEST });
-export const createPurchaseOrderSuccess = (data) => ({ type: CREATE_PURCHASE_ORDER_SUCCESS, payload: data });
-export const createPurchaseOrderFailure = (error) => ({ type: CREATE_PURCHASE_ORDER_FAILURE, payload: error });
-
-export const createPurchaseOrderData = (payload) => async (dispatch) => {
-    dispatch(createPurchaseOrderRequest());
-    try {
-        const token = getToken();
-        const res = await fetch(`${baseUrl}/purchasing/create-purchase-order`, {
-            method: 'POST',
-            headers: authHeaders(token),
-            body: JSON.stringify(payload),
+        const response = await fetch(url, {
+            method: 'GET',
+            headers: { Authorization: `Bearer ${token}` }
         });
-        const data = await res.json();
-        dispatch(createPurchaseOrderSuccess(data));
-        return { ok: true, data };
-    } catch (err) {
-        dispatch(createPurchaseOrderFailure(err.message));
-        return { ok: false, err };
+
+        if (!response.ok) {
+            const errorData = await response.json().catch(() => ({}));
+            throw new Error(errorData.message || errorData.Message || `HTTP error! status: ${response.status}`);
+        }
+
+        const res = await response.json();
+        dispatch(fetchGetPurchaseOrderSuccess(res));
+        return { ok: true, data: res.Data ?? res.data ?? [] };
+    } catch (error) {
+        dispatch(fetchGetPurchaseOrderFailure(error.message));
+        return { ok: false, error: error.message };
     }
 };
 

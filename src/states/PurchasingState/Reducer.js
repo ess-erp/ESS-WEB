@@ -4,7 +4,6 @@ import {
     CREATE_REQUEST_FORM_REQUEST, CREATE_REQUEST_FORM_SUCCESS, CREATE_REQUEST_FORM_FAILURE,
     // Purchase Order
     FETCH_GET_PURCHASE_ORDER_REQUEST, FETCH_GET_PURCHASE_ORDER_SUCCESS, FETCH_GET_PURCHASE_ORDER_FAILURE,
-    CREATE_PURCHASE_ORDER_REQUEST, CREATE_PURCHASE_ORDER_SUCCESS, CREATE_PURCHASE_ORDER_FAILURE,
     // Inventory
     FETCH_GET_INVENTORY_REQUEST, FETCH_GET_INVENTORY_SUCCESS, FETCH_GET_INVENTORY_FAILURE,
     CREATE_INVENTORY_STOCK_REQUEST, CREATE_INVENTORY_STOCK_SUCCESS, CREATE_INVENTORY_STOCK_FAILURE,
@@ -33,8 +32,7 @@ const initialState = {
     requestFormState: { ...s },
     createRequestFormState: { ...s },
     // Purchase Order
-    purchaseOrderState: { ...s },
-    createPurchaseOrderState: { ...s },
+    purchaseOrderState: { loading: false, data: [], error: '', totalRecords: 0 },
     // Inventory
     inventoryState: { ...s },
     createInventoryStockState: { ...s },
@@ -66,13 +64,23 @@ const purchasingReducer = (state = initialState, action) => {
         case CREATE_REQUEST_FORM_FAILURE: return { ...state, createRequestFormState: err(action.payload) };
 
         // ── Purchase Order ────────────────────────────────────────────────────
-        case FETCH_GET_PURCHASE_ORDER_REQUEST: return { ...state, purchaseOrderState: req() };
-        case FETCH_GET_PURCHASE_ORDER_SUCCESS: return { ...state, purchaseOrderState: ok(action.payload) };
-        case FETCH_GET_PURCHASE_ORDER_FAILURE: return { ...state, purchaseOrderState: err(action.payload) };
-
-        case CREATE_PURCHASE_ORDER_REQUEST: return { ...state, createPurchaseOrderState: req() };
-        case CREATE_PURCHASE_ORDER_SUCCESS: return { ...state, createPurchaseOrderState: ok(action.payload) };
-        case CREATE_PURCHASE_ORDER_FAILURE: return { ...state, createPurchaseOrderState: err(action.payload) };
+        case FETCH_GET_PURCHASE_ORDER_REQUEST:
+            return { ...state, purchaseOrderState: { loading: true, data: [], error: '', totalRecords: 0 } };
+        case FETCH_GET_PURCHASE_ORDER_SUCCESS: {
+            const p = action.payload || {};
+            const rows = Array.isArray(p) ? p : (p.Data || p.data || []);
+            return {
+                ...state,
+                purchaseOrderState: {
+                    loading: false,
+                    data: rows,
+                    error: '',
+                    totalRecords: p.TotalRecords ?? p.totalRecords ?? p.totalCount ?? rows.length,
+                },
+            };
+        }
+        case FETCH_GET_PURCHASE_ORDER_FAILURE:
+            return { ...state, purchaseOrderState: { loading: false, data: [], error: action.payload, totalRecords: 0 } };
 
         // ── Inventory ─────────────────────────────────────────────────────────
         case FETCH_GET_INVENTORY_REQUEST: return { ...state, inventoryState: req() };

@@ -18,6 +18,14 @@ import {
 } from "../../states/CashierState/Action";
 import SearchBoxAppNo from "../ButtonsComponents/SearchBoxAppNo";
 import SearchableSelect from "../ButtonsComponents/SearchableSelect";
+import {
+    isPrinterSupported,
+    isPrinterConnected,
+    reconnectPrinter,
+    connectPrinter,
+    printReceipt,
+    printTestPage,
+} from "../../services/dotMatrixPrinter";
 
 // ─── helpers ─────────────────────────────────────────────────────────────────
 const fmt = (n) =>
@@ -294,6 +302,35 @@ const PaymentComponent = () => {
     const miscLoading = useSelector((s) => s.cashier.cashierMiscBreakdownState?.loading || false);
     const pendingTxData = useSelector((s) => s.cashier.cashierPendingTransactionState?.data || []);
     const pendingTxLoading = useSelector((s) => s.cashier.cashierPendingTransactionState?.loading || false);
+
+    // ── dot-matrix printer (Epson LX-310 via WebUSB) ──────────────────────────
+    const [printerReady, setPrinterReady] = useState(false);
+    const [printerError, setPrinterError] = useState("");
+
+    useEffect(() => {
+        reconnectPrinter().then(setPrinterReady);
+    }, []);
+
+    const handleConnectPrinter = async () => {
+        setPrinterError("");
+        try {
+            await connectPrinter();
+            setPrinterReady(isPrinterConnected());
+        } catch (err) {
+            if (err.name !== "NotFoundError") setPrinterError(err.message); // NotFound = user cancelled
+        }
+    };
+
+    const handleTestPrint = async () => {
+        setPrinterError("");
+        try {
+            await printTestPage();
+        } catch (err) {
+            console.error("Test print failed:", err);
+            setPrinterReady(isPrinterConnected());
+            setPrinterError(err.message);
+        }
+    };
 
     // ── transaction type dropdown ─────────────────────────────────────────────
     const transList = transData.map((item) => ({
@@ -722,7 +759,11 @@ const PaymentComponent = () => {
             };
 
             console.log("Cart payload:", payload);
-            await dispatch(fetchPrintReceiptData(payload));
+            const receiptRes = await dispatch(fetchPrintReceiptData(payload));
+            if (!receiptRes.ok) {
+                alert("Could not generate the receipt preview:\n" + (receiptRes.error?.message || receiptRes.error));
+                return;
+            }
             setIsPreviewModal(true);
         } else {
             // Single transaction mode: validate inline fields
@@ -756,7 +797,11 @@ const PaymentComponent = () => {
             };
 
             console.log("Single transaction payload:", payload);
-            await dispatch(fetchPrintReceiptData(payload));
+            const receiptRes = await dispatch(fetchPrintReceiptData(payload));
+            if (!receiptRes.ok) {
+                alert("Could not generate the receipt preview:\n" + (receiptRes.error?.message || receiptRes.error));
+                return;
+            }
             setIsPreviewModal(true);
         }
     };
@@ -828,11 +873,53 @@ const PaymentComponent = () => {
 
         console.log("Submit & Print payload:", payload);
 
+        // Snapshot receipt content now; the form state is reset below.
+        const isCart = transactions.length > 0;
+        const dotMatrixReceipt = {
+            orNumber: orNumberData.LatestOrAvailable,
+            cashier: `${user?.Fname || ""} ${user?.Lname || ""}`.trim(),
+            paymentMode: (isCart ? summaryPaymentMode?.label : paymentMode?.label) || "Cash",
+            checkNumber: isCart ? summaryCheckNumber : checkNumber,
+            amountTendered: Number(isCart ? summaryAmountToPay : amountToPay) || 0,
+            change: Number(isCart ? summaryChange : change) || 0,
+            items: isCart
+                ? transactions.map((t) => ({
+                      description: t.transType === "Assessment Plan" ? `${t.transType} - ${t.planName}` : t.transType,
+                      reference: t.referenceNumber,
+                      name: t.fullName,
+                      amount: Number(t.price) || 0,
+                  }))
+                : [{
+                      description: transType,
+                      reference: referenceNumber,
+                      name: fullName,
+                      amount: Number(priceToUse) || 0,
+                  }],
+        };
+
         // Submit the transaction
         const result = await dispatch(fetchInsertSubmitPaymentData(payload));
+        console.log("[printer] submit result:", result, "receipt:", dotMatrixReceipt);
+
+        // Print silently on the dot-matrix printer; fall back to the PDF print dialog.
+        let printedDirect = false;
+        if (!result?.ok) {
+            alert("Payment was not saved, so no receipt was printed.\n" + (result?.error?.message || ""));
+        } else if (isPrinterSupported()) {
+            try {
+                await printReceipt(dotMatrixReceipt);
+                printedDirect = true;
+                setPrinterError("");
+            } catch (err) {
+                console.error("Dot-matrix print failed:", err);
+                setPrinterReady(isPrinterConnected());
+                setPrinterError(err.message);
+                alert("Payment saved, but the receipt did not print:\n" + err.message);
+            }
+        }
 
         // Print the receipt if PDF is available
-        if (receiptData?.PdfBase64) {
+        if (!printedDirect && receiptData?.PdfBase64) {
             const iframe = document.createElement("iframe");
             iframe.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:none;";
             iframe.src = `data:application/pdf;base64,${receiptData.PdfBase64}`;
@@ -1463,6 +1550,33 @@ const PaymentComponent = () => {
                         >
                             <Printer size={17} /> Print Receipt
                         </button>
+
+                        {/* Dot-matrix printer status */}
+                        {isPrinterSupported() && (
+                            <div className="flex items-center justify-between text-xs text-gray-500">
+                                <span className={printerReady ? "text-green-600" : "text-amber-600"}>
+                                    {printerReady ? "● Printer connected" : "● Printer not connected"}
+                                </span>
+                                {printerReady ? (
+                                    <button
+                                        type="button"
+                                        onClick={handleTestPrint}
+                                        className="text-blue-600 hover:underline font-medium"
+                                    >
+                                        Test print
+                                    </button>
+                                ) : (
+                                    <button
+                                        type="button"
+                                        onClick={handleConnectPrinter}
+                                        className="text-blue-600 hover:underline font-medium"
+                                    >
+                                        Connect printer
+                                    </button>
+                                )}
+                            </div>
+                        )}
+                        {printerError && <p className="text-xs text-red-500">{printerError}</p>}
                     </div>
 
                     {/* ── RIGHT: Receipt preview panel ─────────────────────── */}

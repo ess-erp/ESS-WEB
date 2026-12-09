@@ -150,7 +150,7 @@ export const fetchPrintReceiptData = (formData) => async (dispatch) => {
         const url = `${baseUrl}/cashier/print-receipt`;
 
         const response = await fetch(url, {
-            method: 'GET',
+            method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
                 'Authorization': `Bearer ${token}`
@@ -158,9 +158,14 @@ export const fetchPrintReceiptData = (formData) => async (dispatch) => {
             body: JSON.stringify(formData),
         });
 
+        if (!response.ok) {
+            const errorData = await response.json().catch(() => ({}));
+            throw new Error(errorData.message || `HTTP error! status: ${response.status}`);
+        }
+
         const res = await response.json();
         dispatch(fetchPrintReceiptSuccess(res));
-        return { ok: true, data: res.data };
+        return { ok: true, data: res };
     }
     catch(error){
         dispatch(fetchPrintReceiptFailure(error.message));
