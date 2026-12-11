@@ -96,6 +96,7 @@ export const getDashboardPath = (userRoles) => {
     18: "/accounting/dashboard",
     19: "/purchasing/dashboard",
     20: "/super-admin/dashboard",
+    21: "/accounting/dashboard",
   };
   
   return roleDashboardMap[primaryRole] || "/";
@@ -122,9 +123,10 @@ export const ROLE_NAMES = {
   15: "Non-Adviser Teacher",
   16: "Student",
   17: "Parent",
-  18: "Accountant Officer",
+  18: "Account Receivable",
   19: "Purchasing Staff",
   20: "Super Admin",
+  21: "Account Payable"
 };
 
 /**
@@ -208,13 +210,18 @@ export const extractUserRoles = (userData) => {
   if (!userData) return [];
   
   // Check for roles array first (new format)
-  if (userData.roles && Array.isArray(userData.roles)) {
+  // An empty array falls through to the other sources
+  if (Array.isArray(userData.roles) && userData.roles.length > 0) {
     return normalizeRoles(userData.roles);
   }
   
   // Check for userRoleIds array
-  if (userData.userRoleIds && Array.isArray(userData.userRoleIds)) {
+  if (Array.isArray(userData.userRoleIds) && userData.userRoleIds.length > 0) {
     return normalizeRoles(userData.userRoleIds);
+  }
+  // Role IDs returned by the login API
+  if (Array.isArray(userData.RoleIds) && userData.RoleIds.length > 0) {
+    return normalizeRoles(userData.RoleIds);
   }
   
   // Fall back to single UserRoleId (legacy format)

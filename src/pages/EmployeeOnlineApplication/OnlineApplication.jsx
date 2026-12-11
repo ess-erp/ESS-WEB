@@ -155,9 +155,9 @@ const OnlineApplication = () => {
             case 3:
                 fieldsToValidate = ["MothersFullname", "MothersAge", "MothersOccupation", "NoOfSiblings"];
                 break;
-            case 4:
-                fieldsToValidate = ["PrevEmployed", "PlanToWorkAbroad", "TargetYear", "TeachingLicense", "DateOfExamination"];
-                break;
+            // case 4:
+            //     fieldsToValidate = ["PrevEmployed", "PlanToWorkAbroad", "TargetYear", "TeachingLicense", "DateOfExamination"];
+            //     break;
             case 5:
                 fieldsToValidate = ["SchoolName", "From", "To"];
                 break;

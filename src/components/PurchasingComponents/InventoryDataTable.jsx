@@ -1,35 +1,50 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useDispatch, useSelector } from "react-redux";
-import { motion, AnimatePresence } from "framer-motion";
-import { 
-    Eye, 
-    Plus,
-    Package,
-    Calendar,
-    Search,
-    Filter,
-    X,
-    ChevronDown,
-    ChevronUp,
-    Upload,
-    Image as ImageIcon
-} from "lucide-react";
+import { motion } from "framer-motion";
+import { Eye, Plus, Package, Search, X, Upload } from "lucide-react";
 import DataTable from "react-data-table-component";
 import ModalComponent from "../ButtonsComponents/ModalComponent";
-import { fetchGetInventoryData, createInventoryStockData } from "../../states/PurchasingState/Action";
-import { showToast } from "../../states/NotificationState/Action";
+import SearchableSelect from "../ButtonsComponents/SearchableSelect";
+import {
+    fetchGetInventoryData,
+    createInventoryStockData,
+    fetchSupplierListData,
+    fetchInventoryImageBlobUrl,
+} from "../../states/PurchasingState/Action";
+
+const ALLOWED_IMAGE_TYPES = ["image/jpeg", "image/png", "image/gif"];
+const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+
+const EMPTY_FORM = {
+    supplier: null,
+    itemCode: "",
+    stockName: "",
+    quantity: "",
+    datePurchased: "",
+    remarks: "",
+    imageFile: null,
+    imagePreview: null,
+};
 
 // ─── Main Component ───────────────────────────────────────────────────────────
 const InventoryDataTable = () => {
     const dispatch = useDispatch();
-    const [user] = useState(() => {
-        const saved = localStorage.getItem("userData");
-        return saved ? JSON.parse(saved) : null;
-    });
 
     // Redux State
     const inventoryState = useSelector((s) => s.purchasing.inventoryState);
     const createStockState = useSelector((s) => s.purchasing.createInventoryStockState);
+    const supplierListState = useSelector((s) => s.purchasing.supplierListState);
+    const supplierRows = Array.isArray(supplierListState?.data)
+        ? supplierListState.data
+        : supplierListState?.data?.data || supplierListState?.data?.Data || [];
+    const supplierOptions = supplierRows.map((x) => {
+        const code = x.SupplierCode ?? x.supplierCode;
+        const company = x.CompanyName ?? x.companyName;
+        const trade = x.TradeName ?? x.tradeName;
+        const name = trade && trade !== company ? `${company} (${trade})` : company;
+        // The label is what react-select searches, so it carries the code, company and trade name.
+        return { value: x.SupplierId ?? x.supplierId, label: code ? `${code} - ${name}` : name };
+    });
     
     // Extract data
     const responseData = inventoryState.data || {};
@@ -41,22 +56,17 @@ const InventoryDataTable = () => {
     const [page, setPage] = useState(1);
     const [pageSize, setPageSize] = useState(10);
     const [search, setSearch] = useState("");
-    const [showFilters, setShowFilters] = useState(false);
 
     // Modal State
     const [isAddModal, setIsAddModal] = useState(false);
+    const [isConfirmModal, setIsConfirmModal] = useState(false);
     const [isViewModal, setIsViewModal] = useState(false);
     const [selectedStock, setSelectedStock] = useState(null);
+    const [resultModal, setResultModal] = useState({ open: false, success: true, message: "" });
+    const isSubmitting = useRef(false); // blocks double clicks: the shared buttons ignore `disabled`
 
     // Form State
-    const [formData, setFormData] = useState({
-        stockName: "",
-        quantity: "",
-        datePurchased: "",
-        remarks: "",
-        imageFile: null,
-        imagePreview: null
-    });
+    const [formData, setFormData] = useState(EMPTY_FORM);
     const [formErrors, setFormErrors] = useState({});
 
     // ── Fetch Data ────────────────────────────────────────────────────────────
@@ -68,6 +78,34 @@ const InventoryDataTable = () => {
         fetchData();
     }, [page, pageSize, search]);
 
+    // Load the stock image through the authenticated endpoint (an <img src> can't send the Bearer header).
+    const [imageState, setImageState] = useState({ loading: false, url: null, error: false });
+    useEffect(() => {
+        if (!selectedStock?.HasImage) {
+            setImageState({ loading: false, url: null, error: false });
+            return undefined;
+        }
+        let cancelled = false;
+        let objectUrl = null;
+        setImageState({ loading: true, url: null, error: false });
+        fetchInventoryImageBlobUrl(selectedStock.StockId)
+            .then((url) => {
+                if (cancelled) {
+                    URL.revokeObjectURL(url);
+                    return;
+                }
+                objectUrl = url;
+                setImageState({ loading: false, url, error: false });
+            })
+            .catch(() => {
+                if (!cancelled) setImageState({ loading: false, url: null, error: true });
+            });
+        return () => {
+            cancelled = true;
+            if (objectUrl) URL.revokeObjectURL(objectUrl);
+        };
+    }, [selectedStock]);
+
     // ── Handlers ──────────────────────────────────────────────────────────────
     const handleView = (stock) => {
         setSelectedStock(stock);
@@ -75,108 +113,85 @@ const InventoryDataTable = () => {
     };
 
     const handleOpenAddModal = () => {
-        // Reset form
-        setFormData({
-            stockName: "",
-            quantity: "",
-            datePurchased: "",
-            remarks: "",
-            imageFile: null,
-            imagePreview: null
-        });
+        setFormData(EMPTY_FORM);
         setFormErrors({});
         setIsAddModal(true);
+        // Always reload so the supplier list is fresh.
+        dispatch(fetchSupplierListData());
     };
 
     const handleImageChange = (e) => {
         const file = e.target.files[0];
-        if (file) {
-            // Validate file type
-            if (!file.type.startsWith('image/')) {
-                setFormErrors({ ...formErrors, imageFile: "Please select a valid image file" });
-                return;
-            }
-            
-            // Validate file size (5MB max)
-            if (file.size > 5 * 1024 * 1024) {
-                setFormErrors({ ...formErrors, imageFile: "Image size must be less than 5MB" });
-                return;
-            }
+        e.target.value = ""; // allow re-selecting the same file after an error
+        if (!file) return;
 
-            // Create preview
-            const reader = new FileReader();
-            reader.onloadend = () => {
-                setFormData({
-                    ...formData,
-                    imageFile: file,
-                    imagePreview: reader.result
-                });
-                setFormErrors({ ...formErrors, imageFile: null });
-            };
-            reader.readAsDataURL(file);
+        if (!ALLOWED_IMAGE_TYPES.includes(file.type)) {
+            setFormErrors((prev) => ({ ...prev, imageFile: "Only JPG, PNG or GIF images are allowed" }));
+            return;
         }
+        if (file.size > MAX_IMAGE_BYTES) {
+            setFormErrors((prev) => ({ ...prev, imageFile: "Image size must be 5MB or less" }));
+            return;
+        }
+
+        const reader = new FileReader();
+        reader.onloadend = () => {
+            setFormData((prev) => ({ ...prev, imageFile: file, imagePreview: reader.result }));
+            setFormErrors((prev) => ({ ...prev, imageFile: null }));
+        };
+        reader.readAsDataURL(file);
     };
 
     const handleInputChange = (field, value) => {
-        setFormData({ ...formData, [field]: value });
-        // Clear error for this field
-        if (formErrors[field]) {
-            setFormErrors({ ...formErrors, [field]: null });
-        }
+        setFormData((prev) => ({ ...prev, [field]: value }));
+        setFormErrors((prev) => (prev[field] ? { ...prev, [field]: null } : prev));
     };
 
     const validateForm = () => {
         const errors = {};
-        
-        if (!formData.stockName.trim()) {
-            errors.stockName = "Stock name is required";
-        }
-        
-        if (!formData.quantity || formData.quantity <= 0) {
-            errors.quantity = "Quantity must be greater than 0";
-        }
-        
-        if (!formData.datePurchased) {
-            errors.datePurchased = "Date purchased is required";
-        }
-
-        setFormErrors(errors);
+        if (!formData.supplier) errors.supplier = "Supplier is required";
+        if (!formData.itemCode.trim()) errors.itemCode = "Item code is required";
+        if (!formData.stockName.trim()) errors.stockName = "Stock name is required";
+        if (!formData.quantity || Number(formData.quantity) <= 0) errors.quantity = "Quantity must be greater than 0";
+        if (!formData.datePurchased) errors.datePurchased = "Date purchased is required";
+        setFormErrors((prev) => ({ ...errors, imageFile: prev.imageFile }));
         return Object.keys(errors).length === 0;
     };
 
-    const handleSubmit = async () => {
-        if (!validateForm()) {
-            dispatch(showToast("error", "Please fill in all required fields"));
-            return;
-        }
+    // Save Stock -> validate -> ask for confirmation
+    const handleSaveClick = () => {
+        if (validateForm()) setIsConfirmModal(true);
+    };
 
-        // Create FormData for file upload
+    // Confirmed -> send to the API
+    const handleConfirmSave = async () => {
+        if (isSubmitting.current) return;
+        isSubmitting.current = true;
+
         const payload = new FormData();
-        payload.append("StockName", formData.stockName);
+        payload.append("SupplierId", formData.supplier.value);
+        payload.append("ItemCode", formData.itemCode.trim());
+        payload.append("StockName", formData.stockName.trim());
         payload.append("Quantity", formData.quantity);
         payload.append("DatePurchased", formData.datePurchased);
         payload.append("Remarks", formData.remarks || "");
-        payload.append("CreatedByUserId", user?.UserId);
-        
-        if (formData.imageFile) {
-            payload.append("ImageFile", formData.imageFile);
-        }
+        if (formData.imageFile) payload.append("ImageFile", formData.imageFile);
 
-        try {
-            const result = await dispatch(createInventoryStockData(payload));
-            
-            if (result.ok) {
-                dispatch(showToast("success", "Stock added successfully!"));
-                setIsAddModal(false);
-                fetchData(); // Refresh the table
-            } else {
-                dispatch(showToast("error", result.data?.message || "Failed to add stock"));
-            }
-        } catch (error) {
-            dispatch(showToast("error", "An error occurred while adding stock"));
+        const result = await dispatch(createInventoryStockData(payload));
+        isSubmitting.current = false;
+        setIsConfirmModal(false);
+
+        if (result.ok) {
+            setIsAddModal(false);
+            setFormData(EMPTY_FORM);
+            setFormErrors({});
+            setResultModal({ open: true, success: true, message: result.message || "The stock was created successfully." });
+            fetchData();
+        } else {
+            // Keep the form open so nothing the user typed is lost.
+            setResultModal({ open: true, success: false, message: result.error || "Failed to create the stock." });
         }
     };
-
     const handleClearFilters = () => {
         setSearch("");
         setPage(1);
@@ -184,6 +199,22 @@ const InventoryDataTable = () => {
 
     // ── DataTable Columns ─────────────────────────────────────────────────────
     const columns = [
+        {
+            name: "Item Code",
+            selector: (r) => r.ItemCode || "—",
+            sortable: true,
+            minWidth: "130px",
+            cell: (r) => <span className="text-xs font-mono font-bold text-gray-900">{r.ItemCode || "—"}</span>,
+        },
+        {
+            name: "Supplier",
+            selector: (r) => r.SupplierName || r.CompanyName || "—",
+            sortable: true,
+            minWidth: "180px",
+            grow: 1,
+            omit: window.innerWidth < 768,
+            cell: (r) => <span className="text-xs text-gray-700">{r.SupplierName || r.CompanyName || "—"}</span>,
+        },
         {
             name: "Stock Name",
             selector: (r) => r.StockName || "—",
@@ -429,7 +460,7 @@ const InventoryDataTable = () => {
             {/* Add New Stock Modal */}
             <ModalComponent
                 isOpen={isAddModal}
-                onClose={() => setIsAddModal(false)}
+                onClose={() => { if (!createStockState.loading) setIsAddModal(false); }}
                 title={
                     <div className="flex items-center gap-2">
                         <div className="bg-green-600 text-white rounded-lg p-2">
@@ -442,6 +473,49 @@ const InventoryDataTable = () => {
                 maxHeight="90vh"
                 body={
                     <div className="overflow-y-auto max-h-[calc(90vh-180px)] px-2 py-2 space-y-4">
+                        {/* Supplier */}
+                        <div>
+                            <SearchableSelect
+                                label="Supplier"
+                                required
+                                options={supplierOptions}
+                                value={formData.supplier}
+                                onChange={(opt) => handleInputChange("supplier", opt)}
+                                placeholder={supplierListState?.loading ? "Loading suppliers..." : "Search supplier..."}
+                                isLoading={Boolean(supplierListState?.loading)}
+                                noOptionsMessage={supplierListState?.error ? "Could not load suppliers" : "No suppliers found"}
+                                showSearchIcon={false}
+                            />
+                            {formErrors.supplier && (
+                                <p className="text-red-500 text-xs mt-1">{formErrors.supplier}</p>
+                            )}
+                            {supplierListState?.error && !supplierListState?.loading && (
+                                <p className="text-red-500 text-xs mt-1">
+                                    {supplierListState.error}{" "}
+                                    <button type="button" className="underline" onClick={() => dispatch(fetchSupplierListData())}>Retry</button>
+                                </p>
+                            )}
+                        </div>
+
+                        {/* Item Code */}
+                        <div>
+                            <label className="block mb-2 text-sm font-medium text-gray-900">
+                                Item Code <span className="text-red-500">*</span>
+                            </label>
+                            <input
+                                type="text"
+                                value={formData.itemCode}
+                                onChange={(e) => handleInputChange("itemCode", e.target.value)}
+                                placeholder="Enter item code"
+                                className={`w-full px-4 py-2.5 border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-green-400 ${
+                                    formErrors.itemCode ? "border-red-500" : "border-gray-300"
+                                }`}
+                            />
+                            {formErrors.itemCode && (
+                                <p className="text-red-500 text-xs mt-1">{formErrors.itemCode}</p>
+                            )}
+                        </div>
+
                         {/* Stock Name */}
                         <div>
                             <label className="block mb-2 text-sm font-medium text-gray-900">
@@ -522,7 +596,7 @@ const InventoryDataTable = () => {
                                 <div className="relative">
                                     <input
                                         type="file"
-                                        accept="image/*"
+                                        accept="image/jpeg,image/png,image/gif"
                                         onChange={handleImageChange}
                                         className="hidden"
                                         id="image-upload"
@@ -567,16 +641,67 @@ const InventoryDataTable = () => {
                     </div>
                 }
                 buttons={[
+                    { label: "Save Stock", type: "green", onClick: handleSaveClick, closeOnClick: false },
+                    { label: "Cancel", type: "red", onClick: () => { if (!createStockState.loading) setIsAddModal(false); }, closeOnClick: false },
+                ]}
+            />
+
+            {/* Confirmation (warning) modal */}
+            <ModalComponent
+                isOpen={isConfirmModal}
+                onClose={() => { if (!createStockState.loading) setIsConfirmModal(false); }}
+                title={<span className="font-bold text-lg text-red-700">Warning</span>}
+                body={
+                    <div className="text-left space-y-3">
+                        <p className="text-center">Are you sure you want to create this stock entry?</p>
+                        <div className="rounded-lg border border-gray-200 bg-gray-50 p-3 text-sm space-y-1">
+                            <p><span className="text-gray-500">Supplier:</span> <strong>{formData.supplier?.label}</strong></p>
+                            <p><span className="text-gray-500">Item Code:</span> <strong>{formData.itemCode.trim()}</strong></p>
+                            <p><span className="text-gray-500">Stock Name:</span> <strong>{formData.stockName.trim()}</strong></p>
+                            <p><span className="text-gray-500">Quantity:</span> <strong>{formData.quantity}</strong></p>
+                            <p><span className="text-gray-500">Date Purchased:</span> <strong>{formData.datePurchased}</strong></p>
+                            {formData.remarks.trim() && (
+                                <p><span className="text-gray-500">Remarks:</span> <strong>{formData.remarks.trim()}</strong></p>
+                            )}
+                            {formData.imageFile && (
+                                <p><span className="text-gray-500">Image:</span> <strong>{formData.imageFile.name}</strong></p>
+                            )}
+                        </div>
+                    </div>
+                }
+                size="w-[95vw] max-w-md"
+                buttons={[
                     {
-                        label: createStockState.loading ? "Saving..." : "Save Stock",
+                        label: createStockState.loading ? "Saving..." : "Yes, Save",
                         type: "green",
-                        onClick: handleSubmit,
-                        disabled: createStockState.loading,
+                        onClick: handleConfirmSave,
+                        closeOnClick: false,
                     },
                     {
                         label: "Cancel",
                         type: "red",
-                        onClick: () => setIsAddModal(false),
+                        onClick: () => { if (!createStockState.loading) setIsConfirmModal(false); },
+                        closeOnClick: false,
+                    },
+                ]}
+            />
+
+            {/* Result modal (success / error) */}
+            <ModalComponent
+                isOpen={resultModal.open}
+                onClose={() => setResultModal((p) => ({ ...p, open: false }))}
+                title={
+                    <span className={`font-bold text-lg ${resultModal.success ? "text-green-700" : "text-red-700"}`}>
+                        {resultModal.success ? "Success" : "Error"}
+                    </span>
+                }
+                body={resultModal.message}
+                buttons={[
+                    {
+                        label: "OK",
+                        type: resultModal.success ? "green" : "red",
+                        onClick: () => setResultModal((p) => ({ ...p, open: false })),
+                        closeOnClick: false,
                     },
                 ]}
             />
@@ -598,6 +723,14 @@ const InventoryDataTable = () => {
                     selectedStock && (
                         <div className="space-y-4 p-4">
                             <div className="grid grid-cols-2 gap-4">
+                                <div>
+                                    <p className="text-xs text-gray-500 font-medium">Item Code</p>
+                                    <p className="text-sm font-semibold text-gray-900">{selectedStock.ItemCode || "—"}</p>
+                                </div>
+                                <div>
+                                    <p className="text-xs text-gray-500 font-medium">Supplier</p>
+                                    <p className="text-sm font-semibold text-gray-900">{selectedStock.SupplierName || selectedStock.CompanyName || "—"}</p>
+                                </div>
                                 <div>
                                     <p className="text-xs text-gray-500 font-medium">Stock Name</p>
                                     <p className="text-sm font-semibold text-gray-900">{selectedStock.StockName}</p>
@@ -623,14 +756,18 @@ const InventoryDataTable = () => {
                                     <p className="text-sm text-gray-700">{selectedStock.Remarks}</p>
                                 </div>
                             )}
-                            {selectedStock.ImageUrl && (
+                            {selectedStock.HasImage && (
                                 <div>
                                     <p className="text-xs text-gray-500 font-medium mb-2">Image</p>
-                                    <img
-                                        src={selectedStock.ImageUrl}
-                                        alt={selectedStock.StockName}
-                                        className="w-full h-64 object-cover rounded-lg border border-gray-300"
-                                    />
+                                    {imageState.loading && <p className="text-xs text-gray-500">Loading image...</p>}
+                                    {imageState.error && <p className="text-xs text-red-500">Image unavailable</p>}
+                                    {imageState.url && (
+                                        <img
+                                            src={imageState.url}
+                                            alt={selectedStock.StockName}
+                                            className="w-full h-64 object-cover rounded-lg border border-gray-300"
+                                        />
+                                    )}
                                 </div>
                             )}
                         </div>

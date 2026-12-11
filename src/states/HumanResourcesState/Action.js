@@ -31,6 +31,7 @@ import {
     FETCH_INSERT_TEMPLATE_TABLE_REQUEST,
     FETCH_INSERT_TEMPLATE_TABLE_SUCCESS,
     FETCH_INSERT_TEMPLATE_TABLE_FAILURE,
+    FETCH_UPDATE_DEPARTMENT_TEMPLATE_CHILD_REQUEST, FETCH_UPDATE_DEPARTMENT_TEMPLATE_CHILD_SUCCESS, FETCH_UPDATE_DEPARTMENT_TEMPLATE_CHILD_FAILURE,
     FETCH_HR_TEMPLATE_REQUEST,
     FETCH_HR_TEMPLATE_SUCCESS,
     FETCH_HR_TEMPLATE_FAILURE,
@@ -61,6 +62,9 @@ import {
     FETCH_DEPARTMENT_TEMPLATE_REQUEST,
     FETCH_DEPARTMENT_TEMPLATE_SUCCESS,
     FETCH_DEPARTMENT_TEMPLATE_FAILURE,
+    FETCH_DEPARTMENT_LIST_REQUEST,
+    FETCH_DEPARTMENT_LIST_SUCCESS,
+    FETCH_DEPARTMENT_LIST_FAILURE,
     FETCH_POSITION_TEMPLATE_REQUEST,
     FETCH_POSITION_TEMPLATE_SUCCESS,
     FETCH_POSITION_TEMPLATE_FAILURE,
@@ -321,7 +325,7 @@ export const fetchHrTemplateData = (status, page, pageSize, search) => async (di
         const url = `${baseUrl}/hr/get-hr-template?status=${status}&page=${page}&pageSize=${pageSize}&search=${search}`;
 
         const response = await fetch(url, {
-            method: 'POST',
+            method: 'GET',
             headers: {
                 'Content-Type': 'application/json',
                 'Authorization': `Bearer ${token}`
@@ -516,6 +520,62 @@ export const fetchDepartmentTemplateData = () => async (dispatch) => {
         return ({ ok: false, error })
     }
 };
+
+// Department list for dropdowns. Backend: GET hr/get-department-list ->
+// [ { DepChildId, DepId, DepTempName, DepartmentCode, DepartmentName } ]
+export const fetchDepartmentListRequest = () => ({ type: FETCH_DEPARTMENT_LIST_REQUEST });
+export const fetchDepartmentListSuccess = (data) => ({ type: FETCH_DEPARTMENT_LIST_SUCCESS, payload: data });
+export const fetchDepartmentListFailure = (error) => ({ type: FETCH_DEPARTMENT_LIST_FAILURE, payload: error });
+
+export const fetchDepartmentListData = () => async (dispatch) => {
+    dispatch(fetchDepartmentListRequest());
+    try {
+        const token = getToken();
+        const response = await fetch(`${baseUrl}/hr/get-department-list`, {
+            method: 'GET',
+            headers: {
+                'Content-Type': 'application/json',
+                'Authorization': `Bearer ${token}`
+            },
+        });
+        if (!response.ok) throw new Error(`Could not load the departments (HTTP ${response.status}).`);
+        const res = await response.json();
+        const rows = Array.isArray(res) ? res : (res?.data || res?.Data || []);
+        dispatch(fetchDepartmentListSuccess(rows));
+        return ({ ok: true, data: rows });
+    }
+    catch (error) {
+        dispatch(fetchDepartmentListFailure(error.message));
+        return ({ ok: false, error: error.message });
+    }
+};
+
+export const updateDepartmentTemplateChildRequest = () => ({ type: FETCH_UPDATE_DEPARTMENT_TEMPLATE_CHILD_REQUEST });
+export const updateDepartmentTemplateChildSuccess = (data) => ({ type: FETCH_UPDATE_DEPARTMENT_TEMPLATE_CHILD_SUCCESS, payload: data });
+export const updateDepartmentTemplateChildFailure = (error) => ({ type: FETCH_UPDATE_DEPARTMENT_TEMPLATE_CHILD_FAILURE, payload: error });
+
+export const updateDepartmentTemplateChildData = (depChildId, payload) => async (dispatch) => {
+    dispatch(updateDepartmentTemplateChildRequest());
+    try {
+        const token = getToken();
+        const response = await fetch(`${baseUrl}/hr/department-template-child/${depChildId}`, {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+            body: JSON.stringify(payload),
+        });
+        if (!response.ok) {
+            const body = await response.json().catch(() => ({}));
+            throw new Error(body.message || `HTTP error! status: ${response.status}`);
+        }
+        const result = await response.json();
+        dispatch(updateDepartmentTemplateChildSuccess(result));
+        return { ok: true, data: result.data ?? result, message: result.message };
+    } catch (error) {
+        dispatch(updateDepartmentTemplateChildFailure(error.message));
+        return { ok: false, error: error.message };
+    }
+};
+
 
 export const fetchPositionTemplateRequest = () => ({ type: FETCH_POSITION_TEMPLATE_REQUEST });
 export const fetchPositionTemplateSuccess = (data) => ({ type: FETCH_POSITION_TEMPLATE_SUCCESS, payload: data });
@@ -1372,14 +1432,19 @@ export const fetchInsertHiringProcessData = (formData) => async (dispatch) => {
             body: JSON.stringify(formData),
         });
 
-        const res = await response.json();
+        // 400 returns { message } (e.g. missing department); 500 returns plain text, so parse safely
 
+        const res = await response.json().catch(() => ({}));
+
+        if (!response.ok) {
+            throw new Error(res?.message || res?.Message || `HTTP error! status: ${response.status}`);
+        }
         dispatch(fetchInsertHiringProcessSuccess(res));
         return ({ ok: true, data: res.data });
     }
     catch (error) {
         dispatch(fetchInsertHiringProcessFailure(error.message));
-        return ({ ok: false, error })
+        return ({ ok: false, error: error.message })
     }
 };
 

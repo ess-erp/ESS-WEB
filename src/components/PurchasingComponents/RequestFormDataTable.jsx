@@ -19,7 +19,7 @@ import {
 import DataTable from "react-data-table-component";
 import ModalComponent from "../ButtonsComponents/ModalComponent";
 import SearchableSelect from "../ButtonsComponents/SearchableSelect";
-import { fetchGetRequestFormData, createRequestFormData, fetchSupplierListData, fetchTransactionTypeListData } from "../../states/PurchasingState/Action";
+import { fetchGetRequestFormData, createRequestFormData, fetchSupplierListData, fetchTransactionTypeListData, resolveRequisitionApprover } from "../../states/PurchasingState/Action";
 import { fetchCampusData } from "../../states/OnlineApplicationState/Action";
 import { fetchAllEmployees } from "../../states/HumanResourcesState/Action";
 
@@ -74,6 +74,7 @@ const RequestFormDataTable = () => {
     const [unitHead, setUnitHead] = useState(null);
     const [budgetOfficer, setBudgetOfficer] = useState(null);
     const [approver, setApprover] = useState(null);
+    const [approverResolution, setApproverResolution] = useState({ loading: false, error: "" });
     const [supplierRows, setSupplierRows] = useState(() => [newSupplierRow()]);
     const [formErrors, setFormErrors] = useState({});
     const [resultModal, setResultModal] = useState({ open: false, success: true, message: "" });
@@ -118,7 +119,7 @@ const RequestFormDataTable = () => {
         setIsViewModal(true);
     };
 
-    const handleOpenAddModal = () => {
+    const handleOpenAddModal = async () => {
         dispatch(fetchCampusData());
         dispatch(fetchAllEmployees());
         dispatch(fetchSupplierListData());
@@ -132,9 +133,25 @@ const RequestFormDataTable = () => {
         setUnitHead(null);
         setBudgetOfficer(null);
         setApprover(null);
+        setApproverResolution({ loading: true, error: "" });
         setSupplierRows([newSupplierRow()]);
         setFormErrors({});
         setIsAddModal(true);
+
+        const resolved = await dispatch(resolveRequisitionApprover({
+            userId: user?.UserId,
+            hrDepTempChildId: user?.HrDepTempChildId ?? user?.DepChildId,
+            departmentId: user?.DepartmentId,
+        }));
+        if (resolved.ok && (resolved.data?.ApproverUserId || resolved.data?.DepartmentHeadId)) {
+            setApprover({
+                value: resolved.data.ApproverUserId ?? resolved.data.DepartmentHeadId,
+                label: resolved.data.DepartmentHeadName || resolved.data.DepartmentHeadFullname || `User ${resolved.data.DepartmentHeadId}`,
+            });
+            setApproverResolution({ loading: false, error: "" });
+        } else {
+            setApproverResolution({ loading: false, error: resolved.error || "No Department Head is assigned to your department." });
+        }
     };
 
     // Items rows
@@ -164,6 +181,7 @@ const RequestFormDataTable = () => {
         if (!requestedBy) errors.requestedBy = "Please select who is requesting";
         if (!campus) errors.campus = "Please select campus";
         if (!transactionType) errors.transactionType = "Please select a transaction type";
+        if (!approver) errors.approver = approverResolution.error || "A Department Head must be assigned before submitting";
 
         const filled = items.filter((i) => i.description.trim() !== "");
         if (filled.length === 0) errors.items = "Please add at least one item with a description";
@@ -173,18 +191,29 @@ const RequestFormDataTable = () => {
         return Object.keys(errors).length === 0;
     };
 
+    const isSubmitting = useRef(false); // the shared modal buttons ignore `disabled`, so block double clicks here
     const handleSubmit = async () => {
-        if (!validateForm()) return;
+        if (isSubmitting.current || !validateForm()) return;
+        isSubmitting.current = true;
+        try {
+            await submitRequestForm();
+        } finally {
+            isSubmitting.current = false;
+        }
+    };
+    const submitRequestForm = async () => {
 
         const payload = {
             RequestDate: requestDate,
             RequestorId: requestedBy.value,
+            HrDepTempChildId: user?.HrDepTempChildId ?? user?.DepChildId ?? null,
             CampusId: campus.value,
             TransactionType: transactionType.label.slice(0, 50),
             Remarks: usedFor.trim(),
             UnitHeadId: unitHead?.value ?? null,
             BudgetOfficerId: budgetOfficer?.value ?? null,
             ApproverId: approver?.value ?? null,
+            ApprovalStatus: "Pending",
             CreatedByUserId: user?.UserId,
             Items: items
                 .filter((i) => i.description.trim() !== "")
@@ -232,6 +261,7 @@ const RequestFormDataTable = () => {
                 width: "130px",
                 cell: (r) => (
                     <input type="text" value={r.unit} placeholder="e.g. roll"
+                        maxLength={50}
                         onChange={(e) => handleItemChange(r.id, "unit", e.target.value)}
                         className={cellInput} />
                 ),
@@ -242,6 +272,7 @@ const RequestFormDataTable = () => {
                 minWidth: "240px",
                 cell: (r) => (
                     <input type="text" value={r.description} placeholder="Item description"
+                        maxLength={50}
                         onChange={(e) => handleItemChange(r.id, "description", e.target.value)}
                         className={cellInput} />
                 ),
@@ -409,10 +440,10 @@ const RequestFormDataTable = () => {
         },
         {
             name: "Status",
-            selector: (r) => r.ActiveStatus,
+            selector: (r) => r.ApprovalStatus || r.ActiveStatus,
             sortable: true,
             minWidth: "130px",
-            cell: (r) => getStatusBadge(r.ActiveStatus || "Pending"),
+            cell: (r) => getStatusBadge(r.ApprovalStatus || r.ActiveStatus || "Pending"),
         },
         {
             name: "Actions",
@@ -743,9 +774,11 @@ const RequestFormDataTable = () => {
                                         placeholder="Search employee..." showSearchIcon={false} />
                                 </div>
                                 <div>
-                                    <label className={fieldLabel}>Approval (Service Administration Head)</label>
+                                    <label className={fieldLabel}>Approval (Department Head)</label>
                                     <SearchableSelect options={employeeOptions} value={approver} onChange={setApprover}
-                                        placeholder="Search employee..." showSearchIcon={false} />
+                                        placeholder={approverResolution.loading ? "Resolving Department Head..." : "Department Head not assigned"}
+                                        isDisabled={approverResolution.loading || Boolean(approver)} showSearchIcon={false} />
+                                    {formErrors.approver && <p className="text-red-500 text-xs mt-1">{formErrors.approver}</p>}
                                 </div>
                             </div>
                         </div>

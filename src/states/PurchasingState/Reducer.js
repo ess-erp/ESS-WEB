@@ -11,6 +11,9 @@ import {
     FETCH_GET_SUPPLIER_REQUEST, FETCH_GET_SUPPLIER_SUCCESS, FETCH_GET_SUPPLIER_FAILURE,
     FETCH_SUPPLIER_LIST_REQUEST, FETCH_SUPPLIER_LIST_SUCCESS, FETCH_SUPPLIER_LIST_FAILURE,
     FETCH_TRANSACTION_TYPE_LIST_REQUEST, FETCH_TRANSACTION_TYPE_LIST_SUCCESS, FETCH_TRANSACTION_TYPE_LIST_FAILURE,
+    RESOLVE_REQUISITION_APPROVER_REQUEST, RESOLVE_REQUISITION_APPROVER_SUCCESS, RESOLVE_REQUISITION_APPROVER_FAILURE,
+    FETCH_REQUISITION_APPROVAL_QUEUE_REQUEST, FETCH_REQUISITION_APPROVAL_QUEUE_SUCCESS, FETCH_REQUISITION_APPROVAL_QUEUE_FAILURE,
+    UPDATE_REQUISITION_APPROVAL_REQUEST, UPDATE_REQUISITION_APPROVAL_SUCCESS, UPDATE_REQUISITION_APPROVAL_FAILURE,
     CREATE_SUPPLIER_REQUEST, CREATE_SUPPLIER_SUCCESS, CREATE_SUPPLIER_FAILURE,
     UPDATE_SUPPLIER_REQUEST, UPDATE_SUPPLIER_SUCCESS, UPDATE_SUPPLIER_FAILURE,
     // RF Number Series
@@ -40,6 +43,9 @@ const initialState = {
     supplierState: { ...s },
     supplierListState: { ...s },
     transactionTypeListState: { ...s },
+    approverState: { loading: false, data: null, error: '' },
+    approvalQueueState: { loading: false, data: [], error: '', totalRecords: 0 },
+    updateApprovalState: { loading: false, data: null, error: '', success: false },
     createSupplierState: { ...s },
     updateSupplierState: { ...s },
     // RF Number Series
@@ -103,6 +109,28 @@ const purchasingReducer = (state = initialState, action) => {
         case FETCH_TRANSACTION_TYPE_LIST_REQUEST: return { ...state, transactionTypeListState: req() };
         case FETCH_TRANSACTION_TYPE_LIST_SUCCESS: return { ...state, transactionTypeListState: ok(action.payload) };
         case FETCH_TRANSACTION_TYPE_LIST_FAILURE: return { ...state, transactionTypeListState: err(action.payload) };
+
+        case RESOLVE_REQUISITION_APPROVER_REQUEST:
+            return { ...state, approverState: { loading: true, data: null, error: '' } };
+        case RESOLVE_REQUISITION_APPROVER_SUCCESS:
+            return { ...state, approverState: { loading: false, data: action.payload, error: '' } };
+        case RESOLVE_REQUISITION_APPROVER_FAILURE:
+            return { ...state, approverState: { loading: false, data: null, error: action.payload } };
+        case FETCH_REQUISITION_APPROVAL_QUEUE_REQUEST:
+            return { ...state, approvalQueueState: { loading: true, data: [], error: '', totalRecords: 0 } };
+        case FETCH_REQUISITION_APPROVAL_QUEUE_SUCCESS: {
+            const payload = action.payload || {};
+            const data = Array.isArray(payload) ? payload : payload.data || payload.Data || [];
+            return { ...state, approvalQueueState: { loading: false, data, error: '', totalRecords: payload.totalRecords ?? payload.TotalRecords ?? data.length } };
+        }
+        case FETCH_REQUISITION_APPROVAL_QUEUE_FAILURE:
+            return { ...state, approvalQueueState: { loading: false, data: [], error: action.payload, totalRecords: 0 } };
+        case UPDATE_REQUISITION_APPROVAL_REQUEST:
+            return { ...state, updateApprovalState: { loading: true, data: null, error: '', success: false } };
+        case UPDATE_REQUISITION_APPROVAL_SUCCESS:
+            return { ...state, updateApprovalState: { loading: false, data: action.payload, error: '', success: true } };
+        case UPDATE_REQUISITION_APPROVAL_FAILURE:
+            return { ...state, updateApprovalState: { loading: false, data: null, error: action.payload, success: false } };
 
         case CREATE_SUPPLIER_REQUEST: return { ...state, createSupplierState: req() };
         case CREATE_SUPPLIER_SUCCESS: return { ...state, createSupplierState: ok(action.payload) };

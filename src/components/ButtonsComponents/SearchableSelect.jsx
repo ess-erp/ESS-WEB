@@ -11,6 +11,8 @@ const SearchableSelect = ({
     isDisabled = false,
     width = "100%",
     showSearchIcon = true,
+    isLoading = false,
+    noOptionsMessage = null,
     label = "",
     required = false,
     errors = false,
@@ -75,6 +77,8 @@ const SearchableSelect = ({
                     isSearchable
                     isMulti={isMulti}
                     isDisabled={isDisabled}
+                    isLoading={isLoading}
+                    {...(noOptionsMessage ? { noOptionsMessage: () => noOptionsMessage } : {})}
                     placeholder={placeholder}
                     classNamePrefix="react-select"
                     closeMenuOnSelect={!isMulti}

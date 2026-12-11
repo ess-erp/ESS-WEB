@@ -4,6 +4,7 @@ import {
     FETCH_INSERT_HIRING_PROCESS_REQUEST, FETCH_INSERT_HIRING_PROCESS_SUCCESS, FETCH_INSERT_HIRING_PROCESS_FAILURE,
     FETCH_USER_ROLE_REQUEST, FETCH_USER_ROLE_SUCCESS, FETCH_USER_ROLE_FAILURE,
     FETCH_INSERT_TEMPLATE_TABLE_REQUEST, FETCH_INSERT_TEMPLATE_TABLE_SUCCESS, FETCH_INSERT_TEMPLATE_TABLE_FAILURE,
+    FETCH_UPDATE_DEPARTMENT_TEMPLATE_CHILD_REQUEST, FETCH_UPDATE_DEPARTMENT_TEMPLATE_CHILD_SUCCESS, FETCH_UPDATE_DEPARTMENT_TEMPLATE_CHILD_FAILURE,
     FETCH_HR_TEMPLATE_REQUEST, FETCH_HR_TEMPLATE_SUCCESS, FETCH_HR_TEMPLATE_FAILURE,
     FETCH_EMPLOYEE_APPLICATION_SCREENING_REQUEST, FETCH_EMPLOYEE_APPLICATION_SCREENING_SUCCESS, FETCH_EMPLOYEE_APPLICATION_SCREENING_FAILURE,
     FETCH_CRITERIA_TABLE_REQUEST, FETCH_CRITERIA_TABLE_SUCCESS, FETCH_CRITERIA_TABLE_FAILURE,
@@ -12,6 +13,7 @@ import {
     FETCH_PRINCIPAL_USER_REQUEST, FETCH_PRINCIPAL_USER_SUCCESS, FETCH_PRINCIPAL_USER_FAILURE,
     FETCH_UPDATE_EMPLOYEE_SCREENING_REQUEST, FETCH_UPDATE_EMPLOYEE_SCREENING_SUCCESS, FETCH_UPDATE_EMPLOYEE_SCREENING_FAILURE,
     FETCH_DEPARTMENT_TEMPLATE_REQUEST, FETCH_DEPARTMENT_TEMPLATE_SUCCESS, FETCH_DEPARTMENT_TEMPLATE_FAILURE,
+    FETCH_DEPARTMENT_LIST_REQUEST, FETCH_DEPARTMENT_LIST_SUCCESS, FETCH_DEPARTMENT_LIST_FAILURE,
     FETCH_POSITION_TEMPLATE_REQUEST, FETCH_POSITION_TEMPLATE_SUCCESS, FETCH_POSITION_TEMPLATE_FAILURE,
     FETCH_GOLDEN_RANK_TEMPLATE_REQUEST, FETCH_GOLDEN_RANK_TEMPLATE_SUCCESS, FETCH_GOLDEN_RANK_TEMPLATE_FAILURE,
     FETCH_INSERT_HIRED_EMPLOYEE_REQUEST, FETCH_INSERT_HIRED_EMPLOYEE_SUCCESS, FETCH_INSERT_HIRED_EMPLOYEE_FAILURE,
@@ -61,6 +63,7 @@ const initialGeneralState = {
     insertHiringProcessState: { ...initialState },
     userRoleState: { ...initialState },
     insertTemplateState: { ...initialState },
+    updateDepartmentTemplateChildState: { ...initialState },
     hrTemplateState: { ...initialState },
     employeeScreeningState: { ...initialState },
     criteriaTableState: { ...initialState },
@@ -69,6 +72,7 @@ const initialGeneralState = {
     principalUserState: { ...initialState },
     updateEmployeeScreeningState: { ...initialState },
     departmentState: { ...initialState },
+    departmentListState: { ...initialState },
     positionState: { ...initialState },
     goldenRankState: { ...initialState },
     insertHiredEmployeeState: { ...initialState },
@@ -180,6 +184,12 @@ const hrReducer = (state = initialGeneralState, action) => {
         case FETCH_INSERT_TEMPLATE_TABLE_FAILURE:
             return { ...state, insertTemplateState: { loading: false, data: [], error: action.payload } };
 
+        case FETCH_UPDATE_DEPARTMENT_TEMPLATE_CHILD_REQUEST:
+            return { ...state, updateDepartmentTemplateChildState: { loading: true, data: null, error: '' } };
+        case FETCH_UPDATE_DEPARTMENT_TEMPLATE_CHILD_SUCCESS:
+            return { ...state, updateDepartmentTemplateChildState: { loading: false, data: action.payload, error: '' } };
+        case FETCH_UPDATE_DEPARTMENT_TEMPLATE_CHILD_FAILURE:
+            return { ...state, updateDepartmentTemplateChildState: { loading: false, data: null, error: action.payload } };
         case FETCH_HR_TEMPLATE_REQUEST:
             return { ...state, hrTemplateState: { loading: true, data: [], error: '' } };
         case FETCH_HR_TEMPLATE_SUCCESS:
@@ -235,6 +245,12 @@ const hrReducer = (state = initialGeneralState, action) => {
             return { ...state, departmentState: { loading: false, data: action.payload, error: '' } };
         case FETCH_DEPARTMENT_TEMPLATE_FAILURE:
             return { ...state, departmentState: { loading: false, data: [], error: action.payload } };
+        case FETCH_DEPARTMENT_LIST_REQUEST:
+            return { ...state, departmentListState: { loading: true, data: [], error: '' } };
+        case FETCH_DEPARTMENT_LIST_SUCCESS:
+            return { ...state, departmentListState: { loading: false, data: action.payload, error: '' } };
+        case FETCH_DEPARTMENT_LIST_FAILURE:
+            return { ...state, departmentListState: { loading: false, data: [], error: action.payload } };
 
         case FETCH_POSITION_TEMPLATE_REQUEST:
             return { ...state, positionState: { loading: true, data: [], error: '' } };

@@ -121,7 +121,16 @@ export const decodeUserToken = (token) => {
         }
         // Try with underscore replacement
         const normalizedName = roleName.replace(/\s+/g, '_');
-        return roleNameToIdMap[normalizedName];
+        if (roleNameToIdMap[normalizedName]) {
+          return roleNameToIdMap[normalizedName];
+        }
+        // Case-insensitive match that treats spaces, underscores and hyphens alike
+        // ("account payable", "Account_Payable" and "account-payable" are the same role)
+        // Only letters and digits count, so odd separators or invisible characters can't break the match
+        const slug = (name) => String(name).toLowerCase().replace(/[^a-z0-9]/g, '');
+        const target = slug(roleName);
+        const key = Object.keys(roleNameToIdMap).find((k) => slug(k) === target);
+        return key ? roleNameToIdMap[key] : undefined;
       })
       .filter(id => id !== undefined);
     
@@ -209,9 +218,12 @@ export const storeUserSession = (token, userData) => {
       ...decodedData,
       UserRoleId: primaryRoleId, // Ensure primary role is set
       // Ensure roles array exists - try multiple sources
-      roles: decodedData?.roles || 
-             userData?.RoleIds || 
-             userData?.Roles?.map(r => r.UserRoleId) ||
+      // An empty array is truthy, so pick the first source that actually has roles
+      roles: [
+        decodedData?.roles,
+        userData?.RoleIds,
+        userData?.Roles?.map(r => r.UserRoleId),
+      ].find((r) => Array.isArray(r) && r.length > 0) ||
              (primaryRoleId ? [primaryRoleId] : []),
     };
     

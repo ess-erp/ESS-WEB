@@ -11,6 +11,9 @@ import {
     FETCH_GET_SUPPLIER_REQUEST, FETCH_GET_SUPPLIER_SUCCESS, FETCH_GET_SUPPLIER_FAILURE,
     FETCH_SUPPLIER_LIST_REQUEST, FETCH_SUPPLIER_LIST_SUCCESS, FETCH_SUPPLIER_LIST_FAILURE,
     FETCH_TRANSACTION_TYPE_LIST_REQUEST, FETCH_TRANSACTION_TYPE_LIST_SUCCESS, FETCH_TRANSACTION_TYPE_LIST_FAILURE,
+    RESOLVE_REQUISITION_APPROVER_REQUEST, RESOLVE_REQUISITION_APPROVER_SUCCESS, RESOLVE_REQUISITION_APPROVER_FAILURE,
+    FETCH_REQUISITION_APPROVAL_QUEUE_REQUEST, FETCH_REQUISITION_APPROVAL_QUEUE_SUCCESS, FETCH_REQUISITION_APPROVAL_QUEUE_FAILURE,
+    UPDATE_REQUISITION_APPROVAL_REQUEST, UPDATE_REQUISITION_APPROVAL_SUCCESS, UPDATE_REQUISITION_APPROVAL_FAILURE,
     CREATE_SUPPLIER_REQUEST, CREATE_SUPPLIER_SUCCESS, CREATE_SUPPLIER_FAILURE,
     UPDATE_SUPPLIER_REQUEST, UPDATE_SUPPLIER_SUCCESS, UPDATE_SUPPLIER_FAILURE,
     // RF Number Series
@@ -84,6 +87,70 @@ export const createRequestFormData = (payload) => async (dispatch) => {
         return { ok: false, error: error.message };
     }
 };
+export const resolveRequisitionApproverRequest = () => ({ type: RESOLVE_REQUISITION_APPROVER_REQUEST });
+export const resolveRequisitionApproverSuccess = (data) => ({ type: RESOLVE_REQUISITION_APPROVER_SUCCESS, payload: data });
+export const resolveRequisitionApproverFailure = (error) => ({ type: RESOLVE_REQUISITION_APPROVER_FAILURE, payload: error });
+
+export const resolveRequisitionApprover = ({ userId, hrDepTempChildId, departmentId }) => async (dispatch) => {
+    dispatch(resolveRequisitionApproverRequest());
+    try {
+        const params = new URLSearchParams();
+        if (userId != null) params.set('userId', userId);
+        if (hrDepTempChildId != null) params.set('hrDepTempChildId', hrDepTempChildId);
+        if (departmentId != null) params.set('departmentId', departmentId);
+        const response = await fetch(`${baseUrl}/purchasing/resolve-requisition-approver?${params}`, {
+            method: 'GET', headers: authHeaders(getToken()),
+        });
+        const result = await parseResponse(response);
+        dispatch(resolveRequisitionApproverSuccess(result.data ?? result));
+        return { ok: true, data: result.data ?? result };
+    } catch (error) {
+        dispatch(resolveRequisitionApproverFailure(error.message));
+        return { ok: false, error: error.message };
+    }
+};
+
+export const fetchRequisitionApprovalQueueRequest = () => ({ type: FETCH_REQUISITION_APPROVAL_QUEUE_REQUEST });
+export const fetchRequisitionApprovalQueueSuccess = (data) => ({ type: FETCH_REQUISITION_APPROVAL_QUEUE_SUCCESS, payload: data });
+export const fetchRequisitionApprovalQueueFailure = (error) => ({ type: FETCH_REQUISITION_APPROVAL_QUEUE_FAILURE, payload: error });
+
+export const fetchRequisitionApprovalQueue = (approverId, page = 1, pageSize = 10, search = '', status = 'Pending') => async (dispatch) => {
+    dispatch(fetchRequisitionApprovalQueueRequest());
+    try {
+        const params = new URLSearchParams({ approverId: String(approverId ?? ''), page: String(page), pageSize: String(pageSize), search, status });
+        const response = await fetch(`${baseUrl}/purchasing/requisition-approval-queue?${params}`, {
+            method: 'GET', headers: authHeaders(getToken()),
+        });
+        const result = await parseResponse(response);
+        dispatch(fetchRequisitionApprovalQueueSuccess(result));
+        return { ok: true, data: result.data ?? result, totalRecords: result.totalRecords ?? 0 };
+    } catch (error) {
+        dispatch(fetchRequisitionApprovalQueueFailure(error.message));
+        return { ok: false, error: error.message };
+    }
+};
+
+export const updateRequisitionApprovalRequest = () => ({ type: UPDATE_REQUISITION_APPROVAL_REQUEST });
+export const updateRequisitionApprovalSuccess = (data) => ({ type: UPDATE_REQUISITION_APPROVAL_SUCCESS, payload: data });
+export const updateRequisitionApprovalFailure = (error) => ({ type: UPDATE_REQUISITION_APPROVAL_FAILURE, payload: error });
+
+export const updateRequisitionApproval = ({ requisitionMasterId, approverId, approvalStatus, approvalRemarks = '' }) => async (dispatch) => {
+    dispatch(updateRequisitionApprovalRequest());
+    try {
+        const response = await fetch(`${baseUrl}/purchasing/requisition-approval/${requisitionMasterId}`, {
+            method: 'PATCH',
+            headers: authHeaders(getToken()),
+            body: JSON.stringify({ approverId, approvalStatus, approvalRemarks }),
+        });
+        const result = await parseResponse(response);
+        dispatch(updateRequisitionApprovalSuccess(result.data ?? result));
+        return { ok: true, data: result.data ?? result, message: result.message };
+    } catch (error) {
+        dispatch(updateRequisitionApprovalFailure(error.message));
+        return { ok: false, error: error.message };
+    }
+};
+
 // ============================================================================
 // Purchase Order
 // ============================================================================
@@ -131,10 +198,10 @@ export const fetchGetInventoryData = (page, pageSize, search) => async (dispatch
     try {
         const token = getToken();
         const res = await fetch(
-            `${baseUrl}/purchasing/get-inventory?page=${page}&pageSize=${pageSize}&search=${search || ''}`,
+            `${baseUrl}/purchasing/get-inventory?page=${page}&pageSize=${pageSize}&search=${encodeURIComponent(search || '')}`,
             { method: 'GET', headers: authHeaders(token) }
         );
-        const data = await res.json();
+        const data = await parseResponse(res);
         dispatch(fetchGetInventorySuccess(data));
         return { ok: true, data };
     } catch (err) {
@@ -143,29 +210,42 @@ export const fetchGetInventoryData = (page, pageSize, search) => async (dispatch
     }
 };
 
+// Not a Redux action. The image endpoint needs the Bearer header, so <img src> can't load it directly.
+// Returns an object URL; the caller must call URL.revokeObjectURL when done.
+export const fetchInventoryImageBlobUrl = async (stockId) => {
+    const response = await fetch(`${baseUrl}/purchasing/get-inventory-image/${encodeURIComponent(stockId)}`, {
+        method: 'GET',
+        headers: { Authorization: `Bearer ${getToken()}` },
+    });
+    if (!response.ok) {
+        throw new Error(`Failed to load image (status ${response.status})`);
+    }
+    const blob = await response.blob();
+    return URL.createObjectURL(blob);
+};
+
 export const createInventoryStockRequest = () => ({ type: CREATE_INVENTORY_STOCK_REQUEST });
 export const createInventoryStockSuccess = (data) => ({ type: CREATE_INVENTORY_STOCK_SUCCESS, payload: data });
 export const createInventoryStockFailure = (error) => ({ type: CREATE_INVENTORY_STOCK_FAILURE, payload: error });
 
+// Creates one stock item for a supplier. `payload` is FormData:
+//   SupplierId, ItemCode, StockName, Quantity, DatePurchased, Remarks, ImageFile (optional)
 export const createInventoryStockData = (payload) => async (dispatch) => {
     dispatch(createInventoryStockRequest());
     try {
         const token = getToken();
-        // Note: payload is FormData for file upload
-        const res = await fetch(`${baseUrl}/purchasing/create-inventory-stock`, {
+        const response = await fetch(`${baseUrl}/purchasing/create-inventory-stock`, {
             method: 'POST',
-            headers: {
-                'Authorization': `Bearer ${token}`,
-                // Do NOT set Content-Type for FormData - browser will set it with boundary
-            },
+            // No Content-Type for FormData: the browser sets it with the multipart boundary.
+            headers: { Authorization: `Bearer ${token}` },
             body: payload,
         });
-        const data = await res.json();
-        dispatch(createInventoryStockSuccess(data));
-        return { ok: true, data };
-    } catch (err) {
-        dispatch(createInventoryStockFailure(err.message));
-        return { ok: false, err };
+        const res = await parseResponse(response);
+        dispatch(createInventoryStockSuccess(res));
+        return { ok: true, data: res.data, message: res.message };
+    } catch (error) {
+        dispatch(createInventoryStockFailure(error.message));
+        return { ok: false, error: error.message };
     }
 };
 
@@ -213,11 +293,12 @@ export const fetchTransactionTypeListRequest = () => ({ type: FETCH_TRANSACTION_
 export const fetchTransactionTypeListSuccess = (data) => ({ type: FETCH_TRANSACTION_TYPE_LIST_SUCCESS, payload: data });
 export const fetchTransactionTypeListFailure = (error) => ({ type: FETCH_TRANSACTION_TYPE_LIST_FAILURE, payload: error });
 // Transaction types created by Accounts Payable, for the requisition form dropdown (no paging)
+// Transaction types created by Account Payable users (role 21) for the active school year
 export const fetchTransactionTypeListData = (search = '') => async (dispatch) => {
     dispatch(fetchTransactionTypeListRequest());
     try {
         const token = getToken();
-        const url = `${baseUrl}/purchasing/get-transaction-type-list?search=${encodeURIComponent(search)}`;
+        const url = `${baseUrl}/purchasing/get-transaction-type-list?search=${encodeURIComponent(search || '')}`;
         const response = await fetch(url, { method: 'GET', headers: authHeaders(token) });
         const res = await parseResponse(response);
         dispatch(fetchTransactionTypeListSuccess(res));

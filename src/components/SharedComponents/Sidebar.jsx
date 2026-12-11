@@ -529,6 +529,14 @@ const Sidebar = () => {
     ...sharedMenu,
   ];
 
+  const requisitionApprovalMenu = [
+    {
+      name: "Requisition Approval",
+      icon: ClipboardList,
+      path: "/purchasing/requisition-approval",
+    },
+  ];
+
   const purchasingMenu = [
     {
       name: "Dashboard",
@@ -544,6 +552,11 @@ const Sidebar = () => {
       name: "Request Form",
       icon: Package,
       path: "/purchasing/requestform",
+    },
+    {
+      name: "Requisition Approval",
+      icon: ClipboardList,
+      path: "/purchasing/requisition-approval",
     },
     {
       name: "Purchase Order",
@@ -891,16 +904,17 @@ const Sidebar = () => {
     6: academicMenu,
     7: hrMenu,
     8: hrTimeMenu,
-    10: hrAdminMenu,
+    10: [...hrAdminMenu, ...requisitionApprovalMenu],
     11: sacMenu,
     12: apMenu,
     13: principalMenu,
     14: adviserMenu,
     15: adviserMenu,
     17: parentMenu,
-    18: accountingMenu,
+    18: accountingMenu, // Account Receivable
     19: purchasingMenu,
     20: superAdminMenu,
+    21: accountingMenu, // Account Payable: same screens; the API scopes the data by role
   };
 
 

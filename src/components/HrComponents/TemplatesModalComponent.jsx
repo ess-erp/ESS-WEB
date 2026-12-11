@@ -16,6 +16,8 @@ import {
     fetchUserRoleData,
     fetchInsertTemplateTableData,
     fetchHrTemplateData,
+    fetchAllEmployees,
+    updateDepartmentTemplateChildData,
     insertPayrollPeriodData,
 } from '../../states/HumanResourcesState/Action';
 
@@ -100,6 +102,12 @@ const TemplatesModalComponent = ({ selectedStatus }) => {
             sortable: true,
         },
         {
+            name: "Department Head",
+            selector: (row) => row.DepartmentHeadName || row.DepartmentHeadFullname || "—",
+            sortable: true,
+            omit: selectedStatus !== "active" && selectedStatus !== "draft",
+        },
+        {
             name: "Assign to",
             selector: (row) => row.UserRoleName,
             sortable: true,
@@ -151,6 +159,9 @@ const TemplatesModalComponent = ({ selectedStatus }) => {
     const [isSuccessModalOpen, setIsSuccessModalOpen] = useState(false);
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [isRowModalOpen, setIsRowModalOpen] = useState(false);
+    const [selectedRow, setSelectedRow] = useState(null);
+    const [rowMode, setRowMode] = useState("view");
+    const [rowDepartmentHeadId, setRowDepartmentHeadId] = useState(null);
 
     const tempList = [
         { id: 1, TempType: "Criteria Template Table" },
@@ -190,7 +201,7 @@ const TemplatesModalComponent = ({ selectedStatus }) => {
                 append({ CriteriaName: "", Remarks: "" });
                 break;
             case 2:
-                append({ DepartmentCode: "", DepartmentName: "", Remarks: "" });
+                append({ DepartmentCode: "", DepartmentName: "", DepartmentHeadId: null, Remarks: "" });
                 break;
             case 3:
                 append({ PositionCode: "", PositionName: "", Remarks: "" });
@@ -205,6 +216,26 @@ const TemplatesModalComponent = ({ selectedStatus }) => {
     }, [selectedTemplate]);
 
 
+
+    const openRowModal = (row, mode) => {
+        dispatch(fetchAllEmployees());
+        setSelectedRow(row);
+        setRowMode(mode);
+        setRowDepartmentHeadId(row.DepartmentHeadId ?? null);
+        setIsRowModalOpen(true);
+    };
+
+    const handleSaveDepartmentHead = async () => {
+        if (!selectedRow?.DepChildId) return;
+        const result = await dispatch(updateDepartmentTemplateChildData(selectedRow.DepChildId, {
+            DepartmentHeadId: rowDepartmentHeadId || null,
+            ModifiedByUserId: currentUserId,
+        }));
+        if (result.ok) {
+            setIsRowModalOpen(false);
+            fetchTemplates(selectedStatus, page, pageSize, search);
+        }
+    };
 
     const handleToggleActive = async (selectedRow, newStatus) => {
         const CreatedByUserId = user.UserId;
@@ -235,12 +266,18 @@ const TemplatesModalComponent = ({ selectedStatus }) => {
     };
 
     const userRoleState = useSelector((state) => state.hr.userRoleState?.data || {});
+    const employeeState = useSelector((state) => state.hr.allEmployeesState?.data || []);
+    const employeeOptions = (Array.isArray(employeeState) ? employeeState : employeeState?.data || []).map((item) => ({
+        value: item.EmployeeId ?? item.UserId ?? item.Id,
+        label: item.Fullname || item.FullName || item.Name || `${item.Fname || ""} ${item.Lname || ""}`.trim(),
+    }));
     const [userRoleList, setUserRoleList] = useState([]);
 
     const addNewModal = async () => {
         console.log("test");
         setIsModalOpen(true);
         dispatch(fetchUserRoleData());
+        dispatch(fetchAllEmployees());
 
         console.log(userRoleState);
     };
@@ -283,6 +320,7 @@ const TemplatesModalComponent = ({ selectedStatus }) => {
                 formattedChildren = TemplateChildDtos.map(item => ({
                     DepartmentCode: item.DepartmentCode,
                     DepartmentName: item.DepartmentName,
+                    DepartmentHeadId: item.DepartmentHeadId || null,
                     Remarks: item.Remarks
                 }));
                 break;
@@ -616,12 +654,25 @@ const TemplatesModalComponent = ({ selectedStatus }) => {
                                                             placeholder="Please input name of department...."
                                                             required
                                                             errors={errors?.TemplateChildDtos?.[index]?.DepartmentName}
-                                                            errorMessage={
-                                                                errors?.TemplateChildDtos?.[index]?.DepartmentName?.message
-                                                            }
+                                                            errorMessage={errors?.TemplateChildDtos?.[index]?.DepartmentName?.message}
                                                         />
                                                     </div>
-
+                                                    <div className="flex-1">
+                                                        <Controller
+                                                            name={`TemplateChildDtos.${index}.DepartmentHeadId`}
+                                                            control={control}
+                                                            render={({ field }) => (
+                                                                <SearchableSelect
+                                                                    options={employeeOptions}
+                                                                    value={employeeOptions.find((option) => option.value === field.value) || null}
+                                                                    onChange={(selected) => field.onChange(selected?.value ?? null)}
+                                                                    placeholder="Search department head..."
+                                                                    label="Department Head"
+                                                                    showSearchIcon={false}
+                                                                />
+                                                            )}
+                                                        />
+                                                    </div>
                                                     <div className="flex-1">
                                                         <InputField
                                                             name={`TemplateChildDtos.${index}.Remarks`}
@@ -654,6 +705,7 @@ const TemplatesModalComponent = ({ selectedStatus }) => {
                                                         append({
                                                             DepartmentCode: "",
                                                             DepartmentName: "",
+                                                            DepartmentHeadId: null,
                                                             Remarks: ""
                                                         })
                                                     }
@@ -961,54 +1013,37 @@ const TemplatesModalComponent = ({ selectedStatus }) => {
                 <ModalComponent
                     isOpen={isRowModalOpen}
                     onClose={() => setIsRowModalOpen(false)}
-                    title={<span className="font-bold text-lg text-blue-700">Test</span>}
+                    title={<span className="font-bold text-lg text-blue-700">Department Template Item</span>}
                     body={
-                        <>
-                            {/* <div className="flex justify-between items-center mb-4">
-                                <span className="font-bold text-lg text-green-700">
-                                    Template of {rowTitle}
-                                </span>
-
-                                <div className="flex items-center gap-2">
-                                    <input
-                                        type="text"
-                                        placeholder="Search..."
-                                        className="px-3 py-2 border rounded-lg text-sm w-64 focus:outline-none focus:ring focus:ring-blue-300"
-                                        value={search}
-                                        onChange={(e) => setSearch(e.target.value)}
+                        <div className="space-y-4 text-left">
+                            <div><p className="text-xs text-gray-500">Department</p><p className="font-semibold">{selectedRow?.DepartmentName || "—"}</p></div>
+                            <div><p className="text-xs text-gray-500">Department Code</p><p className="font-semibold">{selectedRow?.DepartmentCode || "—"}</p></div>
+                            <Controller
+                                name="DepartmentHeadPreview"
+                                control={control}
+                                render={() => (
+                                    <SearchableSelect
+                                        options={employeeOptions}
+                                        value={employeeOptions.find((option) => option.value === rowDepartmentHeadId) || null}
+                                        onChange={(selected) => setRowDepartmentHeadId(selected?.value ?? null)}
+                                        placeholder="Search department head..."
+                                        label="Department Head"
+                                        isDisabled={rowMode === "view"}
+                                        showSearchIcon={false}
                                     />
-                                </div>
-                            </div>
-                            <div className="flex justify-end mb-2">
-                                <input
-                                    type="text"
-                                    placeholder="Search..."
-                                    className="px-3 py-2 border rounded-lg text-sm w-64 focus:outline-none focus:ring focus:ring-blue-300"
-                                    value={searchRow}
-                                    onChange={(e) => setSearchRow(e.target.value)}
-                                />
-                            </div>
-
-                            <DataTable
-                                columns={rowColumns()}
-                                data={rowTable}
-                                progressPending={loadingRowTable}
-                                pagination
-                                paginationServer
-                                paginationTotalRows={rowTotalRecords}
-                                onChangePage={handleRowPageChange}
-                                onChangeRowsPerPage={handleRowPerRowsChange}
-                                highlightOnHover
-                                striped
-                                responsive
-                            /> */}
-                        </>
+                                )}
+                            />
+                            {rowMode === "edit" && <p className="text-xs text-gray-500">Changes update the Department Head used for future requisition approvals.</p>}
+                        </div>
                     }
-                    size="w-[800px]"
+                    size="w-[600px]"
                     maxHeight="100vh"
-                    buttons={[
-                        { label: "OK", type: "green", onClick: () => setIsRowModalOpen(false) }
-                    ]}
+                    buttons={rowMode === "edit"
+                        ? [
+                            { label: "Save", type: "green", onClick: handleSaveDepartmentHead },
+                            { label: "Cancel", type: "red", onClick: () => setIsRowModalOpen(false) },
+                        ]
+                        : [{ label: "Close", type: "blue", onClick: () => setIsRowModalOpen(false) }]}
                 />
             </div>
         </>

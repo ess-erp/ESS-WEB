@@ -62,7 +62,8 @@ const ROLE_EVENT_MAP = {
     15: ['ReceiveNotification', 'ClassUpdate'], // Teacher
     16: ['ReceiveNotification'], // Student (student-specific notifications)
     17: ['ReceiveNotification', 'NewTestPermit'], // Parent (receives test permit notifications for their children)
-    18: ['ReceiveNotification', 'NewTransaction', 'NewJournalEntry'], // Accounting
+    18: ['ReceiveNotification', 'NewTransaction', 'NewJournalEntry'], // Accounting (Account Receivable)
+    21: ['ReceiveNotification', 'NewTransaction', 'NewJournalEntry'], // Accounting (Account Payable)
 };
 
 const SignalRListener = ({ userId, userRole }) => {

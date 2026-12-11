@@ -94,6 +94,7 @@ import PurchasingRequestForm from "../pages/Purchasing/RequestForm";
 import PurchasingPurchaseOrder from "../pages/Purchasing/PurchaseOrder";
 import PurchasingSupplier from "../pages/Purchasing/Supplier";
 import PurchasingRfNumberSeries from "../pages/Purchasing/RfNumberSeries";
+import PurchasingRequisitionApproval from "../pages/Purchasing/RequisitionApproval";
 import FinanceDashboard from "../pages/Finance/Dashboard";
 import FinancePayrollBatches from "../pages/Finance/PayrollBatches";
 import SuperAdminDashboard from "../pages/SuperAdmin/Dashboard";
@@ -681,7 +682,7 @@ const AppRoutes = () => (
          <Route
           path="/accounting/dashboard"
           element={
-            <ProtectedRoutes allowedRoles={[18, 20]}>
+            <ProtectedRoutes allowedRoles={[18, 20,21]}>
               <AccountingDashboard />
             </ProtectedRoutes>
           }
@@ -690,7 +691,7 @@ const AppRoutes = () => (
         <Route
           path="/accounting/chartofaccounts"
           element={
-            <ProtectedRoutes allowedRoles={[18, 20]}>
+            <ProtectedRoutes allowedRoles={[18, 20, 21]}>
               <AccountingChartOfAccounts />
             </ProtectedRoutes>
           }
@@ -699,7 +700,7 @@ const AppRoutes = () => (
         <Route
           path="/accounting/addcoatransaction"
           element={
-            <ProtectedRoutes allowedRoles={[18, 20]}>
+            <ProtectedRoutes allowedRoles={[18, 20, 21]}>
               <AccountingAddCoaTransaction />
             </ProtectedRoutes>
           }
@@ -708,7 +709,7 @@ const AppRoutes = () => (
         <Route
           path="/accounting/journalentry"
           element={
-            <ProtectedRoutes allowedRoles={[18, 20]}>
+            <ProtectedRoutes allowedRoles={[18, 20, 21]}>
               <AccountingJournalEntry />
             </ProtectedRoutes>
           }
@@ -717,7 +718,7 @@ const AppRoutes = () => (
         <Route
           path="/accounting/siseries"
           element={
-            <ProtectedRoutes allowedRoles={[18, 20]}>
+            <ProtectedRoutes allowedRoles={[18, 20, 21]}>
               <AccountingSiSeries />
             </ProtectedRoutes>
           }
@@ -726,7 +727,7 @@ const AppRoutes = () => (
         <Route
           path="/accounting/fee-assessment"
           element={
-            <ProtectedRoutes allowedRoles={[18, 20]}>
+            <ProtectedRoutes allowedRoles={[18, 20, 21]}>
               <AccountingFeeAssessment />
             </ProtectedRoutes>
           }
@@ -735,7 +736,7 @@ const AppRoutes = () => (
         <Route
           path="/accounting/student-ledger"
           element={
-            <ProtectedRoutes allowedRoles={[18, 20]}>
+            <ProtectedRoutes allowedRoles={[18, 20, 21]}>
               <AccountingStudentLedger />
             </ProtectedRoutes>
           }
@@ -744,7 +745,7 @@ const AppRoutes = () => (
         <Route
           path="/accounting/financial-reports"
           element={
-            <ProtectedRoutes allowedRoles={[18, 20]}>
+            <ProtectedRoutes allowedRoles={[18, 20, 21]}>
               <AccountingFinancialReports />
             </ProtectedRoutes>
           }
@@ -753,7 +754,7 @@ const AppRoutes = () => (
         <Route
           path="/accounting/general-ledger"
           element={
-            <ProtectedRoutes allowedRoles={[18, 20]}>
+            <ProtectedRoutes allowedRoles={[18, 20, 21]}>
               <AccountingGeneralLedger />
             </ProtectedRoutes>
           }
@@ -762,7 +763,7 @@ const AppRoutes = () => (
         <Route
           path="/accounting/cash-bank"
           element={
-            <ProtectedRoutes allowedRoles={[18, 20]}>
+            <ProtectedRoutes allowedRoles={[18, 20, 21]}>
               <AccountingCashBankManagement />
             </ProtectedRoutes>
           }
@@ -771,7 +772,7 @@ const AppRoutes = () => (
         <Route
           path="/accounting/payroll-process-approval"
           element={
-            <ProtectedRoutes allowedRoles={[18, 20]}>
+            <ProtectedRoutes allowedRoles={[18, 20, 21]}>
               <AccountingPayrollProcessApproval />
             </ProtectedRoutes>
           }
@@ -831,6 +832,15 @@ const AppRoutes = () => (
           element={
             <ProtectedRoutes allowedRoles={[19, 20]}>
               <PurchasingRfNumberSeries />
+            </ProtectedRoutes>
+          }
+        />
+
+        <Route
+          path="/purchasing/requisition-approval"
+          element={
+            <ProtectedRoutes allowedRoles={[10, 19, 20]}>
+              <PurchasingRequisitionApproval />
             </ProtectedRoutes>
           }
         />
