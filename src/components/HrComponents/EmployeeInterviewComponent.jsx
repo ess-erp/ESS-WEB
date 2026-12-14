@@ -21,8 +21,8 @@ import {
     fetchDepartmentListData,
     fetchNtfCriteriaTableData,
 } from "../../states/HumanResourcesState/Action";
-import NtfInterviewSection from "./NtfInterviewSection";
-import { NTF_RECOMMENDATIONS } from "./ntfInterviewConstants";
+import NtfInterviewSection, { NTF_RECOMMENDATIONS } from "./NtfInterviewSection";
+
 
 // HrCriteriaTempMasterTable.AssignToUserRole of the Initial Interview criteria (rated by HR)
 const HR_INTERVIEW_ROLE_ID = 10;
@@ -927,6 +927,7 @@ const EmployeeInterviewComponent = ({ isEditing, employeeAppId, userId, userRole
                     register={register}
                     errors={errors}
                     departmentHeadName={selectedDepartment?.DepartmentHeadName}
+                    depChildId={selectedDepartment?.DepChildId ?? savedDepChildId}
                     onSaved={() => dispatch(fetchNtfCriteriaTableData(employeeAppId))}
                 />
             )}

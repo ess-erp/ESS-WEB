@@ -71,6 +71,15 @@ import {
     SAVE_NTF_DEPARTMENT_HEAD_RATING_REQUEST,
     SAVE_NTF_DEPARTMENT_HEAD_RATING_SUCCESS,
     SAVE_NTF_DEPARTMENT_HEAD_RATING_FAILURE,
+    FETCH_HR_TEMPLATE_DETAILS_REQUEST,
+    FETCH_HR_TEMPLATE_DETAILS_SUCCESS,
+    FETCH_HR_TEMPLATE_DETAILS_FAILURE,
+    UPDATE_HR_TEMPLATE_REQUEST,
+    UPDATE_HR_TEMPLATE_SUCCESS,
+    UPDATE_HR_TEMPLATE_FAILURE,
+    UPDATE_HR_TEMPLATE_STATUS_REQUEST,
+    UPDATE_HR_TEMPLATE_STATUS_SUCCESS,
+    UPDATE_HR_TEMPLATE_STATUS_FAILURE,
     FETCH_POSITION_TEMPLATE_REQUEST,
     FETCH_POSITION_TEMPLATE_SUCCESS,
     FETCH_POSITION_TEMPLATE_FAILURE,
@@ -641,7 +650,73 @@ export const updateDepartmentTemplateChildData = (depChildId, payload) => async 
 };
 
 
-export const fetchPositionTemplateRequest = () => ({ type: FETCH_POSITION_TEMPLATE_REQUEST });
+// HR templates: view / edit / activate-deactivate
+export const fetchHrTemplateDetailsRequest = () => ({ type: FETCH_HR_TEMPLATE_DETAILS_REQUEST });
+export const fetchHrTemplateDetailsSuccess = (data) => ({ type: FETCH_HR_TEMPLATE_DETAILS_SUCCESS, payload: data });
+export const fetchHrTemplateDetailsFailure = (error) => ({ type: FETCH_HR_TEMPLATE_DETAILS_FAILURE, payload: error });
+export const fetchHrTemplateDetailsData = (tempId, tempType) => async (dispatch) => {
+    dispatch(fetchHrTemplateDetailsRequest());
+    try {
+        const token = getToken();
+        const url = `${baseUrl}/hr/get-hr-template-details?tempId=${tempId}&tempType=${encodeURIComponent(tempType)}`;
+        const response = await fetch(url, {
+            method: 'GET',
+            headers: { Authorization: `Bearer ${token}` },
+        });
+        const res = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(res?.message || `HTTP error! status: ${response.status}`);
+        dispatch(fetchHrTemplateDetailsSuccess(res.data));
+        return { ok: true, data: res.data };
+    } catch (error) {
+        dispatch(fetchHrTemplateDetailsFailure(error.message));
+        return { ok: false, error: error.message };
+    }
+};
+
+export const updateHrTemplateRequest = () => ({ type: UPDATE_HR_TEMPLATE_REQUEST });
+export const updateHrTemplateSuccess = (data) => ({ type: UPDATE_HR_TEMPLATE_SUCCESS, payload: data });
+export const updateHrTemplateFailure = (error) => ({ type: UPDATE_HR_TEMPLATE_FAILURE, payload: error });
+export const updateHrTemplateData = (payload) => async (dispatch) => {
+    dispatch(updateHrTemplateRequest());
+    try {
+        const token = getToken();
+        const response = await fetch(`${baseUrl}/hr/update-hr-template`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+            body: JSON.stringify(payload),
+        });
+        const res = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(res?.message || `HTTP error! status: ${response.status}`);
+        dispatch(updateHrTemplateSuccess(res));
+        return { ok: true, message: res.message };
+    } catch (error) {
+        dispatch(updateHrTemplateFailure(error.message));
+        return { ok: false, error: error.message };
+    }
+};
+
+// activeStatus: "Y" = activate, "DR" = deactivate. Query params only, no body.
+export const updateHrTemplateStatusRequest = () => ({ type: UPDATE_HR_TEMPLATE_STATUS_REQUEST });
+export const updateHrTemplateStatusSuccess = (data) => ({ type: UPDATE_HR_TEMPLATE_STATUS_SUCCESS, payload: data });
+export const updateHrTemplateStatusFailure = (error) => ({ type: UPDATE_HR_TEMPLATE_STATUS_FAILURE, payload: error });
+export const updateHrTemplateStatusData = (tempId, tempType, activeStatus) => async (dispatch) => {
+    dispatch(updateHrTemplateStatusRequest());
+    try {
+        const token = getToken();
+        const url = `${baseUrl}/hr/update-hr-template-status?tempId=${tempId}&tempType=${encodeURIComponent(tempType)}&activeStatus=${activeStatus}`;
+        const response = await fetch(url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        });
+        const res = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(res?.message || `HTTP error! status: ${response.status}`);
+        dispatch(updateHrTemplateStatusSuccess(res));
+        return { ok: true, message: res.message };
+    } catch (error) {
+        dispatch(updateHrTemplateStatusFailure(error.message));
+        return { ok: false, error: error.message };
+    }
+};export const fetchPositionTemplateRequest = () => ({ type: FETCH_POSITION_TEMPLATE_REQUEST });
 export const fetchPositionTemplateSuccess = (data) => ({ type: FETCH_POSITION_TEMPLATE_SUCCESS, payload: data });
 export const fetchPositionTemplateFailure = (error) => ({ type: FETCH_POSITION_TEMPLATE_FAILURE, payload: error });
 

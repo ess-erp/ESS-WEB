@@ -5,8 +5,14 @@ import DataTable from "react-data-table-component";
 import RHFListbox from "../ButtonsComponents/RHFListbox";
 import ModalComponent from "../ButtonsComponents/ModalComponent";
 import SearchableSelect from "../ButtonsComponents/SearchableSelect";
-import { saveNtfDepartmentHeadRatingData } from "../../states/HumanResourcesState/Action";
-import { NTF_RECOMMENDATIONS } from "./ntfInterviewConstants";
+import { saveNtfDepartmentHeadRatingData, fetchAllEmployees, updateDepartmentTemplateChildData } from "../../states/HumanResourcesState/Action";
+
+// Recommendations for NTF / Staff applicants (HR Head and Department Head ratings)
+export const NTF_RECOMMENDATIONS = [
+    { RecommendationId: 1, RecommendationName: "Recommended for Hiring" },
+    { RecommendationId: 2, RecommendationName: "Recommended with reservations" },
+    { RecommendationId: 3, RecommendationName: "Not Recommended" },
+];
 
 const RATING_LABELS = [
     { value: "1", label: "Poor (1)" },
@@ -87,6 +93,7 @@ const NtfInterviewSection = ({
     errors,
     onSaved,
     departmentHeadName,
+    depChildId,
 }) => {
     const dispatch = useDispatch();
     const saveState = useSelector((s) => s.hr.saveNtfDepartmentHeadRatingState);
@@ -101,6 +108,34 @@ const NtfInterviewSection = ({
     const [confirmOpen, setConfirmOpen] = useState(false);
     const [result, setResult] = useState({ open: false, success: true, message: "" });
     const isSubmitting = useRef(false);
+
+    // HR Head assigns the next interviewer (the Department Head of the applicant's department)
+    const employeesState = useSelector((s) => s.hr.allEmployeesState?.data || []);
+    const employeeOptions = (Array.isArray(employeesState) ? employeesState : employeesState?.data || []).map((e) => ({
+        value: e.EmployeeId,
+        label: e.Fullname || e.FullName || e.Name || "",
+    }));
+    const [assignee, setAssignee] = useState(null);
+    const [assigning, setAssigning] = useState(false);
+
+    useEffect(() => {
+        if (hrEditable) dispatch(fetchAllEmployees());
+    }, [dispatch, hrEditable]);
+
+    const handleAssign = async () => {
+        if (!assignee || !depChildId) {
+            return setResult({ open: true, success: false, message: "Please select a department first." });
+        }
+        setAssigning(true);
+        const res = await dispatch(updateDepartmentTemplateChildData(depChildId, { DepartmentHeadId: assignee.value }));
+        setAssigning(false);
+        setResult({
+            open: true,
+            success: res.ok,
+            message: res.ok ? `${assignee.label} is now the interviewer.` : (res.error || "Could not assign the interviewer."),
+        });
+        if (res.ok) { setAssignee(null); onSaved?.(); }
+    };
 
     useEffect(() => {
         const merged = {};
@@ -175,7 +210,7 @@ const NtfInterviewSection = ({
                             <h2 className="text-base font-bold text-gray-800">{index + 1}. {c.CriteriaTempName} (NTF / Staff)</h2>
                         </div>
                     </div>
-                    <div className="p-4 grid grid-cols-1 xl:grid-cols-2 gap-6">
+                    <div className="p-4 space-y-6">
                         {/* HR Head */}
                         <div>
                             <h3 className="text-sm font-bold text-gray-800 mb-2">HR Head Rating</h3>
@@ -222,6 +257,27 @@ const NtfInterviewSection = ({
                                 <FaUserTie className="text-indigo-600" /> Department Head Rating
                             </h3>
                             <RaterBadge label="Department Head" set={c.DepartmentHead} fallbackName={headName || "No Department Head assigned"} />
+                            {hrEditable && index === 0 && (
+                                <div className="mb-3 flex flex-col md:flex-row md:items-end gap-2">
+                                    <div className="w-full md:w-96">
+                                        <SearchableSelect
+                                            label="Assign next interviewer"
+                                            options={employeeOptions}
+                                            value={assignee}
+                                            onChange={setAssignee}
+                                            placeholder="Search employee"
+                                        />
+                                    </div>
+                                    <button
+                                        type="button"
+                                        onClick={handleAssign}
+                                        disabled={!assignee || assigning}
+                                        className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold rounded-lg disabled:opacity-60"
+                                    >
+                                        {assigning ? "Assigning..." : "Assign"}
+                                    </button>
+                                </div>
+                            )}
                             <RatingTable
                                 items={c.CriteriaChildTableDtos || []}
                                 ratings={canRateAsHead ? headRatings : (c.DepartmentHead?.Ratings || {})}
@@ -295,3 +351,4 @@ const NtfInterviewSection = ({
 };
 
 export default NtfInterviewSection;
+

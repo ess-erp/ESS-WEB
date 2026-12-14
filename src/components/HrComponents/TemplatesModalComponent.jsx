@@ -10,14 +10,13 @@ import RHFListbox from '../ButtonsComponents/RHFListbox';
 import InputField from '../ButtonsComponents/InputField';
 import SearchableSelect from '../ButtonsComponents/SearchableSelect';
 import {
-    fetchUpdateRowTemplateData,
-} from "../../states/CfwState/Action";
-import {
     fetchUserRoleData,
     fetchInsertTemplateTableData,
     fetchHrTemplateData,
     fetchAllEmployees,
-    updateDepartmentTemplateChildData,
+    fetchHrTemplateDetailsData,
+    updateHrTemplateData,
+    updateHrTemplateStatusData,
     insertPayrollPeriodData,
 } from '../../states/HumanResourcesState/Action';
 
@@ -102,12 +101,6 @@ const TemplatesModalComponent = ({ selectedStatus }) => {
             sortable: true,
         },
         {
-            name: "Department Head",
-            selector: (row) => row.DepartmentHeadName || row.DepartmentHeadFullname || "—",
-            sortable: true,
-            omit: selectedStatus !== "active" && selectedStatus !== "draft",
-        },
-        {
             name: "Assign to",
             selector: (row) => row.UserRoleName,
             sortable: true,
@@ -129,7 +122,7 @@ const TemplatesModalComponent = ({ selectedStatus }) => {
         },
         {
             name: "Actions",
-            cell: (row) => (
+            cell: (row) => row.TempType === "PAYROLLPERIOD" ? null : (
                 <div className="flex gap-4 items-center">
                     <button
                         className="p-1 text-blue-600 hover:text-blue-800"
@@ -159,9 +152,10 @@ const TemplatesModalComponent = ({ selectedStatus }) => {
     const [isSuccessModalOpen, setIsSuccessModalOpen] = useState(false);
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [isRowModalOpen, setIsRowModalOpen] = useState(false);
-    const [selectedRow, setSelectedRow] = useState(null);
     const [rowMode, setRowMode] = useState("view");
-    const [rowDepartmentHeadId, setRowDepartmentHeadId] = useState(null);
+    const [rowDetail, setRowDetail] = useState(null);
+    const [rowLoading, setRowLoading] = useState(false);
+    const [rowError, setRowError] = useState("");
 
     const tempList = [
         { id: 1, TempType: "Criteria Template Table" },
@@ -217,54 +211,138 @@ const TemplatesModalComponent = ({ selectedStatus }) => {
 
 
 
-    const openRowModal = (row, mode) => {
+    const openRowModal = async (row, mode) => {
         dispatch(fetchAllEmployees());
-        setSelectedRow(row);
         setRowMode(mode);
-        setRowDepartmentHeadId(row.DepartmentHeadId ?? null);
+        setRowDetail(null);
+        setRowError("");
         setIsRowModalOpen(true);
+        setRowLoading(true);
+        const result = await dispatch(fetchHrTemplateDetailsData(row.TempId, row.TempType));
+        setRowLoading(false);
+        if (result.ok) setRowDetail(result.data);
+        else setRowError(result.error || "Could not load the template.");
     };
 
-    const handleSaveDepartmentHead = async () => {
-        if (!selectedRow?.DepChildId) return;
-        const result = await dispatch(updateDepartmentTemplateChildData(selectedRow.DepChildId, {
-            DepartmentHeadId: rowDepartmentHeadId || null,
-            ModifiedByUserId: currentUserId,
+    const updateDetailName = (value) => setRowDetail((prev) => ({ ...prev, TempName: value }));
+    const updateDetailItem = (childId, field, value) =>
+        setRowDetail((prev) => ({
+            ...prev,
+            Items: prev.Items.map((item) => (item.ChildId === childId ? { ...item, [field]: value } : item)),
+        }));
+
+    const addDetailItem = () =>
+        setRowDetail((prev) => ({
+            ...prev,
+            Items: [...prev.Items, { ChildId: -Date.now(), Code: "", Name: "", Remarks: "", DepartmentHeadId: null }],
+        }));
+    const removeDetailItem = (childId) =>
+        setRowDetail((prev) => ({ ...prev, Items: prev.Items.filter((item) => item.ChildId !== childId) }));
+
+    const cellInput = "w-full my-1 px-2 py-1.5 border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500";
+    const detailColumns = rowDetail ? [
+        ...(rowDetail.TempType !== "CRITERIA" ? [{
+            name: "Code",
+            width: "140px",
+            cell: (item) => rowMode === "edit"
+                ? <input value={item.Code || ""} onChange={(e) => updateDetailItem(item.ChildId, "Code", e.target.value)} className={cellInput} />
+                : (item.Code || "—"),
+        }] : []),
+        {
+            name: "Name",
+            minWidth: "200px",
+            wrap: true,
+            cell: (item) => rowMode === "edit"
+                ? <input value={item.Name || ""} onChange={(e) => updateDetailItem(item.ChildId, "Name", e.target.value)} className={cellInput} />
+                : (item.Name || "—"),
+        },
+        ...(rowDetail.TempType === "DEPARTMENT" ? [{
+            name: "Department Head",
+            minWidth: "240px",
+            cell: (item) => (
+                <div className="w-full py-1">
+                    <SearchableSelect
+                        options={employeeOptions}
+                        value={employeeOptions.find((option) => option.value === item.DepartmentHeadId) || null}
+                        onChange={(selected) => updateDetailItem(item.ChildId, "DepartmentHeadId", selected?.value ?? null)}
+                        placeholder="Search department head..."
+                        isDisabled={rowMode === "view"}
+                        showSearchIcon={false}
+                    />
+                </div>
+            ),
+        }] : []),
+        {
+            name: "Remarks",
+            minWidth: "180px",
+            wrap: true,
+            cell: (item) => rowMode === "edit"
+                ? <input value={item.Remarks || ""} onChange={(e) => updateDetailItem(item.ChildId, "Remarks", e.target.value)} className={cellInput} />
+                : (item.Remarks || "—"),
+        },
+        ...(rowMode === "edit" ? [{
+            name: "Action",
+            width: "80px",
+            center: true,
+            cell: (item) => (
+                <button type="button" title="Delete row" className="p-1 text-red-600 hover:text-red-800" onClick={() => removeDetailItem(item.ChildId)}>
+                    <Trash2 size={18} />
+                </button>
+            ),
+        }] : []),
+    ] : [];
+    const handleSaveTemplate = async () => {
+        if (!rowDetail) return;
+        if (!rowDetail.TempName?.trim()) return setRowError("Template name is required.");
+        if (rowDetail.Items.length === 0) return setRowError("A template needs at least one row.");
+        if (rowDetail.Items.some((item) => !item.Name?.trim())) return setRowError("Every row needs a name.");
+        setRowError("");
+        const result = await dispatch(updateHrTemplateData({
+            TempId: rowDetail.TempId,
+            TempType: rowDetail.TempType,
+            TempName: rowDetail.TempName.trim(),
+            AssignToUserRole: rowDetail.AssignToUserRole,
+            Items: rowDetail.Items.map((item) => ({
+                ChildId: item.ChildId > 0 ? item.ChildId : 0,
+                Code: item.Code,
+                Name: item.Name,
+                Remarks: item.Remarks,
+                DepartmentHeadId: item.DepartmentHeadId || null,
+            })),
         }));
         if (result.ok) {
             setIsRowModalOpen(false);
             fetchTemplates(selectedStatus, page, pageSize, search);
+        } else {
+            setRowError(result.error || "Could not update the template.");
         }
     };
 
     const handleToggleActive = async (selectedRow, newStatus) => {
-        const CreatedByUserId = user.UserId;
-        const activeStatus = newStatus ? "Y" : "DR";
-        console.log(selectedRow);
         try {
-            const result = await dispatch(fetchUpdateRowTemplateData(
+            const result = await dispatch(updateHrTemplateStatusData(
                 selectedRow.TempId,
                 selectedRow.TempType,
-                CreatedByUserId,
-                activeStatus
+                newStatus ? "Y" : "DR"
             ));
 
             if (result.ok) {
                 setTable(prev =>
                     prev.map(row =>
-                        row.TempId === selectedRow.TempId
+                        row.TempId === selectedRow.TempId && row.TempType === selectedRow.TempType
                             ? { ...row, isActive: newStatus }
                             : row
                     )
                 );
 
                 fetchTemplates(selectedStatus, page, pageSize, search);
+            } else {
+                console.error("Error updating template status:", result.error);
             }
         } catch (error) {
             console.error("Error updating template:", error);
         }
     };
-
     const userRoleState = useSelector((state) => state.hr.userRoleState?.data || {});
     const employeeState = useSelector((state) => state.hr.allEmployeesState?.data || []);
     const employeeOptions = (Array.isArray(employeeState) ? employeeState : employeeState?.data || []).map((item) => ({
@@ -1013,39 +1091,66 @@ const TemplatesModalComponent = ({ selectedStatus }) => {
                 <ModalComponent
                     isOpen={isRowModalOpen}
                     onClose={() => setIsRowModalOpen(false)}
-                    title={<span className="font-bold text-lg text-blue-700">Department Template Item</span>}
+                    title={<span className="font-bold text-lg text-blue-700">{rowMode === "edit" ? "Edit Template" : "View Template"}</span>}
                     body={
-                        <div className="space-y-4 text-left">
-                            <div><p className="text-xs text-gray-500">Department</p><p className="font-semibold">{selectedRow?.DepartmentName || "—"}</p></div>
-                            <div><p className="text-xs text-gray-500">Department Code</p><p className="font-semibold">{selectedRow?.DepartmentCode || "—"}</p></div>
-                            <Controller
-                                name="DepartmentHeadPreview"
-                                control={control}
-                                render={() => (
-                                    <SearchableSelect
-                                        options={employeeOptions}
-                                        value={employeeOptions.find((option) => option.value === rowDepartmentHeadId) || null}
-                                        onChange={(selected) => setRowDepartmentHeadId(selected?.value ?? null)}
-                                        placeholder="Search department head..."
-                                        label="Department Head"
-                                        isDisabled={rowMode === "view"}
-                                        showSearchIcon={false}
-                                    />
-                                )}
-                            />
-                            {rowMode === "edit" && <p className="text-xs text-gray-500">Changes update the Department Head used for future requisition approvals.</p>}
+                        <div className="text-left">
+                        {rowError && <p className="mb-3 p-2 rounded bg-red-50 border border-red-300 text-sm text-red-700">{rowError}</p>}
+                        <div className="space-y-4 max-h-[60vh] overflow-y-auto pr-1">
+                            {rowLoading && <p className="text-sm text-gray-500">Loading...</p>}
+                            {rowDetail && (
+                                <>
+                                    <div>
+                                        <p className="text-xs text-gray-500">Template Name</p>
+                                        {rowMode === "edit" ? (
+                                            <input
+                                                value={rowDetail.TempName || ""}
+                                                onChange={(e) => updateDetailName(e.target.value)}
+                                                className="w-full mt-1 px-3 py-2 border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                                            />
+                                        ) : (
+                                            <p className="font-semibold">{rowDetail.TempName || "—"}</p>
+                                        )}
+                                    </div>
+                                    <div><p className="text-xs text-gray-500">Template Type</p><p className="font-semibold">{getTemplateTypeTitle(rowDetail.TempType)}</p></div>
+                                    {rowDetail.TempType === "CRITERIA" && (
+                                        <div><p className="text-xs text-gray-500">Assign to</p><p className="font-semibold">{rowDetail.UserRoleName || "—"}</p></div>
+                                    )}
+                                    {rowMode === "edit" && (
+                                        <div className="flex justify-end">
+                                            <button
+                                                type="button"
+                                                onClick={addDetailItem}
+                                                className="flex items-center gap-1 px-3 py-1.5 text-sm font-semibold text-blue-700 border border-blue-600 rounded-lg hover:bg-blue-50"
+                                            >
+                                                <Plus size={16} /> Add row
+                                            </button>
+                                        </div>
+                                    )}
+                                    <DataTable
+                                        columns={detailColumns}
+                                        data={rowDetail.Items}
+                                        keyField="ChildId"
+                                        highlightOnHover
+                                        responsive
+                                        noDataComponent="No rows."
+                                        customStyles={{
+                                            headRow: { style: { backgroundColor: "#027407", color: "#ffffff", fontWeight: "bold", fontSize: "14px" } },
+                                            headCells: { style: { color: "#ffffff" } },
+                                        }}
+                                    />                                </>
+                            )}
+                        </div>
                         </div>
                     }
-                    size="w-[600px]"
+                    size="w-[95vw] max-w-[1000px]"
                     maxHeight="100vh"
                     buttons={rowMode === "edit"
                         ? [
-                            { label: "Save", type: "green", onClick: handleSaveDepartmentHead },
+                            { label: "Save", type: "green", onClick: handleSaveTemplate, closeOnClick: false },
                             { label: "Cancel", type: "red", onClick: () => setIsRowModalOpen(false) },
                         ]
                         : [{ label: "Close", type: "blue", onClick: () => setIsRowModalOpen(false) }]}
-                />
-            </div>
+                />            </div>
         </>
     );
 };

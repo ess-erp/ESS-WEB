@@ -16,6 +16,9 @@ import {
     FETCH_DEPARTMENT_LIST_REQUEST, FETCH_DEPARTMENT_LIST_SUCCESS, FETCH_DEPARTMENT_LIST_FAILURE,
     FETCH_NTF_CRITERIA_TABLE_REQUEST, FETCH_NTF_CRITERIA_TABLE_SUCCESS, FETCH_NTF_CRITERIA_TABLE_FAILURE,
     SAVE_NTF_DEPARTMENT_HEAD_RATING_REQUEST, SAVE_NTF_DEPARTMENT_HEAD_RATING_SUCCESS, SAVE_NTF_DEPARTMENT_HEAD_RATING_FAILURE,
+    FETCH_HR_TEMPLATE_DETAILS_REQUEST, FETCH_HR_TEMPLATE_DETAILS_SUCCESS, FETCH_HR_TEMPLATE_DETAILS_FAILURE,
+    UPDATE_HR_TEMPLATE_REQUEST, UPDATE_HR_TEMPLATE_SUCCESS, UPDATE_HR_TEMPLATE_FAILURE,
+    UPDATE_HR_TEMPLATE_STATUS_REQUEST, UPDATE_HR_TEMPLATE_STATUS_SUCCESS, UPDATE_HR_TEMPLATE_STATUS_FAILURE,
     FETCH_POSITION_TEMPLATE_REQUEST, FETCH_POSITION_TEMPLATE_SUCCESS, FETCH_POSITION_TEMPLATE_FAILURE,
     FETCH_GOLDEN_RANK_TEMPLATE_REQUEST, FETCH_GOLDEN_RANK_TEMPLATE_SUCCESS, FETCH_GOLDEN_RANK_TEMPLATE_FAILURE,
     FETCH_INSERT_HIRED_EMPLOYEE_REQUEST, FETCH_INSERT_HIRED_EMPLOYEE_SUCCESS, FETCH_INSERT_HIRED_EMPLOYEE_FAILURE,
@@ -78,6 +81,10 @@ const initialGeneralState = {
     // NTF / Staff interview
     ntfCriteriaTableState: { loading: false, data: null, error: '' },
     saveNtfDepartmentHeadRatingState: { loading: false, data: null, error: '' },
+    // HR templates: view / edit / activate-deactivate
+    hrTemplateDetailsState: { loading: false, data: null, error: '' },
+    updateHrTemplateState: { loading: false, data: null, error: '' },
+    updateHrTemplateStatusState: { loading: false, data: null, error: '' },
     positionState: { ...initialState },
     goldenRankState: { ...initialState },
     insertHiredEmployeeState: { ...initialState },
@@ -271,7 +278,24 @@ const hrReducer = (state = initialGeneralState, action) => {
         case SAVE_NTF_DEPARTMENT_HEAD_RATING_FAILURE:
             return { ...state, saveNtfDepartmentHeadRatingState: { loading: false, data: null, error: action.payload } };
 
-        case FETCH_POSITION_TEMPLATE_REQUEST:
+        case FETCH_HR_TEMPLATE_DETAILS_REQUEST:
+            return { ...state, hrTemplateDetailsState: { loading: true, data: null, error: '' } };
+        case FETCH_HR_TEMPLATE_DETAILS_SUCCESS:
+            return { ...state, hrTemplateDetailsState: { loading: false, data: action.payload, error: '' } };
+        case FETCH_HR_TEMPLATE_DETAILS_FAILURE:
+            return { ...state, hrTemplateDetailsState: { loading: false, data: null, error: action.payload } };
+        case UPDATE_HR_TEMPLATE_REQUEST:
+            return { ...state, updateHrTemplateState: { loading: true, data: null, error: '' } };
+        case UPDATE_HR_TEMPLATE_SUCCESS:
+            return { ...state, updateHrTemplateState: { loading: false, data: action.payload, error: '' } };
+        case UPDATE_HR_TEMPLATE_FAILURE:
+            return { ...state, updateHrTemplateState: { loading: false, data: null, error: action.payload } };
+        case UPDATE_HR_TEMPLATE_STATUS_REQUEST:
+            return { ...state, updateHrTemplateStatusState: { loading: true, data: null, error: '' } };
+        case UPDATE_HR_TEMPLATE_STATUS_SUCCESS:
+            return { ...state, updateHrTemplateStatusState: { loading: false, data: action.payload, error: '' } };
+        case UPDATE_HR_TEMPLATE_STATUS_FAILURE:
+            return { ...state, updateHrTemplateStatusState: { loading: false, data: null, error: action.payload } };        case FETCH_POSITION_TEMPLATE_REQUEST:
             return { ...state, positionState: { loading: true, data: [], error: '' } };
         case FETCH_POSITION_TEMPLATE_SUCCESS:
             return { ...state, positionState: { loading: false, data: action.payload, error: '' } };
