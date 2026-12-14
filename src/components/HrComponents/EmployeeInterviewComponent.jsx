@@ -1,4 +1,4 @@
-import { useEffect, useState, useMemo, useCallback } from "react";
+import { useEffect, useState, useMemo, useRef } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import { useForm } from "react-hook-form";
 import { FaUser, FaClipboardCheck, FaTable, FaBriefcase, FaCheckCircle } from 'react-icons/fa';
@@ -18,7 +18,14 @@ import {
     fetchPositionTemplateData,
     fetchGoldenRankTemplateData,
     fetchInsertHiredEmployeeData,
+    fetchDepartmentListData,
+    fetchNtfCriteriaTableData,
 } from "../../states/HumanResourcesState/Action";
+import NtfInterviewSection from "./NtfInterviewSection";
+import { NTF_RECOMMENDATIONS } from "./ntfInterviewConstants";
+
+// HrCriteriaTempMasterTable.AssignToUserRole of the Initial Interview criteria (rated by HR)
+const HR_INTERVIEW_ROLE_ID = 10;
 import { fetchDivisionData, fetchCampusData } from "../../states/OnlineApplicationState/Action";
 
 const customStyles = {
@@ -79,6 +86,7 @@ const EmployeeInterviewComponent = ({ isEditing, employeeAppId, userId, userRole
             // ApUserId: "",
             PrincipalUser: null,
             // PrincipalUserId: "",
+            Department: null,
         }
     });
 
@@ -100,16 +108,36 @@ const EmployeeInterviewComponent = ({ isEditing, employeeAppId, userId, userRole
     const employeeData = useSelector(state => state.hr.employeeInfoState?.data || {});
     const employeScreeningData = useSelector(state => state.hr.employeeScreeningState?.data || {});
     const campusList = useSelector(state => state.online.campusState?.data || []);
+    const departmentListState = useSelector(state => state.hr.departmentListState);
+    // Label shows the template too, since department names can repeat across templates
+    const departmentList = useMemo(() => {
+        const rows = Array.isArray(departmentListState?.data) ? departmentListState.data : [];
+        return rows.map(d => ({
+            ...d,
+            DepartmentLabel: d.DepTempName ? `${d.DepartmentName} (${d.DepTempName})` : d.DepartmentName,
+        }));
+    }, [departmentListState?.data]);
+    // Saved department: the screening record first, then the applicant record (both read EmployeePositionsTable)
+    const savedDepChildId = employeScreeningData?.DepChildId ?? employeeData?.DepChildId ?? null;
 
-    console.log(employeScreeningData);
+    // NTF / Staff flow: decided by the department's ApplicantCategory (Faculty, NTF or Staff).
+    // The department picked in the form wins over the saved one, so HR sees the right tables before saving.
+    const ntfState = useSelector(state => state.hr.ntfCriteriaTableState);
+    const ntfData = ntfState?.data;
+    const selectedDepartment = watch("Department");
+    const applicantCategory = selectedDepartment?.ApplicantCategory ?? ntfData?.ApplicantCategory ?? null;
+    const isNonFaculty = ["ntf", "staff"].includes(String(applicantCategory || "").trim().toLowerCase());
+    const recommendationOptions = isNonFaculty ? NTF_RECOMMENDATIONS : recommendationList;
 
     useEffect(() => {
         dispatch(fetchCampusData());
+        dispatch(fetchDepartmentListData());
     }, [dispatch]);
 
     useEffect(() => {
         dispatch(fetchEmployeeApplicationInfoData(employeeAppId));
         dispatch(fetchEmployeeApplicationScreeningData(employeeAppId));
+        dispatch(fetchNtfCriteriaTableData(employeeAppId));
     }, [dispatch, employeeAppId]);
     console.log(employeeData);
     useEffect(() => {
@@ -153,7 +181,15 @@ const EmployeeInterviewComponent = ({ isEditing, employeeAppId, userId, userRole
         if (campus) {
             setValue("Campus", campus);
         }
-    }, [campusList, employeeData?.CampusName, isEditing, setValue]);
+        // employeScreeningData is a dependency because the reset above clears Campus when it arrives
+    }, [campusList, employeeData?.CampusName, employeScreeningData, isEditing, setValue]);
+
+    // Pre-select the saved department (runs after the reset above for the same reason)
+    useEffect(() => {
+        if (!isEditing || !savedDepChildId || !departmentList.length) return;
+        const department = departmentList.find(d => d.DepChildId === savedDepChildId);
+        if (department) setValue("Department", department);
+    }, [departmentList, savedDepChildId, employeScreeningData, isEditing, setValue]);
 
     useEffect(() => {
         if (!employeeData?.EmployeeCategory) return;
@@ -165,7 +201,7 @@ const EmployeeInterviewComponent = ({ isEditing, employeeAppId, userId, userRole
         if (position) {
             setValue("EmployeeCategory", position);
         }
-    }, [employeeData, setValue]);
+    }, [employeeData, employeScreeningData, setValue]);
 
     console.log(employeeData);
 
@@ -283,7 +319,8 @@ const EmployeeInterviewComponent = ({ isEditing, employeeAppId, userId, userRole
 
     // Initialize ratings from backend data
     useEffect(() => {
-        if (!criteriaTable.length) return;
+        // NTF / Staff ratings come from the NTF table (HR's own rating set), see the effect below
+        if (isNonFaculty || !criteriaTable.length) return;
 
         const initialRatings = {};
         criteriaTable.forEach(master => {
@@ -295,7 +332,40 @@ const EmployeeInterviewComponent = ({ isEditing, employeeAppId, userId, userRole
         });
 
         setRatings(initialRatings);
-    }, [criteriaTable]);
+    }, [criteriaTable, isNonFaculty]);
+
+    // NTF / Staff: HR's ratings are HR's own rating set (the Department Head's set is separate)
+    useEffect(() => {
+        if (!isNonFaculty || !ntfData?.Criteria) return;
+        const initialRatings = {};
+        ntfData.Criteria.forEach(c => Object.assign(initialRatings, c.HrHead?.Ratings || {}));
+        setRatings(initialRatings);
+    }, [isNonFaculty, ntfData]);
+
+    // HR's own criteria: Faculty -> the Initial Interview templates of the faculty table;
+    // NTF / Staff -> the same HR Head templates from the NTF table, with HR's rating set
+    const hrCriteria = useMemo(() => {
+        if (isNonFaculty) {
+            return (ntfData?.Criteria || []).map(c => ({
+                CriteriaId: c.CriteriaId,
+                CriteriaTempName: c.CriteriaTempName,
+                UserRoleId: HR_INTERVIEW_ROLE_ID,
+                CriteriaChildTableDtos: c.CriteriaChildTableDtos || [],
+                Recommendation: c.HrHead?.Recommendation,
+                Remarks: c.HrHead?.Remarks,
+            }));
+        }
+        return criteriaTable.filter(c => Number(c.UserRoleId) === HR_INTERVIEW_ROLE_ID);
+    }, [criteriaTable, isNonFaculty, ntfData]);
+    // Saved Recommendation and Remarks fill the HR inputs
+    useEffect(() => {
+        const saved = hrCriteria.find(c => c.Recommendation || c.Remarks);
+        if (!saved) return;
+        const recommendation = recommendationOptions.find(r => r.RecommendationName === saved.Recommendation);
+        if (recommendation) setValue("Recommendation", recommendation);
+        if (saved.Remarks) setValue("Remarks", saved.Remarks);
+        // employeScreeningData: re-apply after the reset effect clears these fields
+    }, [hrCriteria, employeScreeningData, setValue]); // eslint-disable-line react-hooks/exhaustive-deps
 
     // Handler for rating changes
     const handleRatingChange = (criteriaChildId, ratingValue) => {
@@ -397,7 +467,7 @@ const EmployeeInterviewComponent = ({ isEditing, employeeAppId, userId, userRole
     //     13: principalUserList
     // };
 
-    const departmentList = useSelector((state) => state.hr.departmentState.data || []);
+    const departmentTemplateList = useSelector((state) => state.hr.departmentState.data || []);
     const positionStatusList = useSelector((state) => state.hr.positionState.data || []);
     const goldenRankList = useSelector((state) => state.hr.goldenRankState.data || []);
     const divisionList = useSelector((state) => state.online.divisionState.data || []);
@@ -417,7 +487,7 @@ const EmployeeInterviewComponent = ({ isEditing, employeeAppId, userId, userRole
     }, [dispatch]);
 
     useEffect(() => {
-        const depMappedOptions = departmentList.map((i) => ({
+        const depMappedOptions = departmentTemplateList.map((i) => ({
             value: i.DepChildId,
             label: `${i.DepartmentCode} - ${i.DepartmentName}`,
         }));
@@ -440,7 +510,7 @@ const EmployeeInterviewComponent = ({ isEditing, employeeAppId, userId, userRole
             label: i.DivName,
         }));
         setDivList(divMappedOptions);
-    }, [departmentList, positionStatusList, goldenRankList, divisionList]);
+    }, [departmentTemplateList, positionStatusList, goldenRankList, divisionList]);
 
     const [hiringData, setHiringData] = useState({
         DepartmentId: null,
@@ -467,150 +537,112 @@ const EmployeeInterviewComponent = ({ isEditing, employeeAppId, userId, userRole
         console.log(formData);
     };
 
+    const [errorModal, setErrorModal] = useState({ open: false, message: "" });
+    const isSubmitting = useRef(false); // the shared modal buttons ignore `disabled`, so block double clicks here
+    const showError = (message) => setErrorModal({ open: true, message });
+
+    // Saves the Initial Interview: screening answers, department, HR's ratings, recommendation and remarks.
+    // Backend: POST hr/update-employee-screening (UpdateEmployeeScreeningDto)
     const handleConfirmSubmit = async () => {
-        // if (!formData) return;
+        if (!formData || isSubmitting.current) return;
 
-        // const {
-        //     Campus,
-        //     SacUser,
-        //     ApUser,
-        //     PrincipalUser,
-        //     EmployeeCategory,
-        //     Recommendation,
-        //     ...rest
-        // } = formData;
-        
-        // console.log('Form submission started');
-        // console.log('currUserRoleId:', currUserRoleId, 'type:', typeof currUserRoleId);
-        // console.log('ratings state:', ratings);
-        // console.log('criteriaTable:', criteriaTable);
-        
-        // // Filter criteria with UserRoleId === 10 (HR/Initial Interview)
-        // const hrCriteria = criteriaTable.filter(criteria => criteria.UserRoleId === 10);
-        // console.log('HR Criteria (UserRoleId === 10):', hrCriteria);
-        
-        // const CriteriaRatingDtos = [];
+        if (!formData.Department?.DepChildId) {
+            setIsModalOpen(false);
+            showError("Please assign a department.");
+            return;
+        }
+        if (!hrCriteria.length) {
+            setIsModalOpen(false);
+            showError("No HR Head interview criteria template is set up. Add one in HR Templates.");
+            return;
+        }
 
-        // // Process only HR criteria
-        // hrCriteria.forEach(criteria => {
-        //     console.log('Processing HR criteria:', criteria.CriteriaId);
-        //     console.log('CriteriaChildTableDtos:', criteria.CriteriaChildTableDtos);
+        // Every criteria item of HR's own template must be rated
+        const CriteriaRatingDtos = [];
+        const unrated = [];
+        hrCriteria.forEach(criteria => {
+            (criteria.CriteriaChildTableDtos || []).forEach(child => {
+                const rating = ratings[child.CriteriaChildId];
+                if (rating) {
+                    CriteriaRatingDtos.push({
+                        CriteriaId: criteria.CriteriaId,
+                        CriteriaChildId: child.CriteriaChildId,
+                        Rating: String(rating),
+                    });
+                } else {
+                    unrated.push(child.CriteriaName);
+                }
+            });
+        });
+        if (unrated.length) {
+            setIsModalOpen(false);
+            showError(`Please rate every Initial Interview criteria. Missing: ${unrated.join(", ")}`);
+            return;
+        }
+        if (!formData.Recommendation?.RecommendationName) {
+            setIsModalOpen(false);
+            showError("Please select a recommendation.");
+            return;
+        }
 
-        //     criteria.CriteriaChildTableDtos.forEach(child => {
-        //         const childId = child.CriteriaChildId;
-        //         const rating = ratings[childId];
-                
-        //         console.log(`Checking child ${childId}:`, {
-        //             CriteriaName: child.CriteriaName,
-        //             CriteriaChildId: childId,
-        //             RatingInState: rating,
-        //             HasRating: !!rating
-        //         });
-                
-        //         if (rating) {
-        //             const ratingDto = {
-        //                 CriteriaId: criteria.CriteriaId,
-        //                 CriteriaChildId: childId,
-        //                 Rating: rating.toString()
-        //             };
-        //             console.log('✅ Adding rating:', ratingDto);
-        //             CriteriaRatingDtos.push(ratingDto);
-        //         } else {
-        //             console.log('❌ No rating found for child:', childId);
-        //         }
-        //     });
-        // });
-        
-        // console.log('Total CriteriaRatingDtos collected:', CriteriaRatingDtos.length, CriteriaRatingDtos);
+        // HR rates its own criteria; other interviewers are assigned when their user is picked
+        const assignedUsers = {
+            11: formData.SacUser?.UserId,
+            12: formData.ApUser?.UserId,
+            13: formData.PrincipalUser?.UserId,
+        };
+        const AssignRoleDtos = [];
+        // NTF / Staff: only HR's templates are saved here; the Department Head saves their own rating
+        (isNonFaculty ? hrCriteria : criteriaTable).forEach(criteria => {
+            const roleId = Number(criteria.UserRoleId);
+            if (roleId === HR_INTERVIEW_ROLE_ID) {
+                AssignRoleDtos.push({
+                    CriteriaId: criteria.CriteriaId,
+                    UserId: currUserId,
+                    Recommendation: formData.Recommendation.RecommendationName,
+                    Remarks: (formData.Remarks || "").trim(),
+                });
+            } else if (assignedUsers[roleId]) {
+                AssignRoleDtos.push({ CriteriaId: criteria.CriteriaId, UserId: assignedUsers[roleId] });
+            }
+        });
 
-        // const assignUsers = [];
+        const payload = {
+            EmployeeAppId: Number(employeeAppId),
+            ApplicationThru: formData.ApplicationThru,
+            ApplicationThruOthers: formData.ApplicationThru === "5" ? formData.ApplicationThruOthers : "",
+            ApplicationType: formData.ApplicationType,
+            WorkExperience: formData.WorkExperience,
+            NoOfYearMonth: formData.WorkExperience === "3" ? formData.NoOfYearMonth : "",
+            CampusId: formData.Campus?.CampusId ?? null,
+            EmployeeCategoryName: formData.EmployeeCategory?.EmployeeCategory ?? null,
+            DepChildId: formData.Department.DepChildId,
+            CreatedByUserId: currUserId,
+            CriteriaRatingDtos,
+            AssignRoleDtos,
+        };
 
-        // criteriaTable.forEach(criteria => {
-        //     let userId = null;
-        //     let recommendation = null;
-        //     let remarks = null;
+        isSubmitting.current = true;
+        const res = await dispatch(fetchUpdateEmployeeScreeningData(payload));
+        isSubmitting.current = false;
+        setIsModalOpen(false);
 
-        //     // Map role IDs to their corresponding form fields
-        //     // Only set recommendation/remarks for the current user's role (the one they're rating)
-        //     if (criteria.UserRoleId === currUserRoleId) {
-        //         // This is the criteria the current user is rating
-        //         recommendation = formData.Recommendation?.RecommendationName;
-        //         remarks = formData.Remarks;
-        //     }
-
-        //     switch (criteria.UserRoleId) {
-        //         case 10: // HR/Initial Interview
-        //             userId = currUserId;
-        //             break;
-
-        //         case 11: // SAC/Teaching Demonstration
-        //             userId = formData.SacUser?.UserId;
-        //             break;
-
-        //         case 12: // Assistant Principal
-        //             userId = formData.ApUser?.UserId;
-        //             break;
-
-        //         case 13: // Principal
-        //             userId = formData.PrincipalUser?.UserId;
-        //             break;
-
-        //         // case 14: // Department Head
-        //         //     userId = formData.DepartmentHeadUser?.UserId;
-        //         //     break;
-
-        //         default:
-        //             break;
-        //     }
-
-        //     if (userId) {
-        //         const assignDto = {
-        //             CriteriaId: criteria.CriteriaId,
-        //             UserId: userId
-        //         };
-
-        //         // Add recommendation and remarks if this is the criteria being rated by current user
-        //         if (recommendation) {
-        //             assignDto.Recommendation = recommendation;
-        //         }
-        //         if (remarks) {
-        //             assignDto.Remarks = remarks;
-        //         }
-
-        //         assignUsers.push(assignDto);
-        //     }
-        // });
-
-        // const payload = {
-        //     EmployeeId: formData.EmployeeId,
-        //     EmployeeAppId: formData.EmployeeAppId,
-        //     ApplicationThru: formData.ApplicationThru,
-        //     ApplicationThruOthers: formData.ApplicationThruOthers,
-        //     ApplicationType: formData.ApplicationType,
-        //     WorkExperience: formData.WorkExperience,
-        //     NoOfYearMonth: formData.NoOfYearMonth,
-        //     CampusId: formData.Campus?.CampusId,
-        //     EmployeeCategoryName: formData.EmployeeCategory?.EmployeeCategory,
-        //     CreatedByUserId: currUserId,
-        //     CriteriaRatingDtos: CriteriaRatingDtos,
-        //     AssignRoleDtos: assignUsers  // Now includes Recommendation and Remarks per criteria
-        // };
-        // console.log('Ratings:', ratings);
-        // console.log('SUBMIT PAYLOAD:', payload);
-
-        // const res = await dispatch(fetchUpdateEmployeeScreeningData(payload));
-        // if (res.ok) {
-        //     setIsSuccessModalOpen(true);
-        //     if (isSuccessModalOpen == false) {
-        //         setTimeout(() => window.location.reload(), 3000);
-        //     }
-        // }
+        if (!res.ok) {
+            showError(res.error || "Could not save the interview. Please try again.");
+            return;
+        }
+        setIsSuccessModalOpen(true);
+        // Reload the saved data so the page shows what was stored
+        dispatch(fetchEmployeeApplicationInfoData(employeeAppId));
+        dispatch(fetchEmployeeApplicationScreeningData(employeeAppId));
+        dispatch(fetchCriteriaTableData(employeeAppId, criteriaTableCurrentPage, criteriaTableRowsPerPage));
+        dispatch(fetchNtfCriteriaTableData(employeeAppId));
     };
 
     // Removed: fetchDepartmentTemplateData, fetchPositionTemplateData, fetchGoldenRankTemplateData, fetchDivisionData
 
     // Commented out: these selectors depend on removed fetch calls
-    // const departmentList = useSelector((state) => state.hr.departmentState.data || []);
+    // const departmentTemplateList = useSelector((state) => state.hr.departmentState.data || []);
     // const positionStatusList = useSelector((state) => state.hr.positionState.data || []);
     // const goldenRankList = useSelector((state) => state.hr.goldenRankState.data || []);
     // const divisionList = useSelector((state) => state.online.divisionState.data || []);
@@ -627,7 +659,7 @@ const EmployeeInterviewComponent = ({ isEditing, employeeAppId, userId, userRole
 
     // useEffect(() => {
 
-    //     const depMappedOptions = departmentList.map((i) => ({
+    //     const depMappedOptions = departmentTemplateList.map((i) => ({
     //         value: i.DepChildId,
     //         label: `${i.DepartmentCode} - ${i.DepartmentName}`,
     //     }));
@@ -651,7 +683,7 @@ const EmployeeInterviewComponent = ({ isEditing, employeeAppId, userId, userRole
     //     }));
     //     setDivList(divMappedOptions);
 
-    // }, [departmentList, positionStatusList, goldenRankList, divisionList]);
+    // }, [departmentTemplateList, positionStatusList, goldenRankList, divisionList]);
 
     // const advList = [
     //     { value: "Yes", label: "Yes" },
@@ -736,6 +768,31 @@ const EmployeeInterviewComponent = ({ isEditing, employeeAppId, userId, userRole
                             isEditing={!isEditing}
                             displayValue={employeeData.EmployeeCategory}
                         />
+                        <div>
+                            <RHFListbox
+                                name="Department"
+                                control={control}
+                                list={departmentList}
+                                label="Assign Department"
+                                labelKey="DepartmentLabel"
+                                isEditing={!isEditing}
+                                displayValue={departmentList.find(d => d.DepChildId === savedDepChildId)?.DepartmentLabel || "Not assigned"}
+                                required
+                                error={errors.Department}
+                            />
+                            {departmentListState?.loading && (
+                                <p className="px-2 text-xs text-gray-500">Loading departments...</p>
+                            )}
+                            {departmentListState?.error && !departmentListState?.loading && (
+                                <p className="px-2 text-xs text-red-500">
+                                    {departmentListState.error}{" "}
+                                    <button type="button" className="underline" onClick={() => dispatch(fetchDepartmentListData())}>Retry</button>
+                                </p>
+                            )}
+                            {!departmentListState?.loading && !departmentListState?.error && departmentList.length === 0 && (
+                                <p className="px-2 text-xs text-gray-500">No departments found. Add them in HR Templates.</p>
+                            )}
+                        </div>
                         {employeScreeningData?.DateHired != null && (
                             <InputField name="DateHired" label="Date Hired" register={register} isEditing={false} displayValue={employeScreeningData?.DateHired} />
                         )}
@@ -856,8 +913,24 @@ const EmployeeInterviewComponent = ({ isEditing, employeeAppId, userId, userRole
                 </div>
             </div>
 
-            {/* Criteria Tables Section */}
-            {criteriaTable.map((criteria, index) => (
+            {/* Criteria Tables Section: Faculty uses the faculty criteria table; NTF / Staff uses HR Head + Department Head */}
+            {isNonFaculty && (
+                <NtfInterviewSection
+                    data={ntfData}
+                    loading={ntfState?.loading}
+                    error={ntfState?.error}
+                    employeeAppId={employeeAppId}
+                    hrEditable={isEditing}
+                    hrRatings={ratings}
+                    onHrRatingChange={handleRatingChange}
+                    control={control}
+                    register={register}
+                    errors={errors}
+                    departmentHeadName={selectedDepartment?.DepartmentHeadName}
+                    onSaved={() => dispatch(fetchNtfCriteriaTableData(employeeAppId))}
+                />
+            )}
+            {!isNonFaculty && criteriaTable.map((criteria, index) => (
                 <div key={criteria.CriteriaId} className="bg-white rounded-lg shadow">
                     <div className="bg-gradient-to-r from-indigo-50 to-purple-50 px-4 py-2 border-b border-gray-200 rounded-t-lg">
                         <div className="flex items-center gap-2">
@@ -919,7 +992,32 @@ const EmployeeInterviewComponent = ({ isEditing, employeeAppId, userId, userRole
                                 </div>
                             )}
 
-                            {/* Recommendation and Remarks */}
+                            {/* Recommendation and Remarks: editable for HR's own criteria, read-only for the others */}
+                            {isEditing && Number(criteria.UserRoleId) === HR_INTERVIEW_ROLE_ID ? (
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                <RHFListbox
+                                    name="Recommendation"
+                                    control={control}
+                                    list={recommendationList}
+                                    label="Recommendation"
+                                    labelKey="RecommendationName"
+                                    isEditing={false}
+                                    divClassName=""
+                                    required
+                                    error={errors.Recommendation}
+                                />
+                                <div>
+                                    <label className="block mb-2 text-sm font-medium text-gray-900"><strong>Remarks</strong></label>
+                                    <textarea
+                                        {...register("Remarks", { maxLength: { value: 500, message: "Remarks must be at most 500 characters" } })}
+                                        rows={3}
+                                        maxLength={500}
+                                        placeholder="Enter remarks"
+                                        className="w-full mt-2 px-3 py-2 border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                                    />
+                                </div>
+                            </div>
+                            ) : (
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                                 <div>
                                     <label className="block text-sm font-medium text-gray-700 mb-1">
@@ -938,6 +1036,7 @@ const EmployeeInterviewComponent = ({ isEditing, employeeAppId, userId, userRole
                                     </div>
                                 </div>
                             </div>
+                            )}
                         </div>
                     </div>
                 </div>
@@ -955,12 +1054,19 @@ const EmployeeInterviewComponent = ({ isEditing, employeeAppId, userId, userRole
                                 criteriaTable[0] || {}
                             );
                             
-                            // Show button if last criteria has UserFullname (meaning it has data)
-                            return lastCriteria?.UserFullname && (
+                            // Faculty: the last criteria has an assigned user. NTF / Staff: the Department Head has rated.
+                            const readyForHiring = isNonFaculty
+                                ? (ntfData?.Criteria || []).some(c => c.DepartmentHead?.Recommendation)
+                                : Boolean(lastCriteria?.UserFullname);
+                            return readyForHiring && (
                                 <button
                                     type="button"
                                     className="px-6 py-2.5 bg-gradient-to-r from-blue-600 to-blue-700 hover:from-blue-700 hover:to-blue-800 text-white font-semibold rounded-lg shadow-md hover:shadow-lg transition-all duration-200 flex items-center gap-2"
-                                    onClick={() => setIsHiringModalOpen(true)}
+                                    onClick={() => {
+                                        // Start from the department assigned at the initial interview
+                                        setHiringData(prev => ({ ...prev, DepartmentId: prev.DepartmentId ?? savedDepChildId }));
+                                        setIsHiringModalOpen(true);
+                                    }}
                                 >
                                     <FaBriefcase className="text-sm" />
                                     <span>Proceed to Hiring</span>
@@ -996,13 +1102,22 @@ const EmployeeInterviewComponent = ({ isEditing, employeeAppId, userId, userRole
                         Success
                     </span>
                 }
-                body="Done saving the details. The next process will be in Iintial Interview"
+                body="Done saving the initial interview details."
                 buttons={[
                     {
                         label: "OK",
                         type: "green",
                         onClick: () => setIsSuccessModalOpen(false)
                     },
+                ]}
+            />
+            <ModalComponent
+                isOpen={errorModal.open}
+                onClose={() => setErrorModal({ open: false, message: "" })}
+                title={<span className="font-bold text-lg text-red-700">Error</span>}
+                body={errorModal.message}
+                buttons={[
+                    { label: "OK", type: "red", onClick: () => setErrorModal({ open: false, message: "" }) },
                 ]}
             />
             <ModalComponent

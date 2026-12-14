@@ -14,6 +14,8 @@ import {
     FETCH_UPDATE_EMPLOYEE_SCREENING_REQUEST, FETCH_UPDATE_EMPLOYEE_SCREENING_SUCCESS, FETCH_UPDATE_EMPLOYEE_SCREENING_FAILURE,
     FETCH_DEPARTMENT_TEMPLATE_REQUEST, FETCH_DEPARTMENT_TEMPLATE_SUCCESS, FETCH_DEPARTMENT_TEMPLATE_FAILURE,
     FETCH_DEPARTMENT_LIST_REQUEST, FETCH_DEPARTMENT_LIST_SUCCESS, FETCH_DEPARTMENT_LIST_FAILURE,
+    FETCH_NTF_CRITERIA_TABLE_REQUEST, FETCH_NTF_CRITERIA_TABLE_SUCCESS, FETCH_NTF_CRITERIA_TABLE_FAILURE,
+    SAVE_NTF_DEPARTMENT_HEAD_RATING_REQUEST, SAVE_NTF_DEPARTMENT_HEAD_RATING_SUCCESS, SAVE_NTF_DEPARTMENT_HEAD_RATING_FAILURE,
     FETCH_POSITION_TEMPLATE_REQUEST, FETCH_POSITION_TEMPLATE_SUCCESS, FETCH_POSITION_TEMPLATE_FAILURE,
     FETCH_GOLDEN_RANK_TEMPLATE_REQUEST, FETCH_GOLDEN_RANK_TEMPLATE_SUCCESS, FETCH_GOLDEN_RANK_TEMPLATE_FAILURE,
     FETCH_INSERT_HIRED_EMPLOYEE_REQUEST, FETCH_INSERT_HIRED_EMPLOYEE_SUCCESS, FETCH_INSERT_HIRED_EMPLOYEE_FAILURE,
@@ -73,6 +75,9 @@ const initialGeneralState = {
     updateEmployeeScreeningState: { ...initialState },
     departmentState: { ...initialState },
     departmentListState: { ...initialState },
+    // NTF / Staff interview
+    ntfCriteriaTableState: { loading: false, data: null, error: '' },
+    saveNtfDepartmentHeadRatingState: { loading: false, data: null, error: '' },
     positionState: { ...initialState },
     goldenRankState: { ...initialState },
     insertHiredEmployeeState: { ...initialState },
@@ -163,12 +168,13 @@ const hrReducer = (state = initialGeneralState, action) => {
         case FETCH_EMPLOYEE_APPLICATION_INFO_FAILURE:
             return { ...state, employeeInfoState: { loading: false, data: [], error: action.payload } };
 
+        // Saving the screening must not overwrite the applicant data in employeeInfoState
         case FETCH_INSERT_HIRING_PROCESS_REQUEST:
-            return { ...state, employeeInfoState: { loading: true, data: [], error: '' } };
+            return { ...state, insertHiringProcessState: { loading: true, data: [], error: '' } };
         case FETCH_INSERT_HIRING_PROCESS_SUCCESS:
-            return { ...state, employeeInfoState: { loading: false, data: action.payload, error: '' } };
+            return { ...state, insertHiringProcessState: { loading: false, data: action.payload, error: '' } };
         case FETCH_INSERT_HIRING_PROCESS_FAILURE:
-            return { ...state, employeeInfoState: { loading: false, data: [], error: action.payload } };
+            return { ...state, insertHiringProcessState: { loading: false, data: [], error: action.payload } };
 
         case FETCH_USER_ROLE_REQUEST:
             return { ...state, userRoleState: { loading: true, data: [], error: '' } };
@@ -251,6 +257,19 @@ const hrReducer = (state = initialGeneralState, action) => {
             return { ...state, departmentListState: { loading: false, data: action.payload, error: '' } };
         case FETCH_DEPARTMENT_LIST_FAILURE:
             return { ...state, departmentListState: { loading: false, data: [], error: action.payload } };
+        // Keep the previous data while reloading so the tables don't flash empty after a save
+        case FETCH_NTF_CRITERIA_TABLE_REQUEST:
+            return { ...state, ntfCriteriaTableState: { ...state.ntfCriteriaTableState, loading: true, error: '' } };
+        case FETCH_NTF_CRITERIA_TABLE_SUCCESS:
+            return { ...state, ntfCriteriaTableState: { loading: false, data: action.payload, error: '' } };
+        case FETCH_NTF_CRITERIA_TABLE_FAILURE:
+            return { ...state, ntfCriteriaTableState: { loading: false, data: null, error: action.payload } };
+        case SAVE_NTF_DEPARTMENT_HEAD_RATING_REQUEST:
+            return { ...state, saveNtfDepartmentHeadRatingState: { loading: true, data: null, error: '' } };
+        case SAVE_NTF_DEPARTMENT_HEAD_RATING_SUCCESS:
+            return { ...state, saveNtfDepartmentHeadRatingState: { loading: false, data: action.payload, error: '' } };
+        case SAVE_NTF_DEPARTMENT_HEAD_RATING_FAILURE:
+            return { ...state, saveNtfDepartmentHeadRatingState: { loading: false, data: null, error: action.payload } };
 
         case FETCH_POSITION_TEMPLATE_REQUEST:
             return { ...state, positionState: { loading: true, data: [], error: '' } };

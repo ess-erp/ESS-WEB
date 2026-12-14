@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import { useForm } from "react-hook-form";
 import { FaUser, FaClipboardCheck, FaBriefcase, FaCheckCircle } from 'react-icons/fa';
@@ -12,7 +12,6 @@ import {
 import {
     fetchEmployeeApplicationInfoData,
     fetchInsertHiringProcessData,
-    fetchDepartmentListData,
 } from "../../states/HumanResourcesState/Action";
 const EmployeeScreeningComponent = ({ isEditing, employeeAppId, userId }) => {
 
@@ -23,7 +22,6 @@ const EmployeeScreeningComponent = ({ isEditing, employeeAppId, userId }) => {
         reset,
         control,
         watch,
-        setValue,
         formState: { errors },
     } = useForm({
         mode: "onSubmit",
@@ -42,35 +40,17 @@ const EmployeeScreeningComponent = ({ isEditing, employeeAppId, userId }) => {
             NoOfYearMonth: "",
             Campus: null,
             EmployeeCategory: null,
-            Department: null,
         }
     });
 
     const employeeData = useSelector(state => state.hr.employeeInfoState?.data || {});
     const campusList = useSelector(state => state.online.campusState?.data || []);
-    const departmentListState = useSelector(state => state.hr.departmentListState);
-    // Label shows the template too, since department names can repeat across templates
-    const departmentList = useMemo(() => {
-        const rows = Array.isArray(departmentListState?.data) ? departmentListState.data : [];
-        return rows.map(d => ({
-            ...d,
-            DepartmentLabel: d.DepTempName ? `${d.DepartmentName} (${d.DepTempName})` : d.DepartmentName,
-        }));
-    }, [departmentListState?.data]);
 
     console.log(campusList);
     useEffect(() => {
         dispatch(fetchEmployeeApplicationInfoData(employeeAppId));
         dispatch(fetchCampusData());
-        dispatch(fetchDepartmentListData());
     }, [dispatch, employeeAppId]);
-
-    // Pre-select the department already saved for this employee (EmployeePositionsTable.DepChildId)
-    useEffect(() => {
-        if (!isEditing || !employeeData?.DepChildId || !departmentList.length) return;
-        const department = departmentList.find(d => d.DepChildId === employeeData.DepChildId);
-        if (department) setValue("Department", department);
-    }, [departmentList, employeeData?.DepChildId, isEditing, setValue]);
 
     useEffect(() => {
         if (!employeeData || !isEditing) return;
@@ -134,7 +114,6 @@ const EmployeeScreeningComponent = ({ isEditing, employeeAppId, userId }) => {
         const {
             Campus,
             EmployeeCategory,
-            Department,
             ...rest
         } = formData;
 
@@ -143,7 +122,6 @@ const EmployeeScreeningComponent = ({ isEditing, employeeAppId, userId }) => {
             CampusId: Campus?.CampusId,
             // EmployeeCategoryId: formData.EmployeeCategory?.EmployeeCategoryId,
             EmployeeCategory: EmployeeCategory?.EmployeeCategory,
-            DepChildId: Department?.DepChildId ?? null,
             CampusName: "",
             CreatedByUserId: userId,
         };
@@ -209,31 +187,6 @@ const EmployeeScreeningComponent = ({ isEditing, employeeAppId, userId }) => {
                             required
                             error={errors.EmployeeCategory}
                         />
-                        <div>
-                            <RHFListbox
-                                name="Department"
-                                control={control}
-                                list={departmentList}
-                                label="Department"
-                                labelKey="DepartmentLabel"
-                                isEditing={!isEditing}
-                                displayValue={departmentList.find(d => d.DepChildId === employeeData.DepChildId)?.DepartmentLabel || "—"}
-                                required
-                                error={errors.Department}
-                            />
-                            {departmentListState?.loading && (
-                                <p className="px-2 text-xs text-gray-500">Loading departments...</p>
-                            )}
-                            {departmentListState?.error && !departmentListState?.loading && (
-                                <p className="px-2 text-xs text-red-500">
-                                    {departmentListState.error}{" "}
-                                    <button type="button" className="underline" onClick={() => dispatch(fetchDepartmentListData())}>Retry</button>
-                                </p>
-                            )}
-                            {!departmentListState?.loading && !departmentListState?.error && departmentList.length === 0 && (
-                                <p className="px-2 text-xs text-gray-500">No departments found. Add them in HR Templates.</p>
-                            )}
-                        </div>
                     </div>
                 </div>
             </div>

@@ -65,6 +65,12 @@ import {
     FETCH_DEPARTMENT_LIST_REQUEST,
     FETCH_DEPARTMENT_LIST_SUCCESS,
     FETCH_DEPARTMENT_LIST_FAILURE,
+    FETCH_NTF_CRITERIA_TABLE_REQUEST,
+    FETCH_NTF_CRITERIA_TABLE_SUCCESS,
+    FETCH_NTF_CRITERIA_TABLE_FAILURE,
+    SAVE_NTF_DEPARTMENT_HEAD_RATING_REQUEST,
+    SAVE_NTF_DEPARTMENT_HEAD_RATING_SUCCESS,
+    SAVE_NTF_DEPARTMENT_HEAD_RATING_FAILURE,
     FETCH_POSITION_TEMPLATE_REQUEST,
     FETCH_POSITION_TEMPLATE_SUCCESS,
     FETCH_POSITION_TEMPLATE_FAILURE,
@@ -356,14 +362,15 @@ export const fetchEmployeeApplicationScreeningData = (employeeAppId) => async (d
         const url = `${baseUrl}/hr/get-employee-application-screening?employeeAppId=${employeeAppId}`;
 
         const response = await fetch(url, {
-            method: 'POST',
+            method: 'GET',
             headers: {
                 'Content-Type': 'application/json',
                 'Authorization': `Bearer ${token}`
             }
         });
 
-        const res = await response.json();
+        const res = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(res?.message || res?.Message || `HTTP error! status: ${response.status}`);
 
         dispatch(fetchEmployeeApplicationScreeningSuccess(res));
         return ({ ok: true, data: res.data });
@@ -387,14 +394,15 @@ export const fetchCriteriaTableData = (employeeAppId, page, pageSize) => async (
         const url = `${baseUrl}/hr/get-criteria-table?employeeAppId=${employeeAppId}&page=${page}&pageSize=${pageSize}`;
 
         const response = await fetch(url, {
-            method: 'POST',
+            method: 'GET',
             headers: {
                 'Content-Type': 'application/json',
                 'Authorization': `Bearer ${token}`
             },
         });
 
-        const res = await response.json();
+        const res = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(res?.message || res?.Message || `HTTP error! status: ${response.status}`);
 
         dispatch(fetchCriteriaTableSuccess(res));
         return { ok: true, data: res.data, totalRecords: res.totalRecords };
@@ -547,6 +555,62 @@ export const fetchDepartmentListData = () => async (dispatch) => {
     catch (error) {
         dispatch(fetchDepartmentListFailure(error.message));
         return ({ ok: false, error: error.message });
+    }
+};
+
+// ── NTF / Staff interview (HR Head + Department Head) ────────────────────────
+// GET hr/get-ntf-criteria-table?employeeAppId= -> { success, message, data: {
+//   EmployeeAppId, DepChildId, DepartmentName, ApplicantCategory, IsNonFaculty, DepartmentHeadEmployeeId,
+//   DepartmentHeadUserId, DepartmentHeadName, CanRateAsDepartmentHead,
+//   Criteria: [ { CriteriaId, CriteriaTempName, CriteriaChildTableDtos: [ { CriteriaChildId, CriteriaName } ],
+//                 HrHead / DepartmentHead: { AssignToUserId, RaterName, Recommendation, Remarks, DateRated,
+//                                            Ratings: { [CriteriaChildId]: "1".."4" } } } ] } }
+export const fetchNtfCriteriaTableRequest = () => ({ type: FETCH_NTF_CRITERIA_TABLE_REQUEST });
+export const fetchNtfCriteriaTableSuccess = (data) => ({ type: FETCH_NTF_CRITERIA_TABLE_SUCCESS, payload: data });
+export const fetchNtfCriteriaTableFailure = (error) => ({ type: FETCH_NTF_CRITERIA_TABLE_FAILURE, payload: error });
+
+export const fetchNtfCriteriaTableData = (employeeAppId) => async (dispatch) => {
+    dispatch(fetchNtfCriteriaTableRequest());
+    try {
+        const token = getToken();
+        const response = await fetch(`${baseUrl}/hr/get-ntf-criteria-table?employeeAppId=${encodeURIComponent(employeeAppId)}`, {
+            method: 'GET',
+            headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+        });
+        const res = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(res?.message || `HTTP error! status: ${response.status}`);
+        dispatch(fetchNtfCriteriaTableSuccess(res.data));
+        return { ok: true, data: res.data };
+    }
+    catch (error) {
+        dispatch(fetchNtfCriteriaTableFailure(error.message));
+        return { ok: false, error: error.message };
+    }
+};
+
+// POST hr/save-ntf-department-head-rating. payload: { EmployeeAppId, Recommendation, Remarks,
+//   CriteriaRatingDtos: [ { CriteriaId, CriteriaChildId, Rating } ] }. The rater is the logged-in user.
+export const saveNtfDepartmentHeadRatingRequest = () => ({ type: SAVE_NTF_DEPARTMENT_HEAD_RATING_REQUEST });
+export const saveNtfDepartmentHeadRatingSuccess = (data) => ({ type: SAVE_NTF_DEPARTMENT_HEAD_RATING_SUCCESS, payload: data });
+export const saveNtfDepartmentHeadRatingFailure = (error) => ({ type: SAVE_NTF_DEPARTMENT_HEAD_RATING_FAILURE, payload: error });
+
+export const saveNtfDepartmentHeadRatingData = (payload) => async (dispatch) => {
+    dispatch(saveNtfDepartmentHeadRatingRequest());
+    try {
+        const token = getToken();
+        const response = await fetch(`${baseUrl}/hr/save-ntf-department-head-rating`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+            body: JSON.stringify(payload),
+        });
+        const res = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(res?.message || `HTTP error! status: ${response.status}`);
+        dispatch(saveNtfDepartmentHeadRatingSuccess(res));
+        return { ok: true, message: res.message };
+    }
+    catch (error) {
+        dispatch(saveNtfDepartmentHeadRatingFailure(error.message));
+        return { ok: false, error: error.message };
     }
 };
 
@@ -1515,13 +1579,14 @@ export const fetchUpdateEmployeeScreeningData = (formData) => async (dispatch) =
             body: JSON.stringify(formData),
         });
 
-        const res = await response.json();
+        const res = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(res?.message || res?.Message || `HTTP error! status: ${response.status}`);
         dispatch(fetchUpdateEmployeeScreeningSuccess(res));
         return ({ ok: true, data: res.data });
     }
     catch (error) {
         dispatch(fetchUpdateEmployeeScreeningFailure(error.message));
-        return ({ ok: false, error })
+        return ({ ok: false, error: error.message })
     }
 };
 
