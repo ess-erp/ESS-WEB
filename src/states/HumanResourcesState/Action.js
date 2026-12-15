@@ -309,21 +309,25 @@ export const fetchUserRoleData = () => async (dispatch) => {
         const token = getToken();
         const url = `${baseUrl}/hr/get-user-role`;
 
+        // The API endpoint is [HttpGet]; a POST here returns 405 and the dropdown stays empty
         const response = await fetch(url, {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-                'Authorization': `Bearer ${token}`
-            },
+            method: 'GET',
+            headers: { 'Authorization': `Bearer ${token}` },
         });
+        if (!response.ok) {
+            const errorData = await response.json().catch(() => ({}));
+            throw new Error(errorData.message || `HTTP error! status: ${response.status}`);
+        }
 
+        // The API returns the role list itself (an array), not { data }
         const res = await response.json();
-        dispatch(fetchUserRoleSuccess(res));
-        return ({ ok: true, data: res.data });
+        const roles = Array.isArray(res) ? res : (res?.data || []);
+        dispatch(fetchUserRoleSuccess(roles));
+        return ({ ok: true, data: roles });
     }
     catch (error) {
         dispatch(fetchUserRoleFailure(error.message));
-        return ({ ok: false, error })
+        return ({ ok: false, error: error.message })
     }
 };
 
@@ -568,21 +572,23 @@ export const fetchDepartmentListData = () => async (dispatch) => {
 };
 
 // ── NTF / Staff interview (HR Head + Department Head) ────────────────────────
-// GET hr/get-ntf-criteria-table?employeeAppId= -> { success, message, data: {
+// GET hr/get-ntf-criteria-table?employeeAppId=&depChildId= -> { success, message, data: {
 //   EmployeeAppId, DepChildId, DepartmentName, ApplicantCategory, IsNonFaculty, DepartmentHeadEmployeeId,
 //   DepartmentHeadUserId, DepartmentHeadName, CanRateAsDepartmentHead,
-//   Criteria: [ { CriteriaId, CriteriaTempName, CriteriaChildTableDtos: [ { CriteriaChildId, CriteriaName } ],
-//                 HrHead / DepartmentHead: { AssignToUserId, RaterName, Recommendation, Remarks, DateRated,
-//                                            Ratings: { [CriteriaChildId]: "1".."4" } } } ] } }
+//   HrCriteria (HR Head templates) / DepartmentHeadCriteria (templates of the head's user roles):
+//     [ { CriteriaId, CriteriaTempName, CriteriaChildTableDtos: [ { CriteriaChildId, CriteriaName } ],
+//         Rating: { AssignToUserId, RaterName, Recommendation, Remarks, DateRated, Ratings: { [CriteriaChildId]: "1".."4" } } } ] } }
+// depChildId is optional: the department picked in the form before it is saved.
 export const fetchNtfCriteriaTableRequest = () => ({ type: FETCH_NTF_CRITERIA_TABLE_REQUEST });
 export const fetchNtfCriteriaTableSuccess = (data) => ({ type: FETCH_NTF_CRITERIA_TABLE_SUCCESS, payload: data });
 export const fetchNtfCriteriaTableFailure = (error) => ({ type: FETCH_NTF_CRITERIA_TABLE_FAILURE, payload: error });
 
-export const fetchNtfCriteriaTableData = (employeeAppId) => async (dispatch) => {
+export const fetchNtfCriteriaTableData = (employeeAppId, depChildId = null) => async (dispatch) => {
     dispatch(fetchNtfCriteriaTableRequest());
     try {
         const token = getToken();
-        const response = await fetch(`${baseUrl}/hr/get-ntf-criteria-table?employeeAppId=${encodeURIComponent(employeeAppId)}`, {
+        const depParam = depChildId ? `&depChildId=${encodeURIComponent(depChildId)}` : '';
+        const response = await fetch(`${baseUrl}/hr/get-ntf-criteria-table?employeeAppId=${encodeURIComponent(employeeAppId)}${depParam}`, {
             method: 'GET',
             headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
         });

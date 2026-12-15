@@ -137,8 +137,12 @@ const EmployeeInterviewComponent = ({ isEditing, employeeAppId, userId, userRole
     useEffect(() => {
         dispatch(fetchEmployeeApplicationInfoData(employeeAppId));
         dispatch(fetchEmployeeApplicationScreeningData(employeeAppId));
-        dispatch(fetchNtfCriteriaTableData(employeeAppId));
     }, [dispatch, employeeAppId]);
+    // NTF / Staff tables depend on the department: reload when HR picks another one (before it is saved)
+    const selectedDepChildId = selectedDepartment?.DepChildId ?? null;
+    useEffect(() => {
+        if (employeeAppId) dispatch(fetchNtfCriteriaTableData(employeeAppId, selectedDepChildId));
+    }, [dispatch, employeeAppId, selectedDepChildId]);
     console.log(employeeData);
     useEffect(() => {
         if (!employeeData || !isEditing) return;
@@ -336,23 +340,23 @@ const EmployeeInterviewComponent = ({ isEditing, employeeAppId, userId, userRole
 
     // NTF / Staff: HR's ratings are HR's own rating set (the Department Head's set is separate)
     useEffect(() => {
-        if (!isNonFaculty || !ntfData?.Criteria) return;
+        if (!isNonFaculty || !ntfData?.HrCriteria) return;
         const initialRatings = {};
-        ntfData.Criteria.forEach(c => Object.assign(initialRatings, c.HrHead?.Ratings || {}));
+        ntfData.HrCriteria.forEach(c => Object.assign(initialRatings, c.Rating?.Ratings || {}));
         setRatings(initialRatings);
     }, [isNonFaculty, ntfData]);
 
     // HR's own criteria: Faculty -> the Initial Interview templates of the faculty table;
-    // NTF / Staff -> the same HR Head templates from the NTF table, with HR's rating set
+    // NTF / Staff -> the HR Head templates from the NTF table, with HR's rating set
     const hrCriteria = useMemo(() => {
         if (isNonFaculty) {
-            return (ntfData?.Criteria || []).map(c => ({
+            return (ntfData?.HrCriteria || []).map(c => ({
                 CriteriaId: c.CriteriaId,
                 CriteriaTempName: c.CriteriaTempName,
                 UserRoleId: HR_INTERVIEW_ROLE_ID,
                 CriteriaChildTableDtos: c.CriteriaChildTableDtos || [],
-                Recommendation: c.HrHead?.Recommendation,
-                Remarks: c.HrHead?.Remarks,
+                Recommendation: c.Rating?.Recommendation,
+                Remarks: c.Rating?.Remarks,
             }));
         }
         return criteriaTable.filter(c => Number(c.UserRoleId) === HR_INTERVIEW_ROLE_ID);
@@ -636,7 +640,7 @@ const EmployeeInterviewComponent = ({ isEditing, employeeAppId, userId, userRole
         dispatch(fetchEmployeeApplicationInfoData(employeeAppId));
         dispatch(fetchEmployeeApplicationScreeningData(employeeAppId));
         dispatch(fetchCriteriaTableData(employeeAppId, criteriaTableCurrentPage, criteriaTableRowsPerPage));
-        dispatch(fetchNtfCriteriaTableData(employeeAppId));
+        dispatch(fetchNtfCriteriaTableData(employeeAppId, selectedDepChildId));
     };
 
     // Removed: fetchDepartmentTemplateData, fetchPositionTemplateData, fetchGoldenRankTemplateData, fetchDivisionData
@@ -928,7 +932,7 @@ const EmployeeInterviewComponent = ({ isEditing, employeeAppId, userId, userRole
                     errors={errors}
                     departmentHeadName={selectedDepartment?.DepartmentHeadName}
                     depChildId={selectedDepartment?.DepChildId ?? savedDepChildId}
-                    onSaved={() => dispatch(fetchNtfCriteriaTableData(employeeAppId))}
+                    onSaved={() => dispatch(fetchNtfCriteriaTableData(employeeAppId, selectedDepChildId))}
                 />
             )}
             {!isNonFaculty && criteriaTable.map((criteria, index) => (
@@ -1057,7 +1061,7 @@ const EmployeeInterviewComponent = ({ isEditing, employeeAppId, userId, userRole
                             
                             // Faculty: the last criteria has an assigned user. NTF / Staff: the Department Head has rated.
                             const readyForHiring = isNonFaculty
-                                ? (ntfData?.Criteria || []).some(c => c.DepartmentHead?.Recommendation)
+                                ? (ntfData?.DepartmentHeadCriteria || []).some(c => c.Rating?.Recommendation)
                                 : Boolean(lastCriteria?.UserFullname);
                             return readyForHiring && (
                                 <button

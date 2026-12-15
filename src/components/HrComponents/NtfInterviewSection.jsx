@@ -74,7 +74,7 @@ const RaterBadge = ({ label, set, fallbackName }) => (
 );
 
 /**
- * NTF / Staff interview: the HR Head and the Department Head rate the same criteria templates separately.
+ * NTF / Staff interview: HR rates the HR Head templates; the Department Head rates the templates assigned to their own user role.
  * - HR Head part uses the parent's form (Recommendation, Remarks) and ratings; it is saved by the parent's
  *   "Submit Interview" (hr/update-employee-screening).
  * - Department Head part is edited here and saved with hr/save-ntf-department-head-rating, only when the
@@ -97,7 +97,8 @@ const NtfInterviewSection = ({
 }) => {
     const dispatch = useDispatch();
     const saveState = useSelector((s) => s.hr.saveNtfDepartmentHeadRatingState);
-    const criteria = data?.Criteria || [];
+    const hrCriteria = data?.HrCriteria || [];             // HR Head templates, rated by HR
+    const headCriteria = data?.DepartmentHeadCriteria || []; // templates of the Department Head's user roles
     const canRateAsHead = Boolean(data?.CanRateAsDepartmentHead);
     const headName = data?.DepartmentHeadName || departmentHeadName;
 
@@ -140,9 +141,9 @@ const NtfInterviewSection = ({
     useEffect(() => {
         const merged = {};
         let saved = null;
-        criteria.forEach((c) => {
-            Object.assign(merged, c.DepartmentHead?.Ratings || {});
-            if (!saved && (c.DepartmentHead?.Recommendation || c.DepartmentHead?.Remarks)) saved = c.DepartmentHead;
+        headCriteria.forEach((c) => {
+            Object.assign(merged, c.Rating?.Ratings || {});
+            if (!saved && (c.Rating?.Recommendation || c.Rating?.Remarks)) saved = c.Rating;
         });
         setHeadRatings(merged);
         const rec = NTF_RECOMMENDATIONS.find((r) => r.RecommendationName === saved?.Recommendation);
@@ -151,8 +152,9 @@ const NtfInterviewSection = ({
     }, [data]); // eslint-disable-line react-hooks/exhaustive-deps
 
     const validateHead = () => {
+        if (!headCriteria.length) return "No criteria template is assigned to your user role. Ask HR to add one in HR Templates.";
         const missing = [];
-        criteria.forEach((c) => (c.CriteriaChildTableDtos || []).forEach((i) => {
+        headCriteria.forEach((c) => (c.CriteriaChildTableDtos || []).forEach((i) => {
             if (!headRatings[i.CriteriaChildId]) missing.push(i.CriteriaName);
         }));
         if (missing.length) return `Please rate every criteria. Missing: ${missing.join(", ")}`;
@@ -173,7 +175,7 @@ const NtfInterviewSection = ({
             EmployeeAppId: Number(employeeAppId),
             Recommendation: headRecommendation.value,
             Remarks: headRemarks.trim(),
-            CriteriaRatingDtos: criteria.flatMap((c) => (c.CriteriaChildTableDtos || []).map((i) => ({
+            CriteriaRatingDtos: headCriteria.flatMap((c) => (c.CriteriaChildTableDtos || []).map((i) => ({
                 CriteriaId: c.CriteriaId,
                 CriteriaChildId: i.CriteriaChildId,
                 Rating: String(headRatings[i.CriteriaChildId]),
@@ -192,100 +194,118 @@ const NtfInterviewSection = ({
 
     if (loading && !data) return <div className="bg-white rounded-lg shadow p-4 text-sm text-gray-500">Loading interview criteria...</div>;
     if (error) return <div className="bg-white rounded-lg shadow p-4 text-sm text-red-600">{error}</div>;
-    if (!criteria.length) {
-        return (
-            <div className="bg-white rounded-lg shadow p-4 text-sm text-gray-600">
-                No interview criteria template is set up for the HR Head. Add one in HR Templates (assigned to the HR Head role).
+    const sectionHeader = (title) => (
+        <div className="bg-gradient-to-r from-indigo-50 to-purple-50 px-4 py-2 border-b border-gray-200 rounded-t-lg">
+            <div className="flex items-center gap-2">
+                <div className="bg-indigo-600 p-1.5 rounded"><FaTable className="text-white text-sm" /></div>
+                <h2 className="text-base font-bold text-gray-800">{title}</h2>
             </div>
-        );
-    }
+        </div>
+    );
 
     return (
         <div className="space-y-4">
-            {criteria.map((c, index) => (
-                <div key={c.CriteriaId} className="bg-white rounded-lg shadow">
-                    <div className="bg-gradient-to-r from-indigo-50 to-purple-50 px-4 py-2 border-b border-gray-200 rounded-t-lg">
-                        <div className="flex items-center gap-2">
-                            <div className="bg-indigo-600 p-1.5 rounded"><FaTable className="text-white text-sm" /></div>
-                            <h2 className="text-base font-bold text-gray-800">{index + 1}. {c.CriteriaTempName} (NTF / Staff)</h2>
-                        </div>
-                    </div>
-                    <div className="p-4 space-y-6">
-                        {/* HR Head */}
-                        <div>
-                            <h3 className="text-sm font-bold text-gray-800 mb-2">HR Head Rating</h3>
-                            <RaterBadge label="Rated by" set={c.HrHead} />
-                            <RatingTable
-                                items={c.CriteriaChildTableDtos || []}
-                                ratings={hrRatings}
-                                onChange={onHrRatingChange}
-                                editable={hrEditable}
-                                groupKey={`hr-${c.CriteriaId}`}
-                            />
-                            {hrEditable && index === 0 ? (
-                                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-4">
-                                    <RHFListbox
-                                        name="Recommendation"
-                                        control={control}
-                                        list={NTF_RECOMMENDATIONS}
-                                        label="Recommendation"
-                                        labelKey="RecommendationName"
-                                        isEditing={false}
-                                        divClassName=""
-                                        required
-                                        error={errors?.Recommendation}
+            {/* HR Head: the HR Head templates, saved by the parent's "Submit Interview" */}
+            {!hrCriteria.length ? (
+                <div className="bg-white rounded-lg shadow p-4 text-sm text-gray-600">
+                    No interview criteria template is set up for the HR Head. Add one in HR Templates (assigned to the HR Head role).
+                </div>
+            ) : hrCriteria.map((c, index) => (
+                <div key={`hr-${c.CriteriaId}`} className="bg-white rounded-lg shadow">
+                    {sectionHeader(`${index + 1}. ${c.CriteriaTempName} (HR Head)`)}
+                    <div className="p-4">
+                        <RaterBadge label="Rated by" set={c.Rating} />
+                        <RatingTable
+                            items={c.CriteriaChildTableDtos || []}
+                            ratings={hrRatings}
+                            onChange={onHrRatingChange}
+                            editable={hrEditable}
+                            groupKey={`hr-${c.CriteriaId}`}
+                        />
+                        {hrEditable && index === 0 ? (
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-4">
+                                <RHFListbox
+                                    name="Recommendation"
+                                    control={control}
+                                    list={NTF_RECOMMENDATIONS}
+                                    label="Recommendation"
+                                    labelKey="RecommendationName"
+                                    isEditing={false}
+                                    divClassName=""
+                                    required
+                                    error={errors?.Recommendation}
+                                />
+                                <div>
+                                    <label className="block mb-2 text-sm font-medium text-gray-900"><strong>Remarks</strong></label>
+                                    <textarea
+                                        {...register("Remarks")}
+                                        rows={3}
+                                        maxLength={500}
+                                        placeholder="Enter remarks"
+                                        className="w-full mt-2 px-3 py-2 border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
                                     />
-                                    <div>
-                                        <label className="block mb-2 text-sm font-medium text-gray-900"><strong>Remarks</strong></label>
-                                        <textarea
-                                            {...register("Remarks")}
-                                            rows={3}
-                                            maxLength={500}
-                                            placeholder="Enter remarks"
-                                            className="w-full mt-2 px-3 py-2 border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-                                        />
-                                    </div>
                                 </div>
-                            ) : (
-                                <ReadOnlyResult set={c.HrHead} />
-                            )}
-                        </div>
+                            </div>
+                        ) : (
+                            <ReadOnlyResult set={c.Rating} />
+                        )}
+                    </div>
+                </div>
+            ))}
 
-                        {/* Department Head */}
-                        <div>
-                            <h3 className="text-sm font-bold text-gray-800 mb-2 flex items-center gap-2">
-                                <FaUserTie className="text-indigo-600" /> Department Head Rating
-                            </h3>
-                            <RaterBadge label="Department Head" set={c.DepartmentHead} fallbackName={headName || "No Department Head assigned"} />
-                            {hrEditable && index === 0 && (
-                                <div className="mb-3 flex flex-col md:flex-row md:items-end gap-2">
-                                    <div className="w-full md:w-96">
-                                        <SearchableSelect
-                                            label="Assign next interviewer"
-                                            options={employeeOptions}
-                                            value={assignee}
-                                            onChange={setAssignee}
-                                            placeholder="Search employee"
-                                        />
-                                    </div>
-                                    <button
-                                        type="button"
-                                        onClick={handleAssign}
-                                        disabled={!assignee || assigning}
-                                        className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold rounded-lg disabled:opacity-60"
-                                    >
-                                        {assigning ? "Assigning..." : "Assign"}
-                                    </button>
+            {/* Department Head: the templates assigned to the head's user roles (e.g. SRU Head) */}
+            <div className="bg-white rounded-lg shadow">
+                <div className="bg-gradient-to-r from-indigo-50 to-purple-50 px-4 py-2 border-b border-gray-200 rounded-t-lg">
+                    <div className="flex items-center gap-2">
+                        <div className="bg-indigo-600 p-1.5 rounded"><FaUserTie className="text-white text-sm" /></div>
+                        <h2 className="text-base font-bold text-gray-800">
+                            Department Head Rating{data?.DepartmentName ? ` (${data.DepartmentName})` : ""}
+                        </h2>
+                    </div>
+                </div>
+                <div className="p-4 space-y-6">
+                    <div>
+                        <RaterBadge label="Department Head" set={headCriteria[0]?.Rating} fallbackName={headName || "No Department Head assigned"} />
+                        {hrEditable && (
+                            <div className="flex flex-col md:flex-row md:items-end gap-2">
+                                <div className="w-full md:w-96">
+                                    <SearchableSelect
+                                        label="Assign next interviewer"
+                                        options={employeeOptions}
+                                        value={assignee}
+                                        onChange={setAssignee}
+                                        placeholder="Search employee"
+                                    />
                                 </div>
-                            )}
+                                <button
+                                    type="button"
+                                    onClick={handleAssign}
+                                    disabled={!assignee || assigning}
+                                    className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold rounded-lg disabled:opacity-60"
+                                >
+                                    {assigning ? "Assigning..." : "Assign"}
+                                </button>
+                            </div>
+                        )}
+                    </div>
+
+                    {!headCriteria.length ? (
+                        <p className="text-sm text-gray-600">
+                            {headName
+                                ? "No criteria template is assigned to the Department Head's user role. Add one in HR Templates (Assign to that role)."
+                                : "Assign a Department Head to show their criteria template."}
+                        </p>
+                    ) : headCriteria.map((c, index) => (
+                        <div key={`head-${c.CriteriaId}`} className={index > 0 ? "border-t border-gray-200 pt-6" : ""}>
+                            <h3 className="text-sm font-bold text-gray-800 mb-2">{index + 1}. {c.CriteriaTempName}</h3>
                             <RatingTable
                                 items={c.CriteriaChildTableDtos || []}
-                                ratings={canRateAsHead ? headRatings : (c.DepartmentHead?.Ratings || {})}
+                                ratings={canRateAsHead ? headRatings : (c.Rating?.Ratings || {})}
                                 onChange={(id, v) => setHeadRatings((p) => ({ ...p, [id]: v }))}
                                 editable={canRateAsHead}
                                 groupKey={`head-${c.CriteriaId}`}
                             />
-                            {canRateAsHead && index === 0 ? (
+                            {index === headCriteria.length - 1 && (canRateAsHead ? (
                                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-4">
                                     <SearchableSelect
                                         label="Recommendation"
@@ -309,14 +329,13 @@ const NtfInterviewSection = ({
                                     </div>
                                 </div>
                             ) : (
-                                <ReadOnlyResult set={c.DepartmentHead} />
-                            )}
+                                <ReadOnlyResult set={c.Rating} />
+                            ))}
                         </div>
-                    </div>
+                    ))}
                 </div>
-            ))}
-
-            {canRateAsHead && (
+            </div>
+            {canRateAsHead && headCriteria.length > 0 && (
                 <div className="flex justify-end">
                     <button
                         type="button"
