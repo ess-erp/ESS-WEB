@@ -1,10 +1,16 @@
 import { useState, useEffect } from "react";
 import AppRoutes from "./routes/AppRoutes";
 import SignalRListener from "./GlobalFunction/SignalRListener";
+import { refreshUserSession } from "./utils/authUtils";
 
 function App() {
   const [userId, setUserId] = useState(null);
   const [userRole, setUserRole] = useState(null);
+  // On page load, confirm the HttpOnly login cookie is still valid and refresh the local profile copy.
+  // A 401 clears the copy and sends the user to the login page (services/apiFetch.js).
+  useEffect(() => {
+    if (localStorage.getItem("userData")) refreshUserSession();
+  }, []);
 
   // Monitor localStorage for user changes
   useEffect(() => {

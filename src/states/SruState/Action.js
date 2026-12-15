@@ -964,3 +964,89 @@ export const uploadStudentDocumentData = (docTempChildId, studentId, userId, fil
         return { ok: false, error };
     }
 };
+
+// ============================================================================
+// ARC Releasing (plain async helpers: PDFs/exports are blobs, the page keeps its own state)
+// ============================================================================
+const arcErrorMessage = async (response, fallback) => {
+    const errorData = await response.json().catch(() => ({}));
+    return errorData.message || `${fallback} (status ${response.status}).`;
+};
+const arcFileName = (response, fallback) => {
+    const disposition = response.headers.get('Content-Disposition') || '';
+    const match = disposition.match(/filename\*?=(?:UTF-8'')?"?([^";]+)"?/i);
+    return match ? decodeURIComponent(match[1]) : fallback;
+};
+const arcQuery = (params) => {
+    const qs = new URLSearchParams();
+    Object.entries(params).forEach(([k, v]) => {
+        if (v !== undefined && v !== null && v !== '') qs.append(k, String(v));
+    });
+    return qs.toString();
+};
+// School years, sections of the school year and grading periods. calendarId empty = active school year.
+export const fetchArcFilters = async (calendarId = '') => {
+    try {
+        const response = await fetch(`${baseUrl}/sru/get-arc-filters?${arcQuery({ calendarId })}`, { method: 'GET' });
+        if (!response.ok) throw new Error(await arcErrorMessage(response, 'Could not load the filters'));
+        const res = await response.json();
+        return { ok: true, data: res.data };
+    } catch (error) {
+        return { ok: false, error: error.message };
+    }
+};
+// Students of a section with grade status and release state
+export const fetchArcList = async ({ calendarId, sectionId, term, search = '', page = 1, pageSize = 10 }) => {
+    try {
+        const response = await fetch(`${baseUrl}/sru/get-arc-list?${arcQuery({ calendarId, sectionId, term, search, page, pageSize })}`, { method: 'GET' });
+        if (!response.ok) throw new Error(await arcErrorMessage(response, 'Could not load the ARC list'));
+        const res = await response.json();
+        return {
+            ok: true,
+            data: res.data || [],
+            totalRecords: res.totalRecords || 0,
+            studentCount: res.studentCount || 0,
+            releasedCount: res.releasedCount || 0,
+            notReleasedCount: res.notReleasedCount || 0,
+        };
+    } catch (error) {
+        return { ok: false, error: error.message };
+    }
+};
+export const fetchArcPdf = async ({ studentId, calendarId, term, download = false }) => {
+    try {
+        const response = await fetch(`${baseUrl}/sru/arc-pdf/${studentId}?${arcQuery({ calendarId, term, download })}`, { method: 'GET' });
+        if (!response.ok) throw new Error(await arcErrorMessage(response, 'Could not load the ARC'));
+        const blob = await response.blob();
+        return { ok: true, blob, fileName: arcFileName(response, `ARC-${studentId}-${term}.pdf`) };
+    } catch (error) {
+        return { ok: false, error: error.message };
+    }
+};
+// format: 'excel' | 'pdf'. Exports the whole filtered list (no paging).
+export const exportArcList = async ({ calendarId, sectionId, term, search = '', format }) => {
+    try {
+        const response = await fetch(`${baseUrl}/sru/export-arc-list?${arcQuery({ calendarId, sectionId, term, search, format })}`, { method: 'GET' });
+        if (!response.ok) throw new Error(await arcErrorMessage(response, 'Could not export the list'));
+        const blob = await response.blob();
+        return { ok: true, blob, fileName: arcFileName(response, `ARC-Release.${format === 'pdf' ? 'pdf' : 'xlsx'}`) };
+    } catch (error) {
+        return { ok: false, error: error.message };
+    }
+};
+// Releases the ARC of every student listed in the section. Already released students are skipped.
+export const releaseArc = async ({ calendarId, sectionId, term }) => {
+    try {
+        const token = getToken();
+        const response = await fetch(`${baseUrl}/sru/release-arc`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+            body: JSON.stringify({ CalendarId: calendarId, SectionId: sectionId, Term: term }),
+        });
+        if (!response.ok) throw new Error(await arcErrorMessage(response, 'Could not release the ARC'));
+        const res = await response.json();
+        return { ok: true, releasedCount: res.releasedCount || 0, alreadyReleasedCount: res.alreadyReleasedCount || 0 };
+    } catch (error) {
+        return { ok: false, error: error.message };
+    }
+};

@@ -1,23 +1,26 @@
 /**
  * Authentication Utilities
- * Handle JWT decoding and user data storage for multi-role support
+ *
+ * The login JWT is only in an HttpOnly cookie set by ESS-API (JavaScript cannot read it).
+ * After login and on page load the app calls GET /auth/me, which returns the token's claims,
+ * and keeps a non-secret profile copy (name, roles, UserId, exp) in localStorage "userData"
+ * for the UI. The API never trusts that copy: it reads the user from the cookie's JWT.
  */
 
-import { jwtDecode } from "jwt-decode";
-import { normalizeRoles, extractUserRoles } from './roleUtils';
+import { extractUserRoles, ROLE_IDS } from './roleUtils';
+
+const baseUrl = import.meta.env.VITE_BASE_URL;
+const SESSION_KEY = 'userData';
 
 /**
- * Decode JWT token and extract user data with roles
- * @param {string} token - JWT token
- * @returns {Object|null} - Decoded user data with roles or null
+ * Build the user data object (same shape as before) from the JWT claims returned by GET /auth/me
+ * @param {Object} decoded - claims: UserId, Email, Fname, ..., role (string or array), exp, iat
+ * @returns {Object|null} - User data with role IDs or null
  */
-export const decodeUserToken = (token) => {
-  if (!token) return null;
+export const buildUserFromClaims = (decoded) => {
+  if (!decoded) return null;
   
   try {
-    const decoded = jwtDecode(token);
-    
-    console.log('🔍 Decoded JWT token:', decoded);
     
     // Extract role claims from JWT (backend sends ClaimTypes.Role for each role)
     const roleClaims = [];
@@ -41,7 +44,6 @@ export const decodeUserToken = (token) => {
       }
     }
     
-    console.log('🎭 Extracted role claims:', roleClaims);
     
     // Map role names to role IDs (based on UserRoleTable)
     const roleNameToIdMap = {
@@ -67,6 +69,9 @@ export const decodeUserToken = (token) => {
       'purchasing': 19,
       'super-admin': 20,
       'account-payable': 21,
+      'purchasing-head': ROLE_IDS.PURCHASING_HEAD,
+      'finance-head': ROLE_IDS.FINANCE_HEAD,
+      'tsg-officer': ROLE_IDS.TSG_OFFICER,
       
       // Aliases and variations (for flexibility)
       'Admission': 1,
@@ -109,7 +114,11 @@ export const decodeUserToken = (token) => {
       'Purchasing Staff': 19,
       'Super Admin': 20,
       'SuperAdmin': 20,
-      'Account Payable': 21
+      'Account Payable': 21,
+      'Purchasing Head': ROLE_IDS.PURCHASING_HEAD,
+      'Finance Head': ROLE_IDS.FINANCE_HEAD,
+      'Tsg Officer': ROLE_IDS.TSG_OFFICER,
+      'TSG Officer': ROLE_IDS.TSG_OFFICER
     };
     
     // Convert role names to IDs
@@ -134,7 +143,6 @@ export const decodeUserToken = (token) => {
       })
       .filter(id => id !== undefined);
     
-    console.log('🔢 Mapped role IDs:', roleIds);
     
     // Build user data object
     const userData = {
@@ -154,37 +162,44 @@ export const decodeUserToken = (token) => {
       iat: decoded.iat, // Token issued at
     };
     
-    console.log('✅ Decoded user data:', {
-      userId: userData.UserId,
-      userRoleId: userData.UserRoleId,
-      roles: userData.roles,
-      roleNames: userData.roleNames
-    });
-    
     return userData;
   } catch (error) {
-    console.error('❌ Error decoding JWT token:', error);
+    console.error('Error reading the session claims:', error);
     return null;
   }
 };
 
 /**
- * Store user data in localStorage with token
- * @param {string} token - JWT token
- * @param {Object} userData - User data from login response
+ * Ask the API who is logged in (reads the HttpOnly cookie). Returns the claims, or null when there is
+ * no valid session (401) or the API cannot be reached.
  */
-export const storeUserSession = (token, userData) => {
-  if (!token) {
-    console.error('No token provided to storeUserSession');
-    return;
+export const fetchSessionClaims = async () => {
+  try {
+    const response = await fetch(`${baseUrl}/auth/me`, { method: 'GET', credentials: 'include' });
+    if (!response.ok) return null;
+    return await response.json();
+  } catch (error) {
+    console.error('Could not check the session:', error);
+    return null;
+  }
+};
+
+/**
+ * Store the non-secret user profile in localStorage (the token itself stays in the HttpOnly cookie)
+ * @param {Object} userData - User data from the login response
+ * @param {Object} claims - JWT claims from GET /auth/me
+ */
+export const storeUserSession = (userData, claims) => {
+  if (!claims) {
+    console.error('No session claims provided to storeUserSession');
+    return null;
   }
   
   try {
-    // Store token
-    localStorage.setItem('token', token);
+    localStorage.removeItem('token'); // left over from the old localStorage token
     
-    // Decode token to get all claims including roles
-    const decodedData = decodeUserToken(token);
+    // All claims including roles
+    const decodedData = buildUserFromClaims(claims);
     
     // Determine primary role
     let primaryRoleId = null;
@@ -228,7 +243,7 @@ export const storeUserSession = (token, userData) => {
     };
     
     // Store merged user data
-    localStorage.setItem('userData', JSON.stringify(mergedData));
+    localStorage.setItem(SESSION_KEY, JSON.stringify(mergedData));
     
     console.log('User session stored:', {
       userId: mergedData.UserId,
@@ -250,7 +265,7 @@ export const storeUserSession = (token, userData) => {
  */
 export const getUserSession = () => {
   try {
-    const userData = localStorage.getItem('userData');
+    const userData = localStorage.getItem(SESSION_KEY);
     if (!userData) return null;
     
     const parsed = JSON.parse(userData);
@@ -268,49 +283,55 @@ export const getUserSession = () => {
 };
 
 /**
- * Check if token is expired
- * @param {string} token - JWT token
- * @returns {boolean} - True if expired
+ * Check whether the stored session has passed the JWT expiry (exp, seconds)
+ * @param {Object|null} session - user data from getUserSession()
+ * @returns {boolean} - True if missing or expired
  */
-export const isTokenExpired = (token) => {
-  if (!token) return true;
-  
-  try {
-    const decoded = jwtDecode(token);
-    const currentTime = Date.now() / 1000;
-    return decoded.exp < currentTime;
-  } catch (error) {
-    return true;
-  }
+export const isSessionExpired = (session) => {
+  if (!session?.exp) return true;
+  return session.exp < Date.now() / 1000;
 };
 
 /**
- * Clear user session (logout)
+ * Clear the local session copy (the cookie is removed by logout())
  */
 export const clearUserSession = () => {
-  localStorage.removeItem('token');
-  localStorage.removeItem('userData');
-  console.log('User session cleared');
+  localStorage.removeItem('token'); // left over from the old localStorage token
+  localStorage.removeItem(SESSION_KEY);
 };
 
 /**
- * Validate and refresh user session
+ * Log out: ask the API to delete the HttpOnly cookie, then clear the local copy
+ */
+export const logout = async () => {
+  try {
+    await fetch(`${baseUrl}/auth/logout`, { method: 'POST', credentials: 'include' });
+  } catch (error) {
+    console.error('Logout request failed:', error);
+  }
+  clearUserSession();
+};
+
+/**
+ * The stored session if it exists and has not expired, otherwise null (and the copy is cleared)
  * @returns {Object|null} - Valid user data or null
  */
 export const validateSession = () => {
-  const token = localStorage.getItem('token');
-  
-  if (!token) {
-    console.warn('No token found');
+  const session = getUserSession();
+  if (!session || isSessionExpired(session)) {
     clearUserSession();
     return null;
   }
-  
-  if (isTokenExpired(token)) {
-    console.warn('Token expired');
-    clearUserSession();
-    return null;
-  }
-  
-  return getUserSession();
+  return session;
+};
+
+/**
+ * Re-read the session from the API (cookie) and refresh the local copy. Returns the user data, or null
+ * when the session could not be read.
+ */
+export const refreshUserSession = async () => {
+  const claims = await fetchSessionClaims();
+  // No claims: a 401 already ended the session in services/apiFetch.js; a network error keeps the copy
+  if (!claims) return null;
+  return storeUserSession(getUserSession() ?? {}, claims);
 };

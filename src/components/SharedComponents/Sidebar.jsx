@@ -42,10 +42,12 @@ import TicketIcon from "../IconComponents/TicketIcon";
 import UserIconSolid from "../IconComponents/UserIconSolid";
 import DocumentIcon from "../IconComponents/DocumentIcon";
 import NotificationBell from "./NotificationBell";
-import { removeToken } from "../../services/tokenServices";
+import { logout } from "../../utils/authUtils";
 import { Link } from "react-router-dom";
 import { useSidebar } from "../../context/SidebarContext";
-import { extractUserRoles, hasAnyRole } from "../../utils/roleUtils";
+import { extractUserRoles, hasAnyRole, ROLE_IDS } from "../../utils/roleUtils";
+import { useDispatch, useSelector } from "react-redux";
+import { fetchDepartmentHeadStatusData } from "../../states/SharedState/Action";
 
 const Sidebar = () => {
   const { isCollapsed, toggleSidebar, openSubmenus, toggleSubmenu } = useSidebar();
@@ -61,6 +63,18 @@ const Sidebar = () => {
   const dropdownRef = useRef(null);
 
   const location = useLocation();
+  // RF Approval (final approval) is only for users assigned the Purchasing Head role, or Super Admin
+  const canApproveRf = extractUserRoles(user).some((r) => r === ROLE_IDS.PURCHASING_HEAD || r === 20);
+
+  // Department Head pages (applicant rating, leave approval) show only when the user heads a department
+  // (HrDepTempChildTable.DepartmentHeadId = the user's EmployeeId). Students and parents are never heads.
+  const dispatch = useDispatch();
+  const isEmployeeAccount = Boolean(user) && ![16, 17].includes(user?.UserRoleId);
+  const departmentHeadStatus = useSelector((s) => s.shared.departmentHeadStatusState?.data);
+  const isDepartmentHead = Boolean(departmentHeadStatus?.isDepartmentHead);
+  useEffect(() => {
+    if (isEmployeeAccount) dispatch(fetchDepartmentHeadStatusData());
+  }, [dispatch, isEmployeeAccount]);
 
   // Close dropdown when clicking outside
   useEffect(() => {
@@ -125,8 +139,8 @@ const Sidebar = () => {
       ]
       : []),
 
-    // Employee Portal - hide for Parents
-    ...(user?.UserRoleId !== 17
+    // Employee Portal - employee accounts only (hide for Students and Parents)
+    ...(![16, 17].includes(user?.UserRoleId)
       ? [
         {
           name: "Employee Portal",
@@ -145,6 +159,21 @@ const Sidebar = () => {
       ]
       : []),
 
+    // Department Head pages - only for users who head a department
+    ...(isEmployeeAccount && isDepartmentHead
+      ? [
+        {
+          name: "Applicant Rating",
+          icon: ClipboardList,
+          path: "/department-head/applicant-rating",
+        },
+        {
+          name: "Leave Approval",
+          icon: ClipboardList,
+          path: "/department-head/leave-approval",
+        },
+      ]
+      : []),
     // Profile - hide for Parents
     ...(user?.UserRoleId !== 17
       ? [
@@ -250,6 +279,11 @@ const Sidebar = () => {
       name: "Honor List Report",
       icon: CheckCircle,
       path: "/sru/honorlistreport",
+    },
+    {
+      name: "ARC Releasing",
+      icon: FileText,
+      path: "/sru/arc-releasing",
     },
     {
       name: "Student ID Form",
@@ -402,6 +436,11 @@ const Sidebar = () => {
       icon: UserIconSolid,
       path: "/sac/onlineapplication",
     },
+    {
+      name: "Requisition Approval",
+      icon: ClipboardList,
+      path: "/sac/requisition-approval",
+    },
     ...sharedMenu,
   ];
 
@@ -430,6 +469,11 @@ const Sidebar = () => {
       icon: UserIconSolid,
       path: "/principal/onlineapplication",
     },
+    {
+      name: "Requisition Approval",
+      icon: ClipboardList,
+      path: "/principal/requisition-approval",
+    },
     ...sharedMenu,
   ];
 
@@ -449,6 +493,34 @@ const Sidebar = () => {
       icon: UserRoundPlus,
       path: "/parent/listofstudent",
     },
+    {
+      name: "Online Payment",
+      icon: CreditCardIcon,
+      path: "/parent/onlinepayment",
+    },
+    {
+      name: "Report Card",
+      icon: FileText,
+      path: "/parent/report-card",
+    },
+    ...sharedMenu,
+  ];
+  const studentMenu = [
+    {
+      name: "Dashboard",
+      icon: DashboardIcon,
+      path: "/student/dashboard",
+    },
+    {
+      name: "Class Schedule",
+      icon: ClipboardList,
+      path: "/student/class-schedule",
+    },
+    {
+      name: "Report Card",
+      icon: FileText,
+      path: "/student/report-card",
+    },
     ...sharedMenu,
   ];
 
@@ -467,6 +539,11 @@ const Sidebar = () => {
       name: "Encoding of Grades/Club",
       icon: User,
       path: "/teacher/encodingofgradeorclub",
+    },
+    {
+      name: "Request Form",
+      icon: FileText,
+      path: "/teacher/request-form",
     },
     ...sharedMenu,
   ];
@@ -529,12 +606,22 @@ const Sidebar = () => {
     ...sharedMenu,
   ];
 
-  const requisitionApprovalMenu = [
-    {
-      name: "Requisition Approval",
-      icon: ClipboardList,
-      path: "/purchasing/requisition-approval",
-    },
+  // Finance Head: final RF approval (the Purchasing Head approves from the Purchasing module)
+  const financeHeadMenu = [
+    { name: "Dashboard", icon: DashboardIcon, path: "/finance-head/dashboard" },
+    { name: "Requisition Approval", icon: ClipboardList, path: "/finance-head/requisition-approval" },
+    ...sharedMenu,
+  ];
+  // TSG Officer: Ticketing only, no Super Admin modules (the shared "Tickets" link is merged once)
+  const tsgMenu = [
+    { name: "Tickets", icon: TicketIcon, path: "/ticketing" },
+    ...sharedMenu,
+  ];
+  // Accounts with no role (or no module of their own): announcements Dashboard and Employee Portal.
+  // Profile is in the user menu at the bottom of the sidebar.
+  const noRoleMenu = [
+    { name: "Dashboard", icon: DashboardIcon, path: "/home" },
+    ...sharedMenu.filter((item) => item.name === "Employee Portal"),
   ];
 
   const purchasingMenu = [
@@ -554,10 +641,19 @@ const Sidebar = () => {
       path: "/purchasing/requestform",
     },
     {
-      name: "Requisition Approval",
+      name: "RF Validation",
       icon: ClipboardList,
-      path: "/purchasing/requisition-approval",
+      path: "/purchasing/rf-validation",
     },
+    ...(canApproveRf
+      ? [
+        {
+          name: "RF Approval",
+          icon: ClipboardList,
+          path: "/purchasing/rf-approval",
+        },
+      ]
+      : []),
     {
       name: "Purchase Order",
       icon: Package,
@@ -689,6 +785,10 @@ const Sidebar = () => {
         {
           name: "Honor List Report",
           path: "/sru/honorlistreport",
+        },
+        {
+          name: "ARC Releasing",
+          path: "/sru/arc-releasing",
         },
         {
           name: "Grade Report Template",
@@ -851,8 +951,30 @@ const Sidebar = () => {
           path: "/purchasing/supplier",
         },
         {
+          name: "RF Validation",
+          path: "/purchasing/rf-validation",
+        },
+        {
+          name: "RF Approval",
+          path: "/purchasing/rf-approval",
+        },
+        {
           name: "RF No. Series",
           path: "/purchasing/rf-number-series",
+        },
+      ],
+    },
+    {
+      name: "Finance Head",
+      icon: ClipboardList,
+      children: [
+        {
+          name: "Dashboard",
+          path: "/finance-head/dashboard",
+        },
+        {
+          name: "Requisition Approval",
+          path: "/finance-head/requisition-approval",
         },
       ],
     },
@@ -864,6 +986,10 @@ const Sidebar = () => {
           name: "Employee Online Application",
           path: "/sac/onlineapplication",
         },
+        {
+          name: "Requisition Approval",
+          path: "/sac/requisition-approval",
+        },
       ],
     },
     {
@@ -873,6 +999,20 @@ const Sidebar = () => {
         {
           name: "Employee Online Application",
           path: "/principal/onlineapplication",
+        },
+        {
+          name: "Requisition Approval",
+          path: "/principal/requisition-approval",
+        },
+      ],
+    },
+    {
+      name: "Teacher",
+      icon: FileText,
+      children: [
+        {
+          name: "Request Form",
+          path: "/teacher/request-form",
         },
       ],
     },
@@ -904,17 +1044,21 @@ const Sidebar = () => {
     6: academicMenu,
     7: hrMenu,
     8: hrTimeMenu,
-    10: [...hrAdminMenu, ...requisitionApprovalMenu],
+    10: [...hrAdminMenu],
     11: sacMenu,
     12: apMenu,
     13: principalMenu,
     14: adviserMenu,
     15: adviserMenu,
+    16: studentMenu,
     17: parentMenu,
     18: accountingMenu, // Account Receivable
     19: purchasingMenu,
     20: superAdminMenu,
     21: accountingMenu, // Account Payable: same screens; the API scopes the data by role
+    [ROLE_IDS.PURCHASING_HEAD]: purchasingMenu, // same modules; RF Approval shows through canApproveRf
+    [ROLE_IDS.FINANCE_HEAD]: financeHeadMenu,
+    [ROLE_IDS.TSG_OFFICER]: tsgMenu,
   };
 
 
@@ -929,11 +1073,16 @@ const Sidebar = () => {
     // Extract roles using utility function (supports both legacy and new format)
     const userRoles = extractUserRoles(userData);
     
-    if (userRoles.length === 0) return [];
+    if (userRoles.length === 0) return noRoleMenu;
 
-    const mergedMenus = userRoles.flatMap(
+    // Super Admin already has every module grouped in its own menu; merging the menus of other roles
+    // on the same account only adds loose items (e.g. another Dashboard) after the shared links
+    const menuRoles = userRoles.includes(20) ? [20] : userRoles;
+    const roleItems = menuRoles.flatMap(
       (role) => roleMenus[role] || []
     );
+    // Roles without a menu of their own (e.g. sru-head) get the same menu as an account with no role
+    const mergedMenus = roleItems.length > 0 ? roleItems : noRoleMenu;
 
     const uniqueMenus = [];
     const seen = new Set();
@@ -995,8 +1144,8 @@ const Sidebar = () => {
   /* =========================================================
       LOGOUT
   ========================================================= */
-  const handleLogout = () => {
-    removeToken();
+  const handleLogout = async () => {
+    await logout(); // the API deletes the HttpOnly login cookie
 
     setTimeout(() => {
       // navigate("/");

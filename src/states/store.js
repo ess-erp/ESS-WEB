@@ -18,6 +18,7 @@ import accountingReducer from './AccountingState/Reducer';
 import purchasingReducer from './PurchasingState/Reducer';
 import financeReducer from './FinanceState/Reducer';
 import sharedReducer from './SharedState/Reducer';
+import studentReducer from './StudentState/Reducer';
 import superAdminReducer from './SuperAdminState/Reducer';
 
 const rootReducer = combineReducers({
@@ -39,6 +40,7 @@ const rootReducer = combineReducers({
   purchasing: purchasingReducer,
   finance: financeReducer,
   shared: sharedReducer,
+  student: studentReducer,
   superAdmin: superAdminReducer,
 });
 

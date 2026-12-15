@@ -1,5 +1,6 @@
 import {
     FETCH_EMPLOYEE_ONLINE_APP_REQUEST, FETCH_EMPLOYEE_ONLINE_APP_SUCCESS, FETCH_EMPLOYEE_ONLINE_APP_FAILURE,
+    FETCH_EMPLOYEE_ONLINE_APP_COUNTS_REQUEST, FETCH_EMPLOYEE_ONLINE_APP_COUNTS_SUCCESS, FETCH_EMPLOYEE_ONLINE_APP_COUNTS_FAILURE,
     FETCH_EMPLOYEE_APPLICATION_INFO_REQUEST, FETCH_EMPLOYEE_APPLICATION_INFO_SUCCESS, FETCH_EMPLOYEE_APPLICATION_INFO_FAILURE,
     FETCH_INSERT_HIRING_PROCESS_REQUEST, FETCH_INSERT_HIRING_PROCESS_SUCCESS, FETCH_INSERT_HIRING_PROCESS_FAILURE,
     FETCH_USER_ROLE_REQUEST, FETCH_USER_ROLE_SUCCESS, FETCH_USER_ROLE_FAILURE,
@@ -53,6 +54,10 @@ import {
     FETCH_PAYROLL_DETAILS_REQUEST, FETCH_PAYROLL_DETAILS_SUCCESS, FETCH_PAYROLL_DETAILS_FAILURE,
     FINALIZE_PAYROLL_REQUEST, FINALIZE_PAYROLL_SUCCESS, FINALIZE_PAYROLL_FAILURE,
     SUBMIT_PAYROLL_FOR_APPROVAL_REQUEST, SUBMIT_PAYROLL_FOR_APPROVAL_SUCCESS, SUBMIT_PAYROLL_FOR_APPROVAL_FAILURE,
+    FETCH_WORK_SCHEDULES_REQUEST, FETCH_WORK_SCHEDULES_SUCCESS, FETCH_WORK_SCHEDULES_FAILURE,
+    FETCH_WORK_SCHEDULE_POSITIONS_REQUEST, FETCH_WORK_SCHEDULE_POSITIONS_SUCCESS, FETCH_WORK_SCHEDULE_POSITIONS_FAILURE,
+    SAVE_WORK_SCHEDULE_REQUEST, SAVE_WORK_SCHEDULE_SUCCESS, SAVE_WORK_SCHEDULE_FAILURE,
+    SET_WORK_SCHEDULE_STATUS_REQUEST, SET_WORK_SCHEDULE_STATUS_SUCCESS, SET_WORK_SCHEDULE_STATUS_FAILURE,
 } from "./ActionType";
 
 const initialState = {
@@ -64,6 +69,7 @@ const initialState = {
 
 const initialGeneralState = {
     employeeOnlineState: { ...initialState },
+    employeeOnlineCountsState: { loading: false, data: { pending: null, hired: null }, error: '' },
     employeeInfoState: { ...initialState },
     insertHiringProcessState: { ...initialState },
     userRoleState: { ...initialState },
@@ -155,6 +161,11 @@ const initialGeneralState = {
     
     // Employee Leave Balance (for leave filing workflow)
     employeeLeaveBalanceState: { loading: false, data: null, error: '' },
+    // Work Schedule templates (HR Templates page)
+    workSchedulesState: { loading: false, data: [], error: '', totalRecords: 0 },
+    workSchedulePositionsState: { loading: false, data: [], error: '' },
+    saveWorkScheduleState: { loading: false, data: null, error: '' },
+    workScheduleStatusState: { loading: false, data: null, error: '' },
 };
 
 const hrReducer = (state = initialGeneralState, action) => {
@@ -165,6 +176,12 @@ const hrReducer = (state = initialGeneralState, action) => {
             return { ...state, employeeOnlineState: { loading: true, data: [], error: '' } };
         case FETCH_EMPLOYEE_ONLINE_APP_SUCCESS:
             return { ...state, employeeOnlineState: { loading: false, data: action.payload, error: '' } };
+        case FETCH_EMPLOYEE_ONLINE_APP_COUNTS_REQUEST:
+            return { ...state, employeeOnlineCountsState: { ...state.employeeOnlineCountsState, loading: true, error: '' } };
+        case FETCH_EMPLOYEE_ONLINE_APP_COUNTS_SUCCESS:
+            return { ...state, employeeOnlineCountsState: { loading: false, data: action.payload, error: '' } };
+        case FETCH_EMPLOYEE_ONLINE_APP_COUNTS_FAILURE:
+            return { ...state, employeeOnlineCountsState: { loading: false, data: { pending: null, hired: null }, error: action.payload } };
         case FETCH_EMPLOYEE_ONLINE_APP_FAILURE:
             return { ...state, employeeOnlineState: { loading: false, data: [], error: action.payload } };
 
@@ -755,7 +772,31 @@ const hrReducer = (state = initialGeneralState, action) => {
         case 'SAVE_PAYROLL_RECORDS_FAILURE':
             return { ...state, savePayrollRecordsState: { loading: false, data: null, error: action.payload } };
 
-        default:
+        // Work Schedule templates
+        case FETCH_WORK_SCHEDULES_REQUEST:
+            return { ...state, workSchedulesState: { ...state.workSchedulesState, loading: true, error: '' } };
+        case FETCH_WORK_SCHEDULES_SUCCESS:
+            return { ...state, workSchedulesState: { loading: false, data: action.payload?.data || [], error: '', totalRecords: action.payload?.totalRecords || 0 } };
+        case FETCH_WORK_SCHEDULES_FAILURE:
+            return { ...state, workSchedulesState: { loading: false, data: [], error: action.payload, totalRecords: 0 } };
+        case FETCH_WORK_SCHEDULE_POSITIONS_REQUEST:
+            return { ...state, workSchedulePositionsState: { ...state.workSchedulePositionsState, loading: true, error: '' } };
+        case FETCH_WORK_SCHEDULE_POSITIONS_SUCCESS:
+            return { ...state, workSchedulePositionsState: { loading: false, data: action.payload?.data || [], error: '' } };
+        case FETCH_WORK_SCHEDULE_POSITIONS_FAILURE:
+            return { ...state, workSchedulePositionsState: { loading: false, data: [], error: action.payload } };
+        case SAVE_WORK_SCHEDULE_REQUEST:
+            return { ...state, saveWorkScheduleState: { loading: true, data: null, error: '' } };
+        case SAVE_WORK_SCHEDULE_SUCCESS:
+            return { ...state, saveWorkScheduleState: { loading: false, data: action.payload, error: '' } };
+        case SAVE_WORK_SCHEDULE_FAILURE:
+            return { ...state, saveWorkScheduleState: { loading: false, data: null, error: action.payload } };
+        case SET_WORK_SCHEDULE_STATUS_REQUEST:
+            return { ...state, workScheduleStatusState: { loading: true, data: null, error: '' } };
+        case SET_WORK_SCHEDULE_STATUS_SUCCESS:
+            return { ...state, workScheduleStatusState: { loading: false, data: action.payload, error: '' } };
+        case SET_WORK_SCHEDULE_STATUS_FAILURE:
+            return { ...state, workScheduleStatusState: { loading: false, data: null, error: action.payload } };        default:
             return state;
     }
 }

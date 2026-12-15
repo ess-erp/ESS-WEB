@@ -2,8 +2,7 @@ import {
     FETCH_LOGIN_REQUEST, FETCH_LOGIN_SUCCESS, FETCH_LOGIN_FAILURE,
     FETCH_GOOGLELOGIN_REQUEST, FETCH_GOOGLELOGIN_SUCCESS, FETCH_GOOGLELOGIN_FAILURE,
 } from './ActionType';
-import { setToken } from '../../services/tokenServices';
-import { storeUserSession } from '../../utils/authUtils';
+import { storeUserSession, fetchSessionClaims } from '../../utils/authUtils';
 // import { useNavigate } from 'react-router-dom';
 
 const baseUrl = import.meta.env.VITE_BASE_URL;
@@ -34,10 +33,12 @@ export const fetchLoginData = (formData) => async(dispatch) => {
             throw new Error(res.message);
         }
         
-        dispatch(fetchLoginSuccess(res));
+        // The API set the HttpOnly login cookie; read the session claims (roles, exp) through it
+        const claims = await fetchSessionClaims();
+        if (!claims) throw new Error('Login succeeded but the session cookie was not saved. Please check that cookies are allowed and try again.');
+        const userData = storeUserSession(res, claims);
         
-        // Store token and decode user data with roles
-        const userData = storeUserSession(res.Token, res);
+        dispatch(fetchLoginSuccess(res));
         
         console.log('✅ Login successful:', {
             userId: userData?.UserId,
@@ -74,11 +75,16 @@ export const fetchGoogleLoginData = (payload) => async (dispatch) => {
         });
 
         const res = await response.json();
+        if (!response.ok || !res || res.success === false || !res.UserId) {
+            throw new Error(res?.message || 'Google sign-in failed. Please try again.');
+        }
+
+        // The API set the HttpOnly login cookie; read the session claims (roles, exp) through it
+        const claims = await fetchSessionClaims();
+        if (!claims) throw new Error('Login succeeded but the session cookie was not saved. Please check that cookies are allowed and try again.');
+        const userData = storeUserSession(res, claims);
 
         dispatch(fetchGoogleLoginSuccess(res));
-        
-        // Store token and decode user data with roles
-        const userData = storeUserSession(res.Token, res);
         
         console.log('Google login successful:', {
             userId: userData?.UserId,

@@ -225,7 +225,7 @@ const OnlineApplication = () => {
         payload.append("FathersOccupation", formData.FathersOccupation || "");
         payload.append("MothersFullname", formData.MothersFullname || "");
         payload.append("MothersAge", formData.MothersAge || "");
-        payload.append("MotherOccupation", formData.MothersOccupation || "");
+        payload.append("MothersOccupation", formData.MothersOccupation || "");
         payload.append("NoOfSiblings", formData.NoOfSiblings || "");
         payload.append("PrevEmployed", formData.PrevEmployed || "");
         payload.append("PlanToWorkAbroad", formData.PlanToWorkAbroad || "");
@@ -483,23 +483,20 @@ const OnlineApplication = () => {
                                                 { label: "Yes", value: "Y" },
                                                 { label: "No", value: "N" },
                                             ]}
-                                            error={errors.PrevEmployed}
                                         />
                                         <RadioGroupField
                                             name="PlanToWorkAbroad"
                                             label="Do you have plans to work abroad?"
                                             register={register}
                                             isEditing={true}
-                                            required
                                             options={[
                                                 { label: "Yes", value: "Y" },
                                                 { label: "No", value: "N" },
                                             ]}
-                                            error={errors.PlanToWorkAbroad}
                                         />
-                                        <InputField name="TargetYear" label="Target Year (if yes, please specify)" register={register} isEditing={true} placeholder="e.g., 2025" required errors={errors.TargetYear} errorMessage={errors.TargetYear?.message} />
-                                        <InputField name="TeachingLicense" label="Teaching License No." register={register} isEditing={true} placeholder="Enter license number" required errors={errors.TeachingLicense} errorMessage={errors.TeachingLicense?.message} />
-                                        <InputField name="DateOfExamination" label="Date of Examination" register={register} isEditing={true} type="date" required errors={errors.DateOfExamination} errorMessage={errors.DateOfExamination?.message} />
+                                        <InputField name="TargetYear" label="Target Year (if yes, please specify)" register={register} isEditing={true} placeholder="e.g., 2025" />
+                                        <InputField name="TeachingLicense" label="Teaching License No." register={register} isEditing={true} placeholder="Enter license number" />
+                                        <InputField name="DateOfExamination" label="Date of Examination" register={register} isEditing={true} type="date" errors={errors.DateOfExamination} />
                                     </div>
                                     <div className="pt-2">
                                         <RedBtn label="← Back" onClick={handleBack} />
@@ -519,8 +516,8 @@ const OnlineApplication = () => {
                                 >
                                     <div className="max-h-96 overflow-y-auto pr-2 space-y-4">
                                         <InputField name="SchoolName" label="Name of School" register={register} isEditing={true} placeholder="Enter school name" required errors={errors.SchoolName} errorMessage={errors.SchoolName?.message} />
-                                        <InputField name="From" label="From (Year)" register={register} isEditing={true} type="date" required errors={errors.From} errorMessage={errors.From?.message} />
-                                        <InputField name="To" label="To (Year)" register={register} isEditing={true} type="date" required errors={errors.To} errorMessage={errors.To?.message} />
+                                        <InputField name="From" label="From (Date)" register={register} isEditing={true} type="date" required errors={errors.From} errorMessage={errors.From?.message} />
+                                        <InputField name="To" label="To (Date)" register={register} isEditing={true} type="date" required errors={errors.To} errorMessage={errors.To?.message} />
                                         <InputField name="Degree" label="Degree/Course" register={register} isEditing={true} placeholder="e.g., Bachelor of Elementary Education" />
                                     </div>
                                     <div className='pt-2'>

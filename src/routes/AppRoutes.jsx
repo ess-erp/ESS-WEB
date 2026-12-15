@@ -1,5 +1,6 @@
 import { BrowserRouter as Router, Routes, Route, Navigate, Outlet } from "react-router-dom";
 import ProtectedRoutes from "./ProtectedRoutes";
+import HomeDashboard from "../pages/SharedPages/HomeDashboard";
 import MainLayout from "../layouts/MainLayout";
 import { SidebarProvider } from "../context/SidebarContext";
 import Login from "../pages/Auth/Login";
@@ -33,6 +34,8 @@ import SruArcMasterList from "../pages/SRU/ArcMasterList";
 import SruGradeReportTemplate from "../pages/SRU/GradeReportTemplate";
 import SruSummarySheet from "../pages/SRU/SummarySheet";
 import SruHonorListReport from "../pages/SRU/HonorListReport";
+import SruArcReleasing from "../pages/SRU/ArcReleasing";
+import ParentReportCard from "../pages/ParentPortal/ReportCard";
 import AcademicDashboard from "../pages/AcademicStaff/Dashboard";
 import AcadFacultyLoadEntry from "../pages/AcademicStaff/FacultyLoadEntry";
 import AcadSubjectLoadEntry from "../pages/AcademicStaff/SubjectLoadEntry";
@@ -75,6 +78,20 @@ import Profile from "../pages/SharedPages/Profile";
 import Ticketing from "../pages/SharedPages/Ticketing";
 import TimeAndAttendance from "../pages/SharedPages/TimeAndAttendance";
 import PayrollAndCompensation from "../pages/SharedPages/PayrollAndCompensation";
+import DepartmentHeadApplicantRating from "../pages/SharedPages/DepartmentHeadApplicantRating";
+import DepartmentHeadLeaveApproval from "../pages/SharedPages/DepartmentHeadLeaveApproval";
+import StudentClassSchedule from "../pages/Student/ClassSchedule";
+import StudentReportCard from "../pages/Student/ReportCard";
+import ParentOnlinePayment from "../pages/ParentPortal/OnlinePayment";
+// Requisition approval flow
+import SacRequisitionApproval from "../pages/Sac/RequisitionApproval";
+import PrincipalRequisitionApproval from "../pages/Principal/RequisitionApproval";
+import PurchasingRfValidation from "../pages/Purchasing/RfValidation";
+import PurchasingRfApproval from "../pages/Purchasing/RfApproval";
+import FinanceHeadDashboard from "../pages/FinanceHead/Dashboard";
+import FinanceHeadRequisitionApproval from "../pages/FinanceHead/RequisitionApproval";
+import TeacherRequestForm from "../pages/Teacher/RequestForm";
+import { ROLE_IDS } from "../utils/roleUtils";
 import GlobalToastHandler from "../GlobalFunction/GlobalToastHandler";
 import CurriculumEntry from "../pages/AcademicStaff/CurriculumEntry";
 import AccountingDashboard from "../pages/Accounting/Dashboard";
@@ -94,7 +111,6 @@ import PurchasingRequestForm from "../pages/Purchasing/RequestForm";
 import PurchasingPurchaseOrder from "../pages/Purchasing/PurchaseOrder";
 import PurchasingSupplier from "../pages/Purchasing/Supplier";
 import PurchasingRfNumberSeries from "../pages/Purchasing/RfNumberSeries";
-import PurchasingRequisitionApproval from "../pages/Purchasing/RequisitionApproval";
 import FinanceDashboard from "../pages/Finance/Dashboard";
 import FinancePayrollBatches from "../pages/Finance/PayrollBatches";
 import SuperAdminDashboard from "../pages/SuperAdmin/Dashboard";
@@ -316,6 +332,14 @@ const AppRoutes = () => (
           element={
             <ProtectedRoutes allowedRoles={[5, 20]}>
               <SruHonorListReport />
+            </ProtectedRoutes>
+          }
+        />
+        <Route
+          path="/sru/arc-releasing"
+          element={
+            <ProtectedRoutes allowedRoles={[5, 22, 20]}>
+              <SruArcReleasing />
             </ProtectedRoutes>
           }
         />
@@ -785,7 +809,7 @@ const AppRoutes = () => (
         <Route
           path="/purchasing/dashboard"
           element={
-            <ProtectedRoutes allowedRoles={[19, 20]}>
+            <ProtectedRoutes allowedRoles={[19, ROLE_IDS.PURCHASING_HEAD, 20]}>
               <PurchasingDashboard />
             </ProtectedRoutes>
           }
@@ -794,7 +818,7 @@ const AppRoutes = () => (
         <Route
           path="/purchasing/inventory"
           element={
-            <ProtectedRoutes allowedRoles={[19, 20]}>
+            <ProtectedRoutes allowedRoles={[19, ROLE_IDS.PURCHASING_HEAD, 20]}>
               <PurchasingInventoryManagement />
             </ProtectedRoutes>
           }
@@ -803,7 +827,7 @@ const AppRoutes = () => (
         <Route
           path="/purchasing/requestform"
           element={
-            <ProtectedRoutes allowedRoles={[19, 20]}>
+            <ProtectedRoutes allowedRoles={[19, ROLE_IDS.PURCHASING_HEAD, 20]}>
               <PurchasingRequestForm />
             </ProtectedRoutes>
           }
@@ -812,7 +836,7 @@ const AppRoutes = () => (
         <Route
           path="/purchasing/purchaseorder"
           element={
-            <ProtectedRoutes allowedRoles={[19, 20]}>
+            <ProtectedRoutes allowedRoles={[19, ROLE_IDS.PURCHASING_HEAD, 20]}>
               <PurchasingPurchaseOrder />
             </ProtectedRoutes>
           }
@@ -821,7 +845,7 @@ const AppRoutes = () => (
         <Route
           path="/purchasing/supplier"
           element={
-            <ProtectedRoutes allowedRoles={[19, 20]}>
+            <ProtectedRoutes allowedRoles={[19, ROLE_IDS.PURCHASING_HEAD, 20]}>
               <PurchasingSupplier />
             </ProtectedRoutes>
           }
@@ -830,20 +854,12 @@ const AppRoutes = () => (
         <Route
           path="/purchasing/rf-number-series"
           element={
-            <ProtectedRoutes allowedRoles={[19, 20]}>
+            <ProtectedRoutes allowedRoles={[19, ROLE_IDS.PURCHASING_HEAD, 20]}>
               <PurchasingRfNumberSeries />
             </ProtectedRoutes>
           }
         />
 
-        <Route
-          path="/purchasing/requisition-approval"
-          element={
-            <ProtectedRoutes allowedRoles={[10, 19, 20]}>
-              <PurchasingRequisitionApproval />
-            </ProtectedRoutes>
-          }
-        />
 
         {/* end of purchasing module */}
 
@@ -907,15 +923,24 @@ const AppRoutes = () => (
         <Route
           path="/notification"
           element={
-            <ProtectedRoutes allowedRoles={[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]}>
+            <ProtectedRoutes allowedRoles={[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, ROLE_IDS.PURCHASING_HEAD, ROLE_IDS.FINANCE_HEAD, ROLE_IDS.TSG_OFFICER]}>
               <Notification />
+            </ProtectedRoutes>
+          }
+        />
+        <Route
+          path="/home"
+          element={
+            // Any logged-in account: announcements; the landing page of accounts with no role
+            <ProtectedRoutes>
+              <HomeDashboard />
             </ProtectedRoutes>
           }
         />
         <Route
           path="/ticketing"
           element={
-            <ProtectedRoutes allowedRoles={[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]}>
+            <ProtectedRoutes allowedRoles={[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, ROLE_IDS.PURCHASING_HEAD, ROLE_IDS.FINANCE_HEAD, ROLE_IDS.TSG_OFFICER]}>
               <Ticketing />
             </ProtectedRoutes>
           }
@@ -923,8 +948,36 @@ const AppRoutes = () => (
         <Route
           path="/profile"
           element={
-            <ProtectedRoutes allowedRoles={[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]}>
+            <ProtectedRoutes allowedRoles={[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, ROLE_IDS.PURCHASING_HEAD, ROLE_IDS.FINANCE_HEAD, ROLE_IDS.TSG_OFFICER]} allowNoRole>
               <Profile />
+            </ProtectedRoutes>
+          }
+        />
+
+        {/* Requisition approval flow. The API checks the step's role again on every action. */}
+        <Route path="/sac/requisition-approval" element={<ProtectedRoutes allowedRoles={[11, 20]}><SacRequisitionApproval /></ProtectedRoutes>} />
+        <Route path="/principal/requisition-approval" element={<ProtectedRoutes allowedRoles={[13, 20]}><PrincipalRequisitionApproval /></ProtectedRoutes>} />
+        <Route path="/purchasing/rf-validation" element={<ProtectedRoutes allowedRoles={[19, ROLE_IDS.PURCHASING_HEAD, 20]}><PurchasingRfValidation /></ProtectedRoutes>} />
+        <Route path="/purchasing/rf-approval" element={<ProtectedRoutes allowedRoles={[ROLE_IDS.PURCHASING_HEAD, 20]}><PurchasingRfApproval /></ProtectedRoutes>} />
+        <Route path="/finance-head/dashboard" element={<ProtectedRoutes allowedRoles={[ROLE_IDS.FINANCE_HEAD, 20]}><FinanceHeadDashboard /></ProtectedRoutes>} />
+        <Route path="/finance-head/requisition-approval" element={<ProtectedRoutes allowedRoles={[ROLE_IDS.FINANCE_HEAD, 20]}><FinanceHeadRequisitionApproval /></ProtectedRoutes>} />
+        <Route path="/teacher/request-form" element={<ProtectedRoutes allowedRoles={[14, 15, 20]}><TeacherRequestForm /></ProtectedRoutes>} />
+
+        {/* Department Head leave approval (any employee account; the API checks HrDepTempChildTable.DepartmentHeadId) */}
+        <Route path="/department-head/leave-approval" element={<ProtectedRoutes allowedRoles={[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 18, 19, 20, 21, ROLE_IDS.PURCHASING_HEAD, ROLE_IDS.FINANCE_HEAD]}><DepartmentHeadLeaveApproval /></ProtectedRoutes>} />
+        {/* Student portal */}
+        <Route path="/student/class-schedule" element={<ProtectedRoutes allowedRoles={[16, 20]}><StudentClassSchedule /></ProtectedRoutes>} />
+        <Route path="/student/report-card" element={<ProtectedRoutes allowedRoles={[16, 20]}><StudentReportCard /></ProtectedRoutes>} />
+        <Route path="/parent/report-card" element={<ProtectedRoutes allowedRoles={[17, 20]}><ParentReportCard /></ProtectedRoutes>} />
+        {/* Parent portal online payment (cart) */}
+        <Route path="/parent/onlinepayment" element={<ProtectedRoutes allowedRoles={[17, 20]}><ParentOnlinePayment /></ProtectedRoutes>} />
+
+        {/* Department Head applicant rating (any employee account; the API checks HrDepTempChildTable.DepartmentHeadId) */}
+        <Route
+          path="/department-head/applicant-rating"
+          element={
+            <ProtectedRoutes allowedRoles={[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 18, 19, 20, 21, ROLE_IDS.PURCHASING_HEAD, ROLE_IDS.FINANCE_HEAD]}>
+              <DepartmentHeadApplicantRating />
             </ProtectedRoutes>
           }
         />
@@ -933,7 +986,7 @@ const AppRoutes = () => (
         <Route
           path="/employee/time-attendance"
           element={
-            <ProtectedRoutes allowedRoles={[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 18, 19, 20]}>
+            <ProtectedRoutes allowedRoles={[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 18, 19, 20, 21, 22, ROLE_IDS.PURCHASING_HEAD, ROLE_IDS.FINANCE_HEAD, ROLE_IDS.TSG_OFFICER]} allowNoRole>
               <TimeAndAttendance />
             </ProtectedRoutes>
           }
@@ -941,7 +994,7 @@ const AppRoutes = () => (
         <Route
           path="/employee/payroll"
           element={
-            <ProtectedRoutes allowedRoles={[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 18, 19, 20]}>
+            <ProtectedRoutes allowedRoles={[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 18, 19, 20, 21, 22, ROLE_IDS.PURCHASING_HEAD, ROLE_IDS.FINANCE_HEAD, ROLE_IDS.TSG_OFFICER]} allowNoRole>
               <PayrollAndCompensation />
             </ProtectedRoutes>
           }

@@ -2,17 +2,29 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import {
     Search, X, AlertTriangle,
-    Clock, LogIn, LogOut, Users, Calendar, Plus,
+    Clock, LogIn, LogOut, Users, Calendar, Plus, RefreshCw,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import DataTable from 'react-data-table-component';
-import { fetchDtrRecords, postBiometricScan, dtrScanRateLimited } from '../../states/HumanResourcesState/Action';
+import { fetchDtrRecords, postBiometricScan, dtrScanRateLimited, syncAttendanceDevice } from '../../states/HumanResourcesState/Action';
 import { showToast } from '../../states/NotificationState/Action';
+import ModalComponent from '../ButtonsComponents/ModalComponent';
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 const SCAN_COOLDOWN_SECONDS = 30;
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
+const pad2 = (n) => String(n).padStart(2, '0');
+const toLocalIso = (d) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+
+// Current pay period (semi-monthly): day 1-15 -> 1st..15th, otherwise 16th..last day of the month.
+const getCurrentPayPeriod = (today = new Date()) => {
+    const y = today.getFullYear();
+    const m = today.getMonth();
+    if (today.getDate() <= 15) return { start: toLocalIso(new Date(y, m, 1)), end: toLocalIso(new Date(y, m, 15)) };
+    return { start: toLocalIso(new Date(y, m, 16)), end: toLocalIso(new Date(y, m + 1, 0)) };
+};
+
 const fmtDateTime = (raw) => {
     if (!raw) return '—';
     return new Date(raw).toLocaleString('en-PH', {
@@ -104,8 +116,14 @@ const DtrDataTable = ({ onAddManualClick }) => {
     const [page, setPage]         = useState(1);
     const [pageSize, setPageSize] = useState(10);
     const [search, setSearch]     = useState('');
-    const [startDate, setStartDate] = useState(new Date().toISOString().split('T')[0]);
-    const [endDate, setEndDate] = useState(new Date().toISOString().split('T')[0]);
+    const [startDate, setStartDate] = useState(() => getCurrentPayPeriod().start);
+    const [endDate, setEndDate] = useState(() => getCurrentPayPeriod().end);
+
+    // ── Sync Now (biometric device) ───────────────────────────────────────────
+    const [confirmSync, setConfirmSync] = useState(false);
+    const [syncing, setSyncing] = useState(false);
+    const [syncResult, setSyncResult] = useState({ open: false, success: true, message: '', data: null });
+    const isSyncing = useRef(false);
 
     // ── Biometric scan state ──────────────────────────────────────────────────
     const [scanInput, setScanInput]   = useState('');     // Employee No. / ID typed or scanned
@@ -137,6 +155,22 @@ const DtrDataTable = ({ onAddManualClick }) => {
     useEffect(() => {
         fetchData();
     }, [fetchData]);
+
+    const handleConfirmSync = async () => {
+        if (isSyncing.current) return;
+        isSyncing.current = true;
+        setSyncing(true);
+        const res = await dispatch(syncAttendanceDevice());
+        isSyncing.current = false;
+        setSyncing(false);
+        setConfirmSync(false);
+        if (res.ok) {
+            setSyncResult({ open: true, success: true, message: '', data: res.data });
+            fetchData(); // refresh the table after a successful sync
+        } else {
+            setSyncResult({ open: true, success: false, message: res.error, data: null });
+        }
+    };
 
     // Auto-clear scan status overlay after 4 seconds
     useEffect(() => {
@@ -358,6 +392,14 @@ const DtrDataTable = ({ onAddManualClick }) => {
                                     Add Manual Attendance
                                 </button>
                             )}
+                            <button
+                                onClick={() => setConfirmSync(true)}
+                                disabled={syncing}
+                                className="flex items-center gap-2 px-4 py-2 bg-white text-green-600 rounded-lg hover:bg-green-50 font-medium transition-all shadow-md hover:shadow-lg disabled:opacity-60 disabled:cursor-not-allowed"
+                            >
+                                <RefreshCw size={18} className={syncing ? 'animate-spin' : ''} />
+                                {syncing ? 'Syncing...' : 'Sync Now'}
+                            </button>
                             <div className="bg-white/20 backdrop-blur-sm rounded-lg px-4 py-2 text-white">
                                 <p className="text-xs font-medium">Total Records</p>
                                 <p className="text-2xl font-bold">{totalRecords ?? logs.length}</p>
@@ -441,6 +483,45 @@ const DtrDataTable = ({ onAddManualClick }) => {
                     </motion.div>
                 </AnimatePresence>
             </motion.div>
+
+            {/* Sync Now: Warning confirmation */}
+            <ModalComponent
+                isOpen={confirmSync}
+                onClose={() => { if (!syncing) setConfirmSync(false); }}
+                title={<span className="font-bold text-lg text-red-700">Warning</span>}
+                body={<p className="text-center">Pull the latest attendance from the biometric device now?</p>}
+                buttons={[
+                    { label: syncing ? 'Syncing...' : 'Yes, Sync', type: 'green', onClick: handleConfirmSync, closeOnClick: false, disabled: syncing },
+                    { label: 'Cancel', type: 'red', onClick: () => setConfirmSync(false), closeOnClick: false, disabled: syncing },
+                ]}
+            />
+
+            {/* Sync Now: result (Success with counts, or Warning with the error message) */}
+            <ModalComponent
+                isOpen={syncResult.open}
+                onClose={() => setSyncResult((r) => ({ ...r, open: false }))}
+                title={
+                    <span className={`font-bold text-lg ${syncResult.success ? 'text-green-700' : 'text-red-700'}`}>
+                        {syncResult.success ? 'Success' : 'Warning'}
+                    </span>
+                }
+                body={
+                    syncResult.success ? (
+                        <div className="text-left space-y-1 text-sm">
+                            <p className="text-center mb-2">The biometric device was synced.</p>
+                            <p>Total read: <strong>{syncResult.data?.TotalRead ?? syncResult.data?.totalRead ?? 0}</strong></p>
+                            <p>New records inserted: <strong>{syncResult.data?.NewRecordsInserted ?? syncResult.data?.newRecordsInserted ?? 0}</strong></p>
+                            <p>Records updated: <strong>{syncResult.data?.RecordsUpdated ?? syncResult.data?.recordsUpdated ?? 0}</strong></p>
+                            <p>Duplicates skipped: <strong>{syncResult.data?.DuplicatesSkipped ?? syncResult.data?.duplicatesSkipped ?? 0}</strong></p>
+                        </div>
+                    ) : (
+                        <p className="text-center">{syncResult.message}</p>
+                    )
+                }
+                buttons={[
+                    { label: 'OK', type: syncResult.success ? 'green' : 'red', onClick: () => setSyncResult((r) => ({ ...r, open: false })), closeOnClick: false },
+                ]}
+            />
         </motion.div>
     );
 };

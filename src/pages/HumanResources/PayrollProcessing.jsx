@@ -197,6 +197,61 @@ const PayrollProcessing = () => {
             width: '110px'
         },
         {
+            name: 'Late',
+            selector: row => row.LateDeduction ?? 0,
+            sortable: true,
+            cell: row => (
+                <div className="text-right py-1">
+                    <div>{currency(row.LateDeduction)}</div>
+                    <div className="text-[11px] text-gray-500">{row.LateMinutes ?? 0} min</div>
+                    {row.HasSchedule === false && (
+                        <div className="text-[11px] text-amber-600" title={row.AttendanceRemark || 'No work schedule'}>No schedule</div>
+                    )}
+                </div>
+            ),
+            right: true,
+            width: '120px'
+        },
+        {
+            name: 'Undertime',
+            selector: row => row.UndertimeDeduction ?? 0,
+            sortable: true,
+            cell: row => (
+                <div className="text-right py-1">
+                    <div>{currency(row.UndertimeDeduction)}</div>
+                    <div className="text-[11px] text-gray-500">{row.UndertimeMinutes ?? 0} min</div>
+                </div>
+            ),
+            right: true,
+            width: '120px'
+        },
+        {
+            name: 'Absences',
+            selector: row => row.AbsenceDeduction ?? 0,
+            sortable: true,
+            cell: row => (
+                <div className="text-right py-1">
+                    <div>{currency(row.AbsenceDeduction)}</div>
+                    <div className="text-[11px] text-gray-500">{Number(row.AbsentDays ?? 0)} day/s</div>
+                </div>
+            ),
+            right: true,
+            width: '120px'
+        },
+        {
+            name: 'LWOP',
+            selector: row => row.LwopDeduction ?? 0,
+            sortable: true,
+            cell: row => (
+                <div className="text-right py-1">
+                    <div>{currency(row.LwopDeduction)}</div>
+                    <div className="text-[11px] text-gray-500">{Number(row.LwopDays ?? 0)} day/s</div>
+                </div>
+            ),
+            right: true,
+            width: '120px'
+        },
+        {
             name: 'Other Deductions',
             selector: row => row.OtherDeductions ?? 0,
             sortable: true,

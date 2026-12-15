@@ -4,7 +4,7 @@ import DataTable from 'react-data-table-component';
 import { motion, AnimatePresence } from 'framer-motion';
 import BlueBtn from '../ButtonsComponents/BlueBtn';
 import SchoolYearDropdown from '../ButtonsComponents/SchoolYearDropdown';
-import { fetchEmployeeLeaveCredits } from '../../states/HumanResourcesState/Action';
+import { fetchEmployeeLeaveCredits, fetchDepartmentListData } from '../../states/HumanResourcesState/Action';
 
 /**
  * LeaveCreditDataTable Component
@@ -17,7 +17,8 @@ import { fetchEmployeeLeaveCredits } from '../../states/HumanResourcesState/Acti
  * - EmployeeLeaveCreditChildTable: LeaveCreditChildId, LeaveCreditMasterId, LeaveType (string: "Work Leave", "Medical Leave", "Sick Leave"), 
  *   AllocatedDays, UsedDays, PendingDays, ActiveStatus
  */
-const LeaveCreditDataTable = ({ onEdit }) => {
+// refreshKey: change it to reload the table (e.g. after saving credits)
+const LeaveCreditDataTable = ({ onEdit, refreshKey = 0 }) => {
   const dispatch = useDispatch();
   
   // Redux state
@@ -34,15 +35,20 @@ const LeaveCreditDataTable = ({ onEdit }) => {
   const [currentPage, setCurrentPage] = useState(1);
   const [rowsPerPage, setRowsPerPage] = useState(10);
 
-  // Department options (adjust based on your system)
+  // Departments from HrDepTempChildTable (GET hr/get-department-list); the filter sends DepChildId
+  const departmentListState = useSelector((state) => state.hr.departmentListState || {});
   const departments = [
     { value: '', label: 'All Departments' },
-    { value: 'Teaching', label: 'Teaching' },
-    { value: 'Non-Teaching', label: 'Non-Teaching' },
-    { value: 'Administrative', label: 'Administrative' },
+    ...(Array.isArray(departmentListState.data) ? departmentListState.data : []).map((d) => ({
+      value: d.DepChildId,
+      label: d.DepTempName ? `${d.DepartmentName} (${d.DepTempName})` : d.DepartmentName,
+    })),
   ];
+  useEffect(() => {
+    dispatch(fetchDepartmentListData());
+  }, [dispatch]);
 
-  // Fetch employee leave credits whenever filters change
+  // Fetch employee leave credits whenever filters change (and after a save, through refreshKey)
   useEffect(() => {
     if (selectedCalendarId) {
       dispatch(fetchEmployeeLeaveCredits(
@@ -53,22 +59,31 @@ const LeaveCreditDataTable = ({ onEdit }) => {
         rowsPerPage
       ));
     }
-  }, [selectedCalendarId, department, filterText, currentPage, rowsPerPage, dispatch]);
+  }, [selectedCalendarId, department, filterText, currentPage, rowsPerPage, refreshKey, dispatch]);
 
-  // Helper function to get leave details by type
+  // Leave credit of one type. Remaining comes from the server: allocated - used - pending.
   const getLeaveByType = (leaveDetails, type) => {
-    if (!Array.isArray(leaveDetails)) return { allocated: 0, used: 0, remaining: 0 };
+    if (!Array.isArray(leaveDetails)) return { allocated: 0, used: 0, pending: 0, remaining: 0 };
     
     const leave = leaveDetails.find(d => 
       (d.leaveType || d.LeaveType)?.toLowerCase().includes(type.toLowerCase())
     );
     
     return {
-      allocated: leave?.allocatedDays || leave?.AllocatedDays || 0,
-      used: leave?.usedDays || leave?.UsedDays || 0,
-      remaining: (leave?.allocatedDays || leave?.AllocatedDays || 0) - (leave?.usedDays || leave?.UsedDays || 0)
+      allocated: Number(leave?.allocatedDays ?? leave?.AllocatedDays ?? 0),
+      used: Number(leave?.usedDays ?? leave?.UsedDays ?? 0),
+      pending: Number(leave?.pendingDays ?? leave?.PendingDays ?? 0),
+      remaining: Number(leave?.remainingDays ?? leave?.RemainingDays ?? 0),
     };
   };
+  const CreditCell = ({ credit }) => (
+    <div className="text-sm">
+      <div><strong>A:</strong> {credit.allocated}</div>
+      <div><strong>U:</strong> {credit.used}</div>
+      {credit.pending > 0 && <div className="text-amber-600"><strong>P:</strong> {credit.pending}</div>}
+      <div><strong>R:</strong> {credit.remaining}</div>
+    </div>
+  );
 
   // DataTable columns
   const columns = [
@@ -93,44 +108,25 @@ const LeaveCreditDataTable = ({ onEdit }) => {
     },
     {
       name: 'Work Leave',
-      cell: (row) => {
-        const workLeave = getLeaveByType(row.leaveDetails || row.LeaveDetails, 'work');
-        return (
-          <div className="text-sm">
-            <div><strong>A:</strong> {workLeave.allocated}</div>
-            <div><strong>U:</strong> {workLeave.used}</div>
-            <div><strong>R:</strong> {workLeave.remaining}</div>
-          </div>
-        );
-      },
+      cell: (row) => <CreditCell credit={getLeaveByType(row.leaveDetails || row.LeaveDetails, 'work')} />,
       width: '120px'
     },
     {
       name: 'Medical Leave',
-      cell: (row) => {
-        const medicalLeave = getLeaveByType(row.leaveDetails || row.LeaveDetails, 'medical');
-        return (
-          <div className="text-sm">
-            <div><strong>A:</strong> {medicalLeave.allocated}</div>
-            <div><strong>U:</strong> {medicalLeave.used}</div>
-            <div><strong>R:</strong> {medicalLeave.remaining}</div>
-          </div>
-        );
-      },
+      cell: (row) => <CreditCell credit={getLeaveByType(row.leaveDetails || row.LeaveDetails, 'medical')} />,
       width: '120px'
     },
     {
       name: 'Total',
       cell: (row) => {
-        const total = row.totalAllocatedDays || row.TotalAllocatedDays || 0;
-        const used = row.totalUsedDays || row.TotalUsedDays || 0;
-        const remaining = total - used;
+        const details = row.leaveDetails || row.LeaveDetails || [];
         return (
-          <div className="text-sm">
-            <div><strong>A:</strong> {total}</div>
-            <div><strong>U:</strong> {used}</div>
-            <div><strong>R:</strong> {remaining}</div>
-          </div>
+          <CreditCell credit={{
+            allocated: Number(row.totalAllocatedDays ?? row.TotalAllocatedDays ?? 0),
+            used: Number(row.totalUsedDays ?? row.TotalUsedDays ?? 0),
+            pending: details.reduce((sum, d) => sum + Number(d.pendingDays ?? d.PendingDays ?? 0), 0),
+            remaining: Number(row.totalRemainingDays ?? row.TotalRemainingDays ?? 0),
+          }} />
         );
       },
       width: '120px'

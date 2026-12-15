@@ -19,7 +19,7 @@ import {
 import DataTable from "react-data-table-component";
 import ModalComponent from "../ButtonsComponents/ModalComponent";
 import SearchableSelect from "../ButtonsComponents/SearchableSelect";
-import { fetchGetRequestFormData, createRequestFormData, fetchSupplierListData, fetchTransactionTypeListData, resolveRequisitionApprover } from "../../states/PurchasingState/Action";
+import { fetchGetRequestFormData, createRequestFormData, fetchSupplierListData, fetchTransactionTypeListData, resolveRequisitionApprover, fetchRfApprovalHistoryData } from "../../states/PurchasingState/Action";
 import { fetchCampusData } from "../../states/OnlineApplicationState/Action";
 import { fetchAllEmployees } from "../../states/HumanResourcesState/Action";
 
@@ -32,7 +32,8 @@ const STATUS_OPTIONS = [
 ];
 
 // ─── Main Component ───────────────────────────────────────────────────────────
-const RequestFormDataTable = () => {
+// mineOnly: only the logged-in user's RFs (teacher / requester view)
+const RequestFormDataTable = ({ mineOnly = false }) => {
     const dispatch = useDispatch();
     const [user] = useState(() => {
         const saved = localStorage.getItem("userData");
@@ -42,6 +43,7 @@ const RequestFormDataTable = () => {
     // Redux State
     const requestFormState = useSelector((s) => s.purchasing.requestFormState);
     const createRequestState = useSelector((s) => s.purchasing.createRequestFormState);
+    const rfHistoryState = useSelector((s) => s.purchasing.rfApprovalHistoryState);
     
     // Extract data
     const responseData = requestFormState.data || {};
@@ -63,7 +65,7 @@ const RequestFormDataTable = () => {
 
     // ── Requisition form state ───────────────────────────────────────────────
     const rowId = useRef(1);
-    const newItem = () => ({ id: rowId.current++, qty: "", unit: "", description: "", unitCost: "", amount: "" });
+    const newItem = () => ({ id: rowId.current++, qty: "", unit: "", description: "" });
     const newSupplierRow = () => ({ id: rowId.current++, supplier: null });
     const [requestDate, setRequestDate] = useState(new Date().toISOString().split("T")[0]);
     const [requestedBy, setRequestedBy] = useState(null);
@@ -84,9 +86,13 @@ const RequestFormDataTable = () => {
     const campusList = useSelector((s) => toArray(s.online.campusState?.data));
     const employeeList = useSelector((s) => toArray(s.hr.allEmployeesState?.data));
     const transactionTypeList = useSelector((s) => toArray(s.purchasing.transactionTypeListState?.data));
+    const transactionTypeLoading = useSelector((s) => Boolean(s.purchasing.transactionTypeListState?.loading));
     const supplierList = useSelector((s) => toArray(s.purchasing.supplierListState?.data));
 
-    const campusOptions = campusList.map((c) => ({ value: c.CampusId, label: c.CampusName }));
+    // An RF belongs to one campus: CampusId 3 ("Both-Campus") is for users, not requisitions
+    const campusOptions = campusList
+        .filter((c) => Number(c.CampusId) !== 3)
+        .map((c) => ({ value: c.CampusId, label: c.CampusName }));
     const employeeOptions = employeeList.map((e) => ({ value: e.EmployeeId ?? e.Id, label: e.Fullname }));
     const transactionTypeOptions = transactionTypeList.map((t) => ({ value: t.FeesChildId, label: t.TransactionType, code: t.TransactionCode }));
     const supplierOptions = supplierList.map((x) => ({
@@ -96,8 +102,9 @@ const RequestFormDataTable = () => {
         contact: x.ContactPhone || x.CorporatePhone || "",
     }));
 
-    const totalAmount = items.reduce((sum, i) => sum + (parseFloat(i.amount) || 0), 0);
     const money = (v) => Number(v || 0).toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const priced = (v) => (Number(v) > 0 ? `₱${money(v)}` : "—");   // 0 means "not validated yet"
+    const rfNoLabel = (r) => (r?.RfNo ? <span className="font-mono font-bold text-gray-900">{r.RfNo}</span> : <span className="text-gray-400 italic">Pending validation</span>);
 
     // ── Fetch Data ────────────────────────────────────────────────────────────
     const fetchData = () => {
@@ -105,7 +112,8 @@ const RequestFormDataTable = () => {
             page, 
             pageSize, 
             search,
-            statusFilter?.value || null
+            statusFilter?.value || null,
+            mineOnly
         ));
     };
 
@@ -116,6 +124,7 @@ const RequestFormDataTable = () => {
     // ── Handlers ──────────────────────────────────────────────────────────────
     const handleView = (request) => {
         setSelectedRequest(request);
+        dispatch(fetchRfApprovalHistoryData(request.RequisitionMasterId));
         setIsViewModal(true);
     };
 
@@ -158,16 +167,7 @@ const RequestFormDataTable = () => {
     const handleAddItem = () => setItems((prev) => [...prev, newItem()]);
     const handleRemoveItem = (id) => setItems((prev) => (prev.length > 1 ? prev.filter((i) => i.id !== id) : prev));
     const handleItemChange = (id, field, value) =>
-        setItems((prev) =>
-            prev.map((i) => {
-                if (i.id !== id) return i;
-                const next = { ...i, [field]: value };
-                if (field === "qty" || field === "unitCost") {
-                    next.amount = ((parseFloat(next.qty) || 0) * (parseFloat(next.unitCost) || 0)).toFixed(2);
-                }
-                return next;
-            })
-        );
+        setItems((prev) => prev.map((i) => (i.id === id ? { ...i, [field]: value } : i)));
 
     // Supplier rows
     const handleAddSupplier = () => setSupplierRows((prev) => [...prev, newSupplierRow()]);
@@ -181,19 +181,26 @@ const RequestFormDataTable = () => {
         if (!requestedBy) errors.requestedBy = "Please select who is requesting";
         if (!campus) errors.campus = "Please select campus";
         if (!transactionType) errors.transactionType = "Please select a transaction type";
-        if (!approver) errors.approver = approverResolution.error || "A Department Head must be assigned before submitting";
+        // Approver (Department Head) is optional: the approval flow is SAC / Principal / Purchasing / Purchasing Head or Finance Head
 
         const filled = items.filter((i) => i.description.trim() !== "");
         if (filled.length === 0) errors.items = "Please add at least one item with a description";
         else if (filled.some((i) => !(parseFloat(i.qty) > 0))) errors.items = "Every item needs a quantity greater than 0";
 
         setFormErrors(errors);
-        return Object.keys(errors).length === 0;
+        return errors;
     };
 
     const isSubmitting = useRef(false); // the shared modal buttons ignore `disabled`, so block double clicks here
     const handleSubmit = async () => {
-        if (isSubmitting.current || !validateForm()) return;
+        if (isSubmitting.current) return;
+        const errors = validateForm();
+        const problems = Object.values(errors);
+        if (problems.length) {
+            // The form is long, so list the problems instead of relying on inline messages the user may not see
+            setResultModal({ open: true, success: false, message: `Please fix the following: ${problems.join("; ")}.` });
+            return;
+        }
         isSubmitting.current = true;
         try {
             await submitRequestForm();
@@ -221,8 +228,6 @@ const RequestFormDataTable = () => {
                     Quantity: parseInt(i.qty, 10) || 0,
                     Unit: i.unit.trim(),
                     Description: i.description.trim(),
-                    UnitCost: parseFloat(i.unitCost) || 0,
-                    Amount: parseFloat(i.amount) || 0,
                 })),
             Suppliers: supplierRows.filter((r) => r.supplier).map((r) => ({ SupplierId: r.supplier.value })),
         };
@@ -276,21 +281,6 @@ const RequestFormDataTable = () => {
                         onChange={(e) => handleItemChange(r.id, "description", e.target.value)}
                         className={cellInput} />
                 ),
-            },
-            {
-                name: "UNIT COST",
-                width: "150px",
-                cell: (r) => (
-                    <input type="number" min="0" step="0.01" value={r.unitCost} placeholder="0.00"
-                        onChange={(e) => handleItemChange(r.id, "unitCost", e.target.value)}
-                        className={`${cellInput} text-right`} />
-                ),
-            },
-            {
-                name: "AMOUNT",
-                width: "150px",
-                right: true,
-                cell: (r) => <span className="text-sm font-semibold text-gray-800">₱{money(r.amount)}</span>,
             },
             {
                 name: "",
@@ -384,11 +374,16 @@ const RequestFormDataTable = () => {
     // ── DataTable Columns ─────────────────────────────────────────────────────
     const columns = [
         {
-            name: "Req. No.",
-            selector: (r) => r.RequisitionMasterId,
+            name: "RF No.",
+            selector: (r) => r.RfNo || "",
             sortable: true,
-            minWidth: "110px",
-            cell: (r) => <span className="text-xs font-mono font-bold text-gray-900">#{r.RequisitionMasterId}</span>,
+            minWidth: "140px",
+            cell: (r) => (
+                <div className="flex flex-col py-1">
+                    <span className="text-xs">{rfNoLabel(r)}</span>
+                    <span className="text-[10px] text-gray-400">Ref. #{r.RequisitionMasterId}</span>
+                </div>
+            ),
         },
         {
             name: "Date",
@@ -436,14 +431,21 @@ const RequestFormDataTable = () => {
             sortable: true,
             right: true,
             minWidth: "130px",
-            cell: (r) => <span className="text-sm font-bold text-gray-900">₱{money(r.TotalAmount)}</span>,
+            cell: (r) => <span className="text-sm font-bold text-gray-900">{priced(r.TotalAmount)}</span>,
         },
         {
             name: "Status",
             selector: (r) => r.ApprovalStatus || r.ActiveStatus,
             sortable: true,
             minWidth: "130px",
-            cell: (r) => getStatusBadge(r.ApprovalStatus || r.ActiveStatus || "Pending"),
+            cell: (r) => (
+                <div className="flex flex-col gap-1 py-1">
+                    {getStatusBadge(r.ApprovalStatus || "Pending")}
+                    {r.ApprovalStatus === "Pending" && r.CurrentStepLabel && (
+                        <span className="text-[11px] text-gray-500">{r.CurrentStepLabel}</span>
+                    )}
+                </div>
+            ),
         },
         {
             name: "Actions",
@@ -656,7 +658,7 @@ const RequestFormDataTable = () => {
             {/* Add New Request Modal - Requisition Form */}
             <ModalComponent
                 isOpen={isAddModal}
-                onClose={() => setIsAddModal(false)}
+                onClose={() => { if (!createRequestState.loading) setIsAddModal(false); }}
                 title={
                     <div className="flex items-center justify-center w-full gap-3">
                         <div className="bg-green-600 text-white rounded-lg p-2">
@@ -721,6 +723,9 @@ const RequestFormDataTable = () => {
                                     showSearchIcon={false}
                                 />
                                 {formErrors.transactionType && <p className="text-red-500 text-xs mt-1">{formErrors.transactionType}</p>}
+                                {!transactionTypeLoading && transactionTypeOptions.length === 0 && (
+                                    <p className="text-amber-600 text-xs mt-1">No transaction types yet. Account Payable creates them in Accounting &gt; Transaction Types.</p>
+                                )}
                             </div>                        </div>
 
                         {/* Items */}
@@ -743,10 +748,6 @@ const RequestFormDataTable = () => {
                                 dense
                                 noDataComponent={<div className="py-6 text-sm text-gray-500">No items</div>}
                             />
-                            <div className="flex justify-end items-center gap-3 px-4 py-2.5 border-t border-gray-200 bg-gray-50">
-                                <span className="text-xs font-bold text-gray-600 uppercase">Total</span>
-                                <span className="text-base font-bold text-gray-900">₱{money(totalAmount)}</span>
-                            </div>
                         </div>
                         {formErrors.items && <p className="text-red-500 text-xs -mt-2">{formErrors.items}</p>}
 
@@ -812,11 +813,15 @@ const RequestFormDataTable = () => {
                         type: "green",
                         onClick: handleSubmit,
                         disabled: createRequestState.loading,
+                        // ModalComponent closes the modal after onClick unless this is false; that hid validation
+                        // errors and dropped the form before the request was sent
+                        closeOnClick: false,
                     },
                     {
                         label: "Cancel",
                         type: "red",
-                        onClick: () => setIsAddModal(false),
+                        onClick: () => { if (!createRequestState.loading) setIsAddModal(false); },
+                        closeOnClick: false,
                     },
                 ]}
             />
@@ -852,48 +857,149 @@ const RequestFormDataTable = () => {
                         <span className="font-bold text-base sm:text-lg text-gray-900">Request Details</span>
                     </div>
                 }
-                size="w-[95vw] max-w-2xl"
+                size="w-[95vw] max-w-3xl"
                 body={
                     selectedRequest && (
-                        <div className="space-y-4 p-4">
-                            <div className="grid grid-cols-2 gap-4">
+                        <div className="space-y-4 p-4 text-left">
+                            {/* Fields from GET purchasing/get-request-forms (RequestFormListItemDto) */}
+                            <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
                                 <div>
-                                    <p className="text-xs text-gray-500 font-medium">Request ID</p>
-                                    <p className="text-sm font-semibold text-gray-900">#{selectedRequest.RequestId}</p>
+                                    <p className="text-xs text-gray-500 font-medium">RF No.</p>
+                                    <p className="text-sm font-semibold text-gray-900">{rfNoLabel(selectedRequest)}</p>
+                                    <p className="text-[10px] text-gray-400">Ref. #{selectedRequest.RequisitionMasterId}</p>
                                 </div>
                                 <div>
                                     <p className="text-xs text-gray-500 font-medium">Status</p>
-                                    {getStatusBadge(selectedRequest.Status)}
+                                    {getStatusBadge(selectedRequest.ApprovalStatus || "Pending")}
+                                    {selectedRequest.ApprovalStatus === "Pending" && selectedRequest.CurrentStepLabel && (
+                                        <p className="text-xs text-gray-500 mt-1">{selectedRequest.CurrentStepLabel}</p>
+                                    )}
                                 </div>
                                 <div>
-                                    <p className="text-xs text-gray-500 font-medium">Item Name</p>
-                                    <p className="text-sm font-semibold text-gray-900">{selectedRequest.ItemName}</p>
-                                </div>
-                                <div>
-                                    <p className="text-xs text-gray-500 font-medium">Quantity</p>
-                                    <p className="text-sm font-semibold text-gray-900">{selectedRequest.Quantity}</p>
-                                </div>
-                                <div>
-                                    <p className="text-xs text-gray-500 font-medium">Requested Date</p>
+                                    <p className="text-xs text-gray-500 font-medium">Request Date</p>
                                     <p className="text-sm font-semibold text-gray-900">
-                                        {selectedRequest.RequestedDate ? new Date(selectedRequest.RequestedDate).toLocaleDateString("en-PH") : "—"}
+                                        {selectedRequest.DateRequest ? new Date(selectedRequest.DateRequest).toLocaleDateString("en-PH") : "—"}
                                     </p>
                                 </div>
                                 <div>
                                     <p className="text-xs text-gray-500 font-medium">Requested By</p>
-                                    <p className="text-sm font-semibold text-gray-900">{selectedRequest.RequestedByFullName}</p>
+                                    <p className="text-sm font-semibold text-gray-900">{selectedRequest.RequestorName || "—"}</p>
+                                </div>
+                                <div>
+                                    <p className="text-xs text-gray-500 font-medium">Campus</p>
+                                    <p className="text-sm font-semibold text-gray-900">{selectedRequest.CampusName || "—"}</p>
+                                </div>
+                                <div>
+                                    <p className="text-xs text-gray-500 font-medium">Transaction Type</p>
+                                    <p className="text-sm font-semibold text-gray-900">{selectedRequest.TransactionType || "—"}</p>
+                                </div>
+                                {selectedRequest.RfNo && (
+                                    <>
+                                        <div>
+                                            <p className="text-xs text-gray-500 font-medium">Supplier</p>
+                                            <p className="text-sm text-gray-900">{selectedRequest.SupplierName || "—"}</p>
+                                        </div>
+                                        <div>
+                                            <p className="text-xs text-gray-500 font-medium">Validated By</p>
+                                            <p className="text-sm text-gray-900">
+                                                {selectedRequest.ValidatedByName || "—"}
+                                                {selectedRequest.DateValidated && <span className="text-xs text-gray-500"> · {new Date(selectedRequest.DateValidated).toLocaleDateString("en-PH")}</span>}
+                                            </p>
+                                        </div>
+                                    </>
+                                )}
+                                <div>
+                                    <p className="text-xs text-gray-500 font-medium">Unit Head</p>
+                                    <p className="text-sm text-gray-900">{selectedRequest.UnitHeadName || "—"}</p>
+                                </div>
+                                <div>
+                                    <p className="text-xs text-gray-500 font-medium">Budget Officer</p>
+                                    <p className="text-sm text-gray-900">{selectedRequest.BudgetOfficerName || "—"}</p>
+                                </div>
+                                <div>
+                                    <p className="text-xs text-gray-500 font-medium">Approval (Department Head)</p>
+                                    <p className="text-sm text-gray-900">{selectedRequest.ApproverName || "—"}</p>
                                 </div>
                             </div>
                             <div>
-                                <p className="text-xs text-gray-500 font-medium">Purpose</p>
-                                <p className="text-sm text-gray-700">{selectedRequest.Purpose}</p>
+                                <p className="text-xs text-gray-500 font-medium">Used For</p>
+                                <p className="text-sm text-gray-700">{selectedRequest.Remarks || "—"}</p>
                             </div>
-                            {selectedRequest.Remarks && (
-                                <div>
-                                    <p className="text-xs text-gray-500 font-medium">Remarks</p>
-                                    <p className="text-sm text-gray-700">{selectedRequest.Remarks}</p>
-                                </div>
-                            )}
+
+                            <div className="rounded-lg border border-gray-200 overflow-hidden">
+                                <p className="px-3 py-2 bg-gray-50 border-b border-gray-200 text-sm font-bold text-gray-800">Items</p>
+                                <table className="w-full text-sm">
+                                    <thead className="bg-gray-50 text-xs text-gray-500 uppercase">
+                                        <tr>
+                                            <th className="px-3 py-2 text-center">Qty.</th>
+                                            <th className="px-3 py-2 text-left">Unit</th>
+                                            <th className="px-3 py-2 text-left">Description</th>
+                                            <th className="px-3 py-2 text-right">Unit Cost</th>
+                                            <th className="px-3 py-2 text-right">Amount</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {(selectedRequest.Items || []).length === 0 ? (
+                                            <tr><td colSpan={5} className="px-3 py-3 text-center text-gray-500">No items.</td></tr>
+                                        ) : (selectedRequest.Items || []).map((item, idx) => (
+                                            <tr key={idx} className="border-t border-gray-100">
+                                                <td className="px-3 py-2 text-center">{item.Quantity}</td>
+                                                <td className="px-3 py-2">{item.Unit || "—"}</td>
+                                                <td className="px-3 py-2">
+                                                    {item.Description || "—"}
+                                                    {item.RequestedText && <p className="text-xs text-gray-500">{item.RequestedText}</p>}
+                                                </td>
+                                                <td className="px-3 py-2 text-right">{priced(item.UnitCost)}</td>
+                                                <td className="px-3 py-2 text-right font-semibold">{priced(item.Amount)}</td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                    <tfoot>
+                                        <tr className="border-t border-gray-200 bg-gray-50">
+                                            <td colSpan={4} className="px-3 py-2 text-right font-bold">Total</td>
+                                            <td className="px-3 py-2 text-right font-bold">{priced(selectedRequest.TotalAmount)}</td>
+                                        </tr>
+                                    </tfoot>
+                                </table>
+                            </div>
+
+                            <div className="rounded-lg border border-gray-200 overflow-hidden">
+                                <p className="px-3 py-2 bg-gray-50 border-b border-gray-200 text-sm font-bold text-gray-800">Approval History</p>
+                                {rfHistoryState?.loading ? (
+                                    <p className="px-3 py-3 text-sm text-gray-500">Loading...</p>
+                                ) : (rfHistoryState?.data || []).length === 0 ? (
+                                    <p className="px-3 py-3 text-sm text-gray-500">No actions yet.</p>
+                                ) : (
+                                    <ol className="divide-y divide-gray-100 text-sm">
+                                        {rfHistoryState.data.map((h, idx) => (
+                                            <li key={idx} className="px-3 py-2">
+                                                <p>
+                                                    <span className="font-semibold">{h.ActionByName || "—"}</span>
+                                                    <span className="text-gray-500"> ({h.ActionRole}) · {h.ActionDate ? new Date(h.ActionDate).toLocaleString("en-PH") : "—"}</span>
+                                                </p>
+                                                <p className="text-xs text-gray-600">{h.PreviousStatus} → {h.NewStatus}</p>
+                                                {h.Remarks && <p className="text-xs text-gray-700 mt-0.5">“{h.Remarks}”</p>}
+                                            </li>
+                                        ))}
+                                    </ol>
+                                )}
+                            </div>
+
+                            <div className="rounded-lg border border-gray-200 overflow-hidden">
+                                <p className="px-3 py-2 bg-gray-50 border-b border-gray-200 text-sm font-bold text-gray-800">Suggested Suppliers</p>
+                                {(selectedRequest.Suppliers || []).length === 0 ? (
+                                    <p className="px-3 py-3 text-sm text-gray-500">No suggested suppliers.</p>
+                                ) : (
+                                    <ul className="divide-y divide-gray-100 text-sm">
+                                        {selectedRequest.Suppliers.map((sup, idx) => (
+                                            <li key={sup.SupplierId ?? idx} className="px-3 py-2">
+                                                <p className="font-semibold text-gray-900">{sup.CompanyName || `Supplier ${sup.SupplierId}`}</p>
+                                                <p className="text-xs text-gray-500">{[sup.BillingAddress, sup.ContactPhone].filter(Boolean).join(" · ") || "—"}</p>
+                                            </li>
+                                        ))}
+                                    </ul>
+                                )}
+                            </div>
                         </div>
                     )
                 }

@@ -13,6 +13,9 @@ import {
     FETCH_EMPLOYEE_ONLINE_APP_REQUEST,
     FETCH_EMPLOYEE_ONLINE_APP_SUCCESS,
     FETCH_EMPLOYEE_ONLINE_APP_FAILURE,
+    FETCH_EMPLOYEE_ONLINE_APP_COUNTS_REQUEST,
+    FETCH_EMPLOYEE_ONLINE_APP_COUNTS_SUCCESS,
+    FETCH_EMPLOYEE_ONLINE_APP_COUNTS_FAILURE,
     FETCH_EMPLOYEE_APPLICATION_INFO_REQUEST,
     FETCH_EMPLOYEE_APPLICATION_INFO_SUCCESS,
     FETCH_EMPLOYEE_APPLICATION_INFO_FAILURE,
@@ -224,6 +227,10 @@ import {
     CREATE_MANUAL_LEAVE_REQUEST,
     CREATE_MANUAL_LEAVE_SUCCESS,
     CREATE_MANUAL_LEAVE_FAILURE,
+    FETCH_WORK_SCHEDULES_REQUEST, FETCH_WORK_SCHEDULES_SUCCESS, FETCH_WORK_SCHEDULES_FAILURE,
+    FETCH_WORK_SCHEDULE_POSITIONS_REQUEST, FETCH_WORK_SCHEDULE_POSITIONS_SUCCESS, FETCH_WORK_SCHEDULE_POSITIONS_FAILURE,
+    SAVE_WORK_SCHEDULE_REQUEST, SAVE_WORK_SCHEDULE_SUCCESS, SAVE_WORK_SCHEDULE_FAILURE,
+    SET_WORK_SCHEDULE_STATUS_REQUEST, SET_WORK_SCHEDULE_STATUS_SUCCESS, SET_WORK_SCHEDULE_STATUS_FAILURE,
 } from "./ActionType";
 
 import { getToken } from "../../services/tokenServices";
@@ -257,6 +264,10 @@ export const fetchEmployeeOnlineAppData = (startDate, endDate, userRoleId, statu
             },
         });
 
+        if (!response.ok) {
+            const failure = await response.text().catch(() => '');
+            throw new Error(failure || `Request failed (${response.status})`);
+        }
         const res = await response.json();
 
         dispatch(fetchEmployeeOnlineAppSuccess(res));
@@ -268,6 +279,32 @@ export const fetchEmployeeOnlineAppData = (startDate, endDate, userRoleId, statu
     }
 };
 
+export const fetchEmployeeOnlineAppCounts = (startDate, endDate, search) => async (dispatch) => {
+    dispatch({ type: FETCH_EMPLOYEE_ONLINE_APP_COUNTS_REQUEST });
+    try {
+        const token = getToken();
+        const url = `${baseUrl}/hr/employee-online-app-counts?startDate=${encodeURIComponent(startDate || '')}&endDate=${encodeURIComponent(endDate || '')}&search=${encodeURIComponent(search || '')}`;
+        const response = await fetch(url, {
+            method: 'GET',
+            headers: {
+                'Content-Type': 'application/json',
+                'Authorization': `Bearer ${token}`
+            },
+        });
+        const res = await response.json().catch(() => null);
+        if (!response.ok) {
+            const message = res?.message || `Request failed (${response.status})`;
+            dispatch({ type: FETCH_EMPLOYEE_ONLINE_APP_COUNTS_FAILURE, payload: message });
+            return { ok: false, error: message };
+        }
+        dispatch({ type: FETCH_EMPLOYEE_ONLINE_APP_COUNTS_SUCCESS, payload: res });
+        return { ok: true, data: res };
+    }
+    catch (error) {
+        dispatch({ type: FETCH_EMPLOYEE_ONLINE_APP_COUNTS_FAILURE, payload: error.message });
+        return { ok: false, error: error.message };
+    }
+};
 export const fetchEmployeeApplicationInfoRequest = () => ({ type: FETCH_EMPLOYEE_APPLICATION_INFO_REQUEST });
 export const fetchEmployeeApplicationInfoSuccess = (data) => ({ type: FETCH_EMPLOYEE_APPLICATION_INFO_SUCCESS, payload: data });
 export const fetchEmployeeApplicationInfoFailure = (error) => ({ type: FETCH_EMPLOYEE_APPLICATION_INFO_FAILURE, payload: error });
@@ -1121,21 +1158,21 @@ export const fetchEmployeeLeaveCreditsSuccess = (data) => ({ type: FETCH_EMPLOYE
 export const fetchEmployeeLeaveCreditsFailure = (error) => ({ type: FETCH_EMPLOYEE_LEAVE_CREDITS_FAILURE, payload: error });
 
 /**
- * Fetch Employee Leave Credits (Refactored to positional parameters)
- * @param {number|null} calendarId - Calendar ID
- * @param {string} department - Department filter
- * @param {string} search - Search term
+ * Fetch Employee Leave Credits for one school year (active employees only).
+ * @param {number|null} calendarId - School year (SchoolCalendarMasterTable.CalendarId), required
+ * @param {number|string} depChildId - Department filter (HrDepTempChildTable.DepChildId), '' = all
+ * @param {string} search - Search term (name or employee number)
  * @param {number} page - Page number
  * @param {number} pageSize - Items per page
  */
-export const fetchEmployeeLeaveCredits = (calendarId = null, department = '', search = '', page = 1, pageSize = 10) => async (dispatch) => {
+export const fetchEmployeeLeaveCredits = (calendarId = null, depChildId = '', search = '', page = 1, pageSize = 10) => async (dispatch) => {
     dispatch(fetchEmployeeLeaveCreditsRequest());
     try {
         const token = getToken();
         
         const params = new URLSearchParams();
         if (calendarId) params.append('calendarId', calendarId.toString());
-        params.append('department', department);
+        if (depChildId) params.append('depChildId', depChildId.toString());
         params.append('search', search);
         params.append('page', page.toString());
         params.append('pageSize', pageSize.toString());
@@ -1150,11 +1187,10 @@ export const fetchEmployeeLeaveCredits = (calendarId = null, department = '', se
             }
         });
 
+        const res = await response.json().catch(() => ({}));
         if (!response.ok) {
-            throw new Error(`HTTP error! status: ${response.status}`);
+            throw new Error(res?.message || `HTTP error! status: ${response.status}`);
         }
-
-        const res = await response.json();
         
         dispatch(fetchEmployeeLeaveCreditsSuccess(res));
         return { ok: true, data: res.data, totalRecords: res.totalRecords };
@@ -1454,6 +1490,30 @@ export const fetchDtrRecords = (search = '', startDate = null, endDate = null, p
     }
     catch (error) {
         dispatch(fetchDtrRecordsFailure(error.message));
+        return { ok: false, error: error.message };
+    }
+};
+
+/**
+ * "Sync Now": POST /attendance/sync-device pulls the biometric terminal immediately.
+ * Returns { ok: true, data: { TotalRead, NewRecordsInserted, RecordsUpdated, DuplicatesSkipped, ... } }
+ * or { ok: false, error } (503 when the device cannot be reached / is not configured).
+ */
+export const syncAttendanceDevice = () => async () => {
+    try {
+        const response = await fetch(`${baseUrl}/attendance/sync-device`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' }
+        });
+        let res = null;
+        try { res = await response.json(); } catch { res = null; }
+
+        if (response.ok) {
+            return { ok: true, data: res ?? {} };
+        }
+        return { ok: false, error: res?.message || res?.Message || 'The biometric device could not be synced. Please try again.' };
+    }
+    catch (error) {
         return { ok: false, error: error.message };
     }
 };
@@ -2111,13 +2171,15 @@ export const updateEmployeeLeaveCredits = (payload) => async (dispatch) => {
             body: JSON.stringify(payload)
         });
 
-        const res = await response.json();
-        
+        // 400 returns { ok: false, message } (HrOperationResultDto) with the validation reason
+        const res = await response.json().catch(() => ({}));
+        const ok = response.ok && (res.ok ?? res.Ok ?? true);
+        if (!ok) throw new Error(res.message || res.Message || `HTTP error! status: ${response.status}`);
         dispatch(updateEmployeeLeaveCreditsSuccess(res));
-        return { ok: true, data: res.data, message: res.message };
+        return { ok: true, data: res.data, message: res.message || res.Message };
     } catch (error) {
         dispatch(updateEmployeeLeaveCreditsFailure(error.message));
-        return { ok: false, error };
+        return { ok: false, error: error.message, message: error.message };
     }
 };
 
@@ -2481,6 +2543,112 @@ export const savePayrollRecords = (periodId, records) => async (dispatch) => {
         return { ok: true, message: res.message, data: res.data };
     } catch (error) {
         dispatch(savePayrollRecordsFailure(error.message));
+        return { ok: false, error: error.message };
+    }
+};
+
+// -- Work Schedule templates (official time in / out per position) ------------------------
+export const fetchWorkSchedulesRequest = () => ({ type: FETCH_WORK_SCHEDULES_REQUEST });
+export const fetchWorkSchedulesSuccess = (data) => ({ type: FETCH_WORK_SCHEDULES_SUCCESS, payload: data });
+export const fetchWorkSchedulesFailure = (error) => ({ type: FETCH_WORK_SCHEDULES_FAILURE, payload: error });
+/** GET /hr/get-work-schedules. status: "" (all) | "Y" | "N" */
+export const fetchWorkSchedulesData = (page, pageSize, search, status) => async (dispatch) => {
+    dispatch(fetchWorkSchedulesRequest());
+    try {
+        const token = getToken();
+        const url = `${baseUrl}/hr/get-work-schedules?page=${page}&pageSize=${pageSize}&search=${encodeURIComponent(search || "")}&status=${status || ""}`;
+        const response = await fetch(url, {
+            method: 'GET',
+            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        });
+        const res = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(res?.message || `HTTP error! status: ${response.status}`);
+        dispatch(fetchWorkSchedulesSuccess(res));
+        return { ok: true, data: res.data, totalRecords: res.totalRecords };
+    } catch (error) {
+        dispatch(fetchWorkSchedulesFailure(error.message));
+        return { ok: false, error: error.message };
+    }
+};
+export const fetchWorkSchedulePositionsRequest = () => ({ type: FETCH_WORK_SCHEDULE_POSITIONS_REQUEST });
+export const fetchWorkSchedulePositionsSuccess = (data) => ({ type: FETCH_WORK_SCHEDULE_POSITIONS_SUCCESS, payload: data });
+export const fetchWorkSchedulePositionsFailure = (error) => ({ type: FETCH_WORK_SCHEDULE_POSITIONS_FAILURE, payload: error });
+/** GET /hr/get-work-schedule-positions */
+export const fetchWorkSchedulePositionsData = () => async (dispatch) => {
+    dispatch(fetchWorkSchedulePositionsRequest());
+    try {
+        const token = getToken();
+        const response = await fetch(`${baseUrl}/hr/get-work-schedule-positions`, {
+            method: 'GET',
+            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        });
+        const res = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(res?.message || `HTTP error! status: ${response.status}`);
+        dispatch(fetchWorkSchedulePositionsSuccess(res));
+        return { ok: true, data: res.data };
+    } catch (error) {
+        dispatch(fetchWorkSchedulePositionsFailure(error.message));
+        return { ok: false, error: error.message };
+    }
+};
+export const saveWorkScheduleRequest = () => ({ type: SAVE_WORK_SCHEDULE_REQUEST });
+export const saveWorkScheduleSuccess = (data) => ({ type: SAVE_WORK_SCHEDULE_SUCCESS, payload: data });
+export const saveWorkScheduleFailure = (error) => ({ type: SAVE_WORK_SCHEDULE_FAILURE, payload: error });
+/** POST /hr/create-work-schedule (no WorkSchedId) or /hr/update-work-schedule (WorkSchedId > 0). */
+export const saveWorkScheduleData = (payload) => async (dispatch) => {
+    dispatch(saveWorkScheduleRequest());
+    try {
+        const token = getToken();
+        const endpoint = payload.WorkSchedId > 0 ? 'update-work-schedule' : 'create-work-schedule';
+        const response = await fetch(`${baseUrl}/hr/${endpoint}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+            body: JSON.stringify(payload),
+        });
+        const res = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(res?.message || `HTTP error! status: ${response.status}`);
+        dispatch(saveWorkScheduleSuccess(res));
+        return { ok: true, message: res.message };
+    } catch (error) {
+        dispatch(saveWorkScheduleFailure(error.message));
+        return { ok: false, error: error.message };
+    }
+};
+export const setWorkScheduleStatusRequest = () => ({ type: SET_WORK_SCHEDULE_STATUS_REQUEST });
+export const setWorkScheduleStatusSuccess = (data) => ({ type: SET_WORK_SCHEDULE_STATUS_SUCCESS, payload: data });
+export const setWorkScheduleStatusFailure = (error) => ({ type: SET_WORK_SCHEDULE_STATUS_FAILURE, payload: error });
+/** POST /hr/set-work-schedule-status { WorkSchedId, ActiveStatus: "Y" | "N" } */
+export const setWorkScheduleStatusData = (workSchedId, activeStatus) => async (dispatch) => {
+    dispatch(setWorkScheduleStatusRequest());
+    try {
+        const token = getToken();
+        const response = await fetch(`${baseUrl}/hr/set-work-schedule-status`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+            body: JSON.stringify({ WorkSchedId: workSchedId, ActiveStatus: activeStatus }),
+        });
+        const res = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(res?.message || `HTTP error! status: ${response.status}`);
+        dispatch(setWorkScheduleStatusSuccess(res));
+        return { ok: true, message: res.message };
+    } catch (error) {
+        dispatch(setWorkScheduleStatusFailure(error.message));
+        return { ok: false, error: error.message };
+    }
+};
+// GET hr/payslip-pdf/{payrollChildId}?download=false -> PDF (HR roles + super admin). Plain helper, not a Redux action.
+export const fetchPayslipPdf = async (payrollChildId, download = false) => {
+    try {
+        const response = await fetch(`${baseUrl}/hr/payslip-pdf/${payrollChildId}?download=${download}`, { method: 'GET' });
+        if (!response.ok) {
+            const errorData = await response.json().catch(() => ({}));
+            throw new Error(errorData.message || `Could not load the payslip (status ${response.status}).`);
+        }
+        const blob = await response.blob();
+        const disposition = response.headers.get('Content-Disposition') || '';
+        const match = disposition.match(/filename\*?=(?:UTF-8'')?"?([^";]+)"?/i);
+        return { ok: true, blob, fileName: match ? decodeURIComponent(match[1]) : `Payslip-${payrollChildId}.pdf` };
+    } catch (error) {
         return { ok: false, error: error.message };
     }
 };

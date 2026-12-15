@@ -1,6 +1,7 @@
-﻿import { useEffect, useState } from "react";
+﻿import { useEffect } from "react";
 import Breadcrumb from "../../components/SharedComponents/Breadcrumb";
-import TimeAttendanceDataTable from "../../components/SharedComponents/TimeAttendanceDataTable";
+import MyLeaveManagement from "../../components/SharedComponents/MyLeaveManagement";
+import MyAttendanceLog from "../../components/SharedComponents/MyAttendanceLog";
 
 const TimeAndAttendance = () => {
     useEffect(() => {
@@ -30,11 +31,14 @@ const TimeAndAttendance = () => {
                         <div className="bg-blue-50 border border-blue-400 text-blue-700 px-4 py-3 rounded relative" role="alert">
                             <strong className="font-bold">Note: </strong>
                             <span className="block sm:inline">
-                                Track your attendance, manage leave requests, and view your work schedule and time logs.
+                                Check your leave balances, file or cancel a leave, and review your recent time records.
                             </span>
                         </div>
                         <div>
-                            <TimeAttendanceDataTable />
+                            <MyLeaveManagement />
+                        </div>
+                        <div>
+                            <MyAttendanceLog />
                         </div>
                     </div>
                 </section>

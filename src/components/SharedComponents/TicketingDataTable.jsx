@@ -13,11 +13,13 @@ import {
     fetchTicketAssignees,
     downloadTicketAttachment,
 } from '../../states/SharedState/Action';
-import { extractUserRoles, hasRole } from '../../utils/roleUtils';
+import { extractUserRoles } from '../../utils/roleUtils';
 
 // Only the Super Admin can see everyone's tickets, edit them and assign them.
 // This only shows or hides the controls; the server enforces the same rule.
-const SUPER_ADMIN_ROLE_ID = 20;
+// Ticket admins (see every ticket of their campus, assign, update): Super Admin 20 and TSG Officer 25.
+// Must match the API's TicketAdminRoleIds.
+const TICKET_ADMIN_ROLE_IDS = [20, 25];
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 const TICKET_STATUS = [
@@ -169,7 +171,7 @@ const TicketingDataTable = () => {
     const isSuperAdmin = useMemo(() => {
         try {
             const userData = JSON.parse(localStorage.getItem('userData') || 'null');
-            return hasRole(extractUserRoles(userData), SUPER_ADMIN_ROLE_ID);
+            return extractUserRoles(userData).some((role) => TICKET_ADMIN_ROLE_IDS.includes(role));
         } catch {
             return false;
         }

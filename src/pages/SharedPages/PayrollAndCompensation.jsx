@@ -1,6 +1,6 @@
-﻿import { useEffect, useState } from "react";
+﻿import { useEffect } from "react";
 import Breadcrumb from "../../components/SharedComponents/Breadcrumb";
-import PayrollCompensationDataTable from "../../components/SharedComponents/PayrollCompensationDataTable";
+import MyPayslips from "../../components/SharedComponents/MyPayslips";
 
 const PayrollAndCompensation = () => {
     useEffect(() => {
@@ -30,11 +30,11 @@ const PayrollAndCompensation = () => {
                         <div className="bg-green-50 border border-green-400 text-green-700 px-4 py-3 rounded relative" role="alert">
                             <strong className="font-bold">Note: </strong>
                             <span className="block sm:inline">
-                                View your payslips, track earnings, download tax documents, and review your compensation history.
+                                View your payslips by payroll period, with your earnings, deductions and net pay.
                             </span>
                         </div>
                         <div>
-                            <PayrollCompensationDataTable />
+                            <MyPayslips />
                         </div>
                     </div>
                 </section>

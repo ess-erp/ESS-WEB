@@ -82,10 +82,9 @@ const SignalRListener = ({ userId, userRole }) => {
             return;
         }
 
-        // Don't initialize if no token
-        const token = localStorage.getItem("token");
-        if (!token) {
-            console.log("⚠️ SignalR: No token found. Skipping connection.");
+        // Don't initialize without a session (the token itself is in the HttpOnly cookie)
+        if (!localStorage.getItem("userData")) {
+            console.log("⚠️ SignalR: No session found. Skipping connection.");
             return;
         }
 
@@ -97,7 +96,8 @@ const SignalRListener = ({ userId, userRole }) => {
         if (!connection) {
             connection = new signalR.HubConnectionBuilder()
                 .withUrl(import.meta.env.VITE_REALTIME_URL, {
-                    accessTokenFactory: () => localStorage.getItem("token"),
+                    // Sends the HttpOnly login cookie on negotiate and on the WebSocket handshake
+                    withCredentials: true,
                 })
                 .withAutomaticReconnect()
                 .build();

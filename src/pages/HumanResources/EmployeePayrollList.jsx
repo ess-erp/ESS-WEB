@@ -16,7 +16,8 @@ import {
 } from 'lucide-react';
 import Breadcrumb from '../../components/SharedComponents/Breadcrumb';
 import ModalComponent from '../../components/ButtonsComponents/ModalComponent';
-import { fetchEmployeePayrollList, fetchPayrollPeriodsData } from '../../states/HumanResourcesState/Action';
+import { fetchEmployeePayrollList, fetchPayrollPeriodsData, fetchPayslipPdf } from '../../states/HumanResourcesState/Action';
+import { usePayslipPdf } from '../../components/SharedComponents/usePayslipPdf';
 import { showToast } from '../../states/NotificationState/Action';
 
 const EmployeePayrollList = () => {
@@ -45,6 +46,8 @@ const EmployeePayrollList = () => {
   const [selectedPeriodId, setSelectedPeriodId] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
   const [perPage, setPerPage] = useState(10);
+  // PDF payslip (api/hr/payslip-pdf): viewer modal + download
+  const pdf = usePayslipPdf(fetchPayslipPdf);
 
   // Fetch payroll periods dropdown on mount
   useEffect(() => {
@@ -119,15 +122,6 @@ const EmployeePayrollList = () => {
       type: 'success'
     }));
     // TODO: Implement actual email sending API call
-  };
-
-  // Download payslip
-  const handleDownload = (employee) => {
-    dispatch(showToast({
-      message: `Downloading payslip for ${employee.employeeName}...`,
-      type: 'success'
-    }));
-    // TODO: Implement actual PDF download API call
   };
 
   // Get payroll data from Redux state
@@ -223,7 +217,7 @@ const EmployeePayrollList = () => {
     },
     {
       name: 'Actions',
-      width: '150px',
+      width: '190px',
       cell: (row) => (
         <div className="flex gap-2">
           <button
@@ -234,8 +228,17 @@ const EmployeePayrollList = () => {
             <Eye size={18} />
           </button>
           <button
-            onClick={() => handleDownload(row)}
-            className="p-1 text-green-600 hover:text-green-800 transition-colors"
+            onClick={() => pdf.view(row.payrollChildId, `Payslip - ${row.employeeName || ''}`)}
+            disabled={!row.payrollChildId || !!pdf.busy}
+            className="p-1 text-green-600 hover:text-green-800 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+            title="View Payslip (PDF)"
+          >
+            <FileText size={18} />
+          </button>
+          <button
+            onClick={() => pdf.download(row.payrollChildId)}
+            disabled={!row.payrollChildId || !!pdf.busy}
+            className="p-1 text-green-600 hover:text-green-800 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
             title="Download PDF"
           >
             <Download size={18} />
@@ -553,8 +556,9 @@ const EmployeePayrollList = () => {
                     {/* Action Buttons */}
                     <div className="flex gap-3 mt-6">
                       <button
-                        onClick={() => handleDownload(selectedEmployee)}
-                        className="flex-1 bg-green-600 hover:bg-green-700 text-white py-2 px-4 rounded-lg transition-colors flex items-center justify-center gap-2"
+                        onClick={() => pdf.download(selectedEmployee.payrollChildId)}
+                        disabled={!selectedEmployee.payrollChildId || !!pdf.busy}
+                        className="flex-1 bg-green-600 hover:bg-green-700 text-white py-2 px-4 rounded-lg transition-colors flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
                       >
                         <Download size={18} />
                         Download PDF
@@ -570,6 +574,8 @@ const EmployeePayrollList = () => {
                   </div>
                 </ModalComponent>
               )}
+
+              {pdf.modals}
 
             </div>
           </div>

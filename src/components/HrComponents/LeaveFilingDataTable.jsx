@@ -472,6 +472,7 @@ const LeaveFilingDataTable = ({ onAddManualClick }) => {
                                         ['Employee No.',  selectedLeave.EmployeeNo  ?? selectedLeave.employeeNo  ?? '—'],
                                         ['Employee Name', selectedLeave.FullName ?? selectedLeave.EmployeeFullName ?? '—'],
                                         ['Leave Type',    selectedLeave.LeaveType   ?? selectedLeave.leaveType    ?? '—'],
+                                        ['Location',      selectedLeave.Location    ?? selectedLeave.location     ?? '—'],
                                         ['Start Date',    fmtDate(selectedLeave.StartDate ?? selectedLeave.startDate)],
                                         ['End Date',      fmtDate(selectedLeave.EndDate   ?? selectedLeave.endDate)],
                                         ['Total Days',    selectedLeave.TotalDays   ?? selectedLeave.totalDays    ?? '—'],

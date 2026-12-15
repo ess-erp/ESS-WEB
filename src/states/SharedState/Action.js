@@ -44,6 +44,19 @@ import {
     MARK_ANNOUNCEMENT_READ_REQUEST,
     MARK_ANNOUNCEMENT_READ_SUCCESS,
     MARK_ANNOUNCEMENT_READ_FAILURE,
+    // Department Head applicant rating
+    FETCH_DEPARTMENT_HEAD_APPLICANTS_REQUEST, FETCH_DEPARTMENT_HEAD_APPLICANTS_SUCCESS, FETCH_DEPARTMENT_HEAD_APPLICANTS_FAILURE, FETCH_DEPARTMENT_HEAD_APPLICANT_RATING_REQUEST, FETCH_DEPARTMENT_HEAD_APPLICANT_RATING_SUCCESS, FETCH_DEPARTMENT_HEAD_APPLICANT_RATING_FAILURE, SAVE_DEPARTMENT_HEAD_RATING_REQUEST, SAVE_DEPARTMENT_HEAD_RATING_SUCCESS, SAVE_DEPARTMENT_HEAD_RATING_FAILURE,
+    // Department Head status / leave approval and Employee Portal
+    FETCH_DEPARTMENT_HEAD_STATUS_REQUEST, FETCH_DEPARTMENT_HEAD_STATUS_SUCCESS, FETCH_DEPARTMENT_HEAD_STATUS_FAILURE,
+    FETCH_DEPARTMENT_HEAD_LEAVE_APPLICATIONS_REQUEST, FETCH_DEPARTMENT_HEAD_LEAVE_APPLICATIONS_SUCCESS, FETCH_DEPARTMENT_HEAD_LEAVE_APPLICATIONS_FAILURE,
+    DEPARTMENT_HEAD_LEAVE_ACTION_REQUEST, DEPARTMENT_HEAD_LEAVE_ACTION_SUCCESS, DEPARTMENT_HEAD_LEAVE_ACTION_FAILURE,
+    FETCH_MY_LEAVE_BALANCES_REQUEST, FETCH_MY_LEAVE_BALANCES_SUCCESS, FETCH_MY_LEAVE_BALANCES_FAILURE,
+    FETCH_MY_LEAVE_APPLICATIONS_REQUEST, FETCH_MY_LEAVE_APPLICATIONS_SUCCESS, FETCH_MY_LEAVE_APPLICATIONS_FAILURE,
+    FILE_MY_LEAVE_REQUEST, FILE_MY_LEAVE_SUCCESS, FILE_MY_LEAVE_FAILURE,
+    CANCEL_MY_LEAVE_REQUEST, CANCEL_MY_LEAVE_SUCCESS, CANCEL_MY_LEAVE_FAILURE,
+    FETCH_MY_ATTENDANCE_REQUEST, FETCH_MY_ATTENDANCE_SUCCESS, FETCH_MY_ATTENDANCE_FAILURE,
+    FETCH_MY_PAYSLIPS_REQUEST, FETCH_MY_PAYSLIPS_SUCCESS, FETCH_MY_PAYSLIPS_FAILURE,
+    FETCH_MY_PAYSLIP_DETAIL_REQUEST, FETCH_MY_PAYSLIP_DETAIL_SUCCESS, FETCH_MY_PAYSLIP_DETAIL_FAILURE,
 } from './ActionType';
 
 import { getToken } from '../../services/tokenServices';
@@ -519,3 +532,259 @@ export const markAnnouncementRead = (announcementId) => async (dispatch) => {
     }
 };
 
+// ═══════════════════════════════════════════════════════════════════════════
+// DEPARTMENT HEAD APPLICANT RATING (camelCase JSON from api/shared)
+// ═══════════════════════════════════════════════════════════════════════════
+// Reads the reason from a failed response and throws it: our { message }, or ASP.NET's model-validation
+// ProblemDetails { title, errors: { field: [messages] } } when the request body could not be read.
+const sharedJson = async (response) => {
+    const res = await response.json().catch(() => ({}));
+    if (!response.ok) {
+        const validation = res?.errors && typeof res.errors === 'object'
+            ? Object.entries(res.errors).map(([field, msgs]) => `${field}: ${[].concat(msgs).join(' ')}`).join('; ')
+            : '';
+        throw new Error(res?.message || validation || res?.title || `HTTP error! status: ${response.status}`);
+    }
+    return res;
+};
+
+export const fetchDepartmentHeadApplicantsRequest = () => ({ type: FETCH_DEPARTMENT_HEAD_APPLICANTS_REQUEST });
+export const fetchDepartmentHeadApplicantsSuccess = (data) => ({ type: FETCH_DEPARTMENT_HEAD_APPLICANTS_SUCCESS, payload: data });
+export const fetchDepartmentHeadApplicantsFailure = (error) => ({ type: FETCH_DEPARTMENT_HEAD_APPLICANTS_FAILURE, payload: error });
+
+// GET shared/get-department-head-applicants -> { message, data: [ { employeeAppId, employeeAppNo, fullname,
+//   desiredPosition, employeeCategory, campusName, depChildId, departmentName, applicantCategory, status,
+//   activeStatus, dateCreated, dateRated } ], totalRecords, pendingCount, ratedCount, isDepartmentHead }
+export const fetchDepartmentHeadApplicantsData = ({ page = 1, pageSize = 10, search = '', status = 'pending' } = {}) => async (dispatch) => {
+    dispatch(fetchDepartmentHeadApplicantsRequest());
+    try {
+        const params = new URLSearchParams({ page: String(page), pageSize: String(pageSize), search: search || '', status });
+        const response = await fetch(`${baseUrl}/shared/get-department-head-applicants?${params}`, {
+            method: 'GET',
+            headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${getToken()}` },
+        });
+        const res = await sharedJson(response);
+        dispatch(fetchDepartmentHeadApplicantsSuccess(res));
+        return { ok: true, data: res.data };
+    } catch (error) {
+        dispatch(fetchDepartmentHeadApplicantsFailure(error.message));
+        return { ok: false, error: error.message };
+    }
+};
+
+export const fetchDepartmentHeadApplicantRatingRequest = () => ({ type: FETCH_DEPARTMENT_HEAD_APPLICANT_RATING_REQUEST });
+export const fetchDepartmentHeadApplicantRatingSuccess = (data) => ({ type: FETCH_DEPARTMENT_HEAD_APPLICANT_RATING_SUCCESS, payload: data });
+export const fetchDepartmentHeadApplicantRatingFailure = (error) => ({ type: FETCH_DEPARTMENT_HEAD_APPLICANT_RATING_FAILURE, payload: error });
+
+// GET shared/get-department-head-applicant-rating?employeeAppId= -> { message, data: { departmentName, applicantCategory,
+//   departmentHeadName, canRateAsDepartmentHead, hrCriteria: [criteria], departmentHeadCriteria: [criteria] } }
+//   criteria: { criteriaId, criteriaTempName, criteriaChildTableDtos: [ { criteriaChildId, criteriaName } ],
+//               rating: { raterName, recommendation, remarks, dateRated, ratings: { [criteriaChildId]: "1".."4" } } }
+export const fetchDepartmentHeadApplicantRatingData = (employeeAppId) => async (dispatch) => {
+    dispatch(fetchDepartmentHeadApplicantRatingRequest());
+    try {
+        const response = await fetch(`${baseUrl}/shared/get-department-head-applicant-rating?employeeAppId=${encodeURIComponent(employeeAppId)}`, {
+            method: 'GET',
+            headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${getToken()}` },
+        });
+        const res = await sharedJson(response);
+        dispatch(fetchDepartmentHeadApplicantRatingSuccess(res.data));
+        return { ok: true, data: res.data };
+    } catch (error) {
+        dispatch(fetchDepartmentHeadApplicantRatingFailure(error.message));
+        return { ok: false, error: error.message };
+    }
+};
+
+export const saveDepartmentHeadRatingRequest = () => ({ type: SAVE_DEPARTMENT_HEAD_RATING_REQUEST });
+export const saveDepartmentHeadRatingSuccess = (data) => ({ type: SAVE_DEPARTMENT_HEAD_RATING_SUCCESS, payload: data });
+export const saveDepartmentHeadRatingFailure = (error) => ({ type: SAVE_DEPARTMENT_HEAD_RATING_FAILURE, payload: error });
+
+// POST shared/save-department-head-rating. payload: { EmployeeAppId, Recommendation, Remarks,
+//   CriteriaRatingDtos: [ { CriteriaId, CriteriaChildId, Rating } ] }. The rater is the logged-in user.
+export const saveDepartmentHeadRatingData = (payload) => async (dispatch) => {
+    dispatch(saveDepartmentHeadRatingRequest());
+    try {
+        const response = await fetch(`${baseUrl}/shared/save-department-head-rating`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${getToken()}` },
+            body: JSON.stringify(payload),
+        });
+        const res = await sharedJson(response);
+        dispatch(saveDepartmentHeadRatingSuccess(res));
+        return { ok: true, message: res.message };
+    } catch (error) {
+        dispatch(saveDepartmentHeadRatingFailure(error.message));
+        return { ok: false, error: error.message };
+    }
+};
+// ══════════════════════════════════════════════════════════════════════════════
+// DEPARTMENT HEAD STATUS + LEAVE APPROVAL, EMPLOYEE PORTAL (camelCase JSON from api/shared)
+// Every thunk resolves { ok, ... } and never throws, so pages can show a Success / Error modal.
+// ══════════════════════════════════════════════════════════════════════════════
+const sharedFetch = async (path, { method = 'GET', params, body } = {}) => {
+    const query = params ? `?${new URLSearchParams(Object.entries(params).filter(([, v]) => v !== undefined && v !== null && v !== '').map(([k, v]) => [k, String(v)]))}` : '';
+    const response = await fetch(`${baseUrl}/shared/${path}${query}`, {
+        method,
+        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${getToken()}` },
+        body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    return sharedJson(response);
+};
+
+// GET shared/get-department-head-status -> { isDepartmentHead, pendingApplicantCount, pendingLeaveCount }
+// Stored as state.shared.departmentHeadStatusState.data
+export const fetchDepartmentHeadStatusData = () => async (dispatch) => {
+    dispatch({ type: FETCH_DEPARTMENT_HEAD_STATUS_REQUEST });
+    try {
+        const res = await sharedFetch('get-department-head-status');
+        dispatch({ type: FETCH_DEPARTMENT_HEAD_STATUS_SUCCESS, payload: res });
+        return { ok: true, data: res };
+    } catch (error) {
+        dispatch({ type: FETCH_DEPARTMENT_HEAD_STATUS_FAILURE, payload: error.message });
+        return { ok: false, error: error.message };
+    }
+};
+
+// GET shared/get-department-head-leave-applications?status=pending|approved|rejected&page&pageSize&search
+//  -> { data: [ { leaveApplicationId, employeeId, employeeNumber, employeeName, depChildId, departmentName,
+//     leaveType, startDate, endDate, numberOfDays, reason, applicationStatus, filedDate, approvedDate,
+//     approvedByName, remarks, rejectionRemarks } ], totalRecords, pendingCount, approvedCount, rejectedCount, isDepartmentHead }
+export const fetchDepartmentHeadLeaveApplicationsData = ({ page = 1, pageSize = 10, search = '', status = 'pending' } = {}) => async (dispatch) => {
+    dispatch({ type: FETCH_DEPARTMENT_HEAD_LEAVE_APPLICATIONS_REQUEST });
+    try {
+        const res = await sharedFetch('get-department-head-leave-applications', { params: { page, pageSize, search, status } });
+        dispatch({ type: FETCH_DEPARTMENT_HEAD_LEAVE_APPLICATIONS_SUCCESS, payload: res });
+        return { ok: true, data: res.data };
+    } catch (error) {
+        dispatch({ type: FETCH_DEPARTMENT_HEAD_LEAVE_APPLICATIONS_FAILURE, payload: error.message });
+        return { ok: false, error: error.message };
+    }
+};
+
+// POST shared/department-head-leave-action { leaveApplicationId, action: 'approve' | 'reject', remarks }
+export const departmentHeadLeaveActionData = ({ leaveApplicationId, action, remarks }) => async (dispatch) => {
+    dispatch({ type: DEPARTMENT_HEAD_LEAVE_ACTION_REQUEST });
+    try {
+        const res = await sharedFetch('department-head-leave-action', { method: 'POST', body: { leaveApplicationId, action, remarks } });
+        dispatch({ type: DEPARTMENT_HEAD_LEAVE_ACTION_SUCCESS, payload: res });
+        return { ok: true, message: res.message };
+    } catch (error) {
+        dispatch({ type: DEPARTMENT_HEAD_LEAVE_ACTION_FAILURE, payload: error.message });
+        return { ok: false, error: error.message };
+    }
+};
+
+// GET shared/get-my-leave-balances -> data: [ { calendarId, schoolYear, totalAllocatedDays, totalUsedDays,
+//   totalPendingDays, totalRemainingDays, leaveTypes: [ { leaveCreditChildId, leaveType, allocatedDays,
+//   usedDays, pendingDays, remainingDays } ] } ]   (latest school year first)
+export const fetchMyLeaveBalancesData = () => async (dispatch) => {
+    dispatch({ type: FETCH_MY_LEAVE_BALANCES_REQUEST });
+    try {
+        const res = await sharedFetch('get-my-leave-balances');
+        dispatch({ type: FETCH_MY_LEAVE_BALANCES_SUCCESS, payload: res.data || [] });
+        return { ok: true, data: res.data };
+    } catch (error) {
+        dispatch({ type: FETCH_MY_LEAVE_BALANCES_FAILURE, payload: error.message });
+        return { ok: false, error: error.message };
+    }
+};
+
+// GET shared/get-my-leave-applications?status=all|pending|approved|rejected|cancelled&page&pageSize
+//  -> { data: [ same row shape as the Department Head list ], totalRecords }
+export const fetchMyLeaveApplicationsData = ({ page = 1, pageSize = 10, status = 'all' } = {}) => async (dispatch) => {
+    dispatch({ type: FETCH_MY_LEAVE_APPLICATIONS_REQUEST });
+    try {
+        const res = await sharedFetch('get-my-leave-applications', { params: { page, pageSize, status } });
+        dispatch({ type: FETCH_MY_LEAVE_APPLICATIONS_SUCCESS, payload: res });
+        return { ok: true, data: res.data };
+    } catch (error) {
+        dispatch({ type: FETCH_MY_LEAVE_APPLICATIONS_FAILURE, payload: error.message });
+        return { ok: false, error: error.message };
+    }
+};
+
+// POST shared/file-my-leave { leaveCreditChildId, startDate: 'yyyy-MM-dd', endDate, numberOfDays?, reason }
+export const fileMyLeaveData = (payload) => async (dispatch) => {
+    dispatch({ type: FILE_MY_LEAVE_REQUEST });
+    try {
+        const res = await sharedFetch('file-my-leave', { method: 'POST', body: payload });
+        dispatch({ type: FILE_MY_LEAVE_SUCCESS, payload: res });
+        return { ok: true, message: res.message };
+    } catch (error) {
+        dispatch({ type: FILE_MY_LEAVE_FAILURE, payload: error.message });
+        return { ok: false, error: error.message };
+    }
+};
+
+// POST shared/cancel-my-leave { leaveApplicationId } (pending applications only)
+export const cancelMyLeaveData = (leaveApplicationId) => async (dispatch) => {
+    dispatch({ type: CANCEL_MY_LEAVE_REQUEST });
+    try {
+        const res = await sharedFetch('cancel-my-leave', { method: 'POST', body: { leaveApplicationId } });
+        dispatch({ type: CANCEL_MY_LEAVE_SUCCESS, payload: res });
+        return { ok: true, message: res.message };
+    } catch (error) {
+        dispatch({ type: CANCEL_MY_LEAVE_FAILURE, payload: error.message });
+        return { ok: false, error: error.message };
+    }
+};
+
+// GET shared/get-my-attendance?startDate&endDate&page&pageSize
+//  -> { data: [ { attendanceId, attendanceDate, timeIn, timeOut, totalHours, remarks } ], totalRecords }
+export const fetchMyAttendanceData = ({ startDate = '', endDate = '', page = 1, pageSize = 10 } = {}) => async (dispatch) => {
+    dispatch({ type: FETCH_MY_ATTENDANCE_REQUEST });
+    try {
+        const res = await sharedFetch('get-my-attendance', { params: { startDate, endDate, page, pageSize } });
+        dispatch({ type: FETCH_MY_ATTENDANCE_SUCCESS, payload: res });
+        return { ok: true, data: res.data };
+    } catch (error) {
+        dispatch({ type: FETCH_MY_ATTENDANCE_FAILURE, payload: error.message });
+        return { ok: false, error: error.message };
+    }
+};
+
+// GET shared/get-my-payslips?page&pageSize -> { data: [ { payrollChildId, periodId, periodName, startDate,
+//   endDate, paymentDate, grossPay, totalDeductions, netPay } ], totalRecords }  (approved payrolls only)
+export const fetchMyPayslipsData = ({ page = 1, pageSize = 10 } = {}) => async (dispatch) => {
+    dispatch({ type: FETCH_MY_PAYSLIPS_REQUEST });
+    try {
+        const res = await sharedFetch('get-my-payslips', { params: { page, pageSize } });
+        dispatch({ type: FETCH_MY_PAYSLIPS_SUCCESS, payload: res });
+        return { ok: true, data: res.data };
+    } catch (error) {
+        dispatch({ type: FETCH_MY_PAYSLIPS_FAILURE, payload: error.message });
+        return { ok: false, error: error.message };
+    }
+};
+
+// GET shared/get-my-payslip?payrollChildId= -> data: { periodName, startDate, endDate, paymentDate, employeeNumber,
+//   employeeName, basicSalary, totalAllowances, grossPay, totalDeductions, netPay,
+//   earnings: [ { label, amount } ], deductions: [ { label, amount } ] }
+export const fetchMyPayslipDetailData = (payrollChildId) => async (dispatch) => {
+    dispatch({ type: FETCH_MY_PAYSLIP_DETAIL_REQUEST });
+    try {
+        const res = await sharedFetch('get-my-payslip', { params: { payrollChildId } });
+        dispatch({ type: FETCH_MY_PAYSLIP_DETAIL_SUCCESS, payload: res.data });
+        return { ok: true, data: res.data };
+    } catch (error) {
+        dispatch({ type: FETCH_MY_PAYSLIP_DETAIL_FAILURE, payload: error.message });
+        return { ok: false, error: error.message };
+    }
+};
+// GET shared/my-payslip-pdf/{payrollChildId}?download=false -> PDF (own approved payslips only). Plain helper, not a Redux action.
+export const fetchMyPayslipPdf = async (payrollChildId, download = false) => {
+    try {
+        const response = await fetch(`${baseUrl}/shared/my-payslip-pdf/${payrollChildId}?download=${download}`, { method: 'GET' });
+        if (!response.ok) {
+            const errorData = await response.json().catch(() => ({}));
+            throw new Error(errorData.message || `Could not load the payslip (status ${response.status}).`);
+        }
+        const blob = await response.blob();
+        const disposition = response.headers.get('Content-Disposition') || '';
+        const match = disposition.match(/filename\*?=(?:UTF-8'')?"?([^";]+)"?/i);
+        return { ok: true, blob, fileName: match ? decodeURIComponent(match[1]) : `Payslip-${payrollChildId}.pdf` };
+    } catch (error) {
+        return { ok: false, error: error.message };
+    }
+};

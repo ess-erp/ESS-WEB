@@ -1,61 +1,37 @@
 import { useEffect, useState } from "react";
 import { useNavigate, Navigate } from "react-router-dom";
-import { jwtDecode } from "jwt-decode";
 import { hasAnyRole, extractUserRoles } from "../utils/roleUtils";
+import { validateSession } from "../utils/authUtils";
 
-const ProtectedRoutes = ({ children, allowedRoles }) => {
+// The login token is in an HttpOnly cookie, so this checks the local profile copy (roles, exp).
+// The API still checks the cookie on every call; a 401 there ends the session (services/apiFetch.js).
+// allowNoRole: also let in a logged-in account that has no role (Dashboard, Employee Portal, Profile).
+const ProtectedRoutes = ({ children, allowedRoles, allowNoRole = false }) => {
   const navigate = useNavigate();
-  const [user, setUser] = useState(() => {
-    const savedUser = localStorage.getItem("userData");
-    return savedUser ? JSON.parse(savedUser) : null;
-  });
-  const [isValid, setIsValid] = useState(null); 
+  const [user, setUser] = useState(() => validateSession());
+  const [isValid, setIsValid] = useState(null);
 
   useEffect(() => {
-    const token = localStorage.getItem("token");
-
-    if (!token) {
+    const session = validateSession();
+    if (!session) {
       setIsValid(false);
       navigate("/");
       return;
     }
-
-    try {
-      const decoded = jwtDecode(token);
-      const currentTime = Date.now() / 1000; // in seconds
-
-      if (decoded.exp < currentTime) {
-        // Token expired
-        localStorage.removeItem("token");
-        localStorage.removeItem("userData");
-        setIsValid(false);
-        navigate("/");
-        return;
-      }
-
-      // Merge decoded JWT with userData to preserve role information
-      const savedUser = localStorage.getItem("userData");
-      const userData = savedUser ? JSON.parse(savedUser) : {};
-      setUser({ ...userData, ...decoded }); // Keep userData fields, but allow JWT to override
-      setIsValid(true);
-    } catch (err) {
-      // Invalid token
-      console.error("Token validation error:", err);
-      localStorage.removeItem("token");
-      localStorage.removeItem("userData");
-      setIsValid(false);
-      navigate("/");
-    }
+    setUser(session);
+    setIsValid(true);
   }, [navigate]);
 
-  // While checking token
+  // While checking the session
   if (isValid === null) return null;
+  if (!isValid) return null;
 
   // Role restriction check using multi-role support
   if (allowedRoles && allowedRoles.length > 0 && user) {
     const userRoles = extractUserRoles(user);
-    
-    if (!hasAnyRole(userRoles, allowedRoles)) {
+    const noRoleAllowed = allowNoRole && userRoles.length === 0;
+
+    if (!noRoleAllowed && !hasAnyRole(userRoles, allowedRoles)) {
       console.warn("Access denied. User roles:", userRoles, "Required roles:", allowedRoles);
       return <Navigate to="/accessdenied" replace />;
     }

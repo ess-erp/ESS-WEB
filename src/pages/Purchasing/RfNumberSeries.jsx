@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import Breadcrumb from "../../components/SharedComponents/Breadcrumb";
+import RfNumberSeriesDataTable from "../../components/PurchasingComponents/RfNumberSeriesDataTable";
 
 const RfNumberSeries = () => {
     useEffect(() => {
@@ -29,9 +30,11 @@ const RfNumberSeries = () => {
                     <div className="bg-blue-50 border border-blue-400 text-blue-700 px-4 py-3 rounded relative" role="alert">
                         <strong className="font-bold">Info: </strong>
                         <span className="block sm:inline">
-                            Manage request form number series here.
+                            Create an RF number series for a school year and assign it to a Purchasing Staff or Purchasing Head.
+                            When that user validates a requisition, its RF No. is taken from their series.
                         </span>
                     </div>
+                    <RfNumberSeriesDataTable />
                 </div>
             </section>
         </div>

@@ -26,6 +26,10 @@ import NtfInterviewSection, { NTF_RECOMMENDATIONS } from "./NtfInterviewSection"
 
 // HrCriteriaTempMasterTable.AssignToUserRole of the Initial Interview criteria (rated by HR)
 const HR_INTERVIEW_ROLE_ID = 10;
+// Faculty criteria tables: HR Head (10), SAC (11), Assistant Principal (12), Principal (13)
+const FACULTY_CRITERIA_ROLE_IDS = [10, 11, 12, 13];
+// Employee Category values (lowercase) that use the HR Head + Department Head interview
+const NON_FACULTY_CATEGORIES = ["non-teaching staff", "ntf", "staff"];
 import { fetchDivisionData, fetchCampusData } from "../../states/OnlineApplicationState/Action";
 
 const customStyles = {
@@ -120,13 +124,18 @@ const EmployeeInterviewComponent = ({ isEditing, employeeAppId, userId, userRole
     // Saved department: the screening record first, then the applicant record (both read EmployeePositionsTable)
     const savedDepChildId = employeScreeningData?.DepChildId ?? employeeData?.DepChildId ?? null;
 
-    // NTF / Staff flow: decided by the department's ApplicantCategory (Faculty, NTF or Staff).
-    // The department picked in the form wins over the saved one, so HR sees the right tables before saving.
+    // Which criteria tables show is decided by the Employee Category dropdown (the saved category until HR changes it):
+    // - none / "Others": only the HR Head criteria table
+    // - "Faculty": HR Head, SAC, Assistant Principal and Principal criteria tables
+    // - "Non-Teaching Staff" (NTF) or "Staff": HR Head + Department Head (NtfInterviewSection)
     const ntfState = useSelector(state => state.hr.ntfCriteriaTableState);
     const ntfData = ntfState?.data;
     const selectedDepartment = watch("Department");
-    const applicantCategory = selectedDepartment?.ApplicantCategory ?? ntfData?.ApplicantCategory ?? null;
-    const isNonFaculty = ["ntf", "staff"].includes(String(applicantCategory || "").trim().toLowerCase());
+    const selectedCategory = watch("EmployeeCategory");
+    const employeeCategoryName = String(selectedCategory?.EmployeeCategory ?? employeeData?.EmployeeCategory ?? "")
+        .trim().toLowerCase();
+    const isFaculty = employeeCategoryName === "faculty";
+    const isNonFaculty = NON_FACULTY_CATEGORIES.includes(employeeCategoryName);
     const recommendationOptions = isNonFaculty ? NTF_RECOMMENDATIONS : recommendationList;
 
     useEffect(() => {
@@ -318,16 +327,23 @@ const EmployeeInterviewComponent = ({ isEditing, employeeAppId, userId, userRole
 
     console.log('Criteria Table:', criteriaTable);
 
+    // Faculty-table templates shown for the chosen category: Faculty -> HR Head, SAC, AP, Principal;
+    // otherwise (no category / Others) -> HR Head only. NTF / Staff use NtfInterviewSection instead.
+    const visibleCriteria = useMemo(() => {
+        const roleIds = isFaculty ? FACULTY_CRITERIA_ROLE_IDS : [HR_INTERVIEW_ROLE_ID];
+        return criteriaTable.filter(c => roleIds.includes(Number(c.UserRoleId)));
+    }, [criteriaTable, isFaculty]);
+
     // Step 3: Add state for ratings
     const [ratings, setRatings] = useState({});
 
     // Initialize ratings from backend data
     useEffect(() => {
         // NTF / Staff ratings come from the NTF table (HR's own rating set), see the effect below
-        if (isNonFaculty || !criteriaTable.length) return;
+        if (isNonFaculty || !visibleCriteria.length) return;
 
         const initialRatings = {};
-        criteriaTable.forEach(master => {
+        visibleCriteria.forEach(master => {
             master.CriteriaChildTableDtos?.forEach(child => {
                 if (child.Rating != null) {
                     initialRatings[child.CriteriaChildId] = String(child.Rating);
@@ -336,7 +352,7 @@ const EmployeeInterviewComponent = ({ isEditing, employeeAppId, userId, userRole
         });
 
         setRatings(initialRatings);
-    }, [criteriaTable, isNonFaculty]);
+    }, [visibleCriteria, isNonFaculty]);
 
     // NTF / Staff: HR's ratings are HR's own rating set (the Department Head's set is separate)
     useEffect(() => {
@@ -596,8 +612,9 @@ const EmployeeInterviewComponent = ({ isEditing, employeeAppId, userId, userRole
             13: formData.PrincipalUser?.UserId,
         };
         const AssignRoleDtos = [];
-        // NTF / Staff: only HR's templates are saved here; the Department Head saves their own rating
-        (isNonFaculty ? hrCriteria : criteriaTable).forEach(criteria => {
+        // NTF / Staff: only HR's templates are saved here; the Department Head saves their own rating.
+        // Faculty / default: only the tables on screen for the chosen category.
+        (isNonFaculty ? hrCriteria : visibleCriteria).forEach(criteria => {
             const roleId = Number(criteria.UserRoleId);
             if (roleId === HR_INTERVIEW_ROLE_ID) {
                 AssignRoleDtos.push({
@@ -935,7 +952,7 @@ const EmployeeInterviewComponent = ({ isEditing, employeeAppId, userId, userRole
                     onSaved={() => dispatch(fetchNtfCriteriaTableData(employeeAppId, selectedDepChildId))}
                 />
             )}
-            {!isNonFaculty && criteriaTable.map((criteria, index) => (
+            {!isNonFaculty && visibleCriteria.map((criteria, index) => (
                 <div key={criteria.CriteriaId} className="bg-white rounded-lg shadow">
                     <div className="bg-gradient-to-r from-indigo-50 to-purple-50 px-4 py-2 border-b border-gray-200 rounded-t-lg">
                         <div className="flex items-center gap-2">
@@ -1054,15 +1071,16 @@ const EmployeeInterviewComponent = ({ isEditing, employeeAppId, userId, userRole
                         {/* Show "Proceed to Hiring" button if Department Head or last criteria has data */}
                         {(() => {
                             // Find the last criteria (highest UserRoleId or specific role like Department Head)
-                            const lastCriteria = criteriaTable.reduce((max, curr) => 
+                            const lastCriteria = visibleCriteria.reduce((max, curr) => 
                                 curr.UserRoleId > max.UserRoleId ? curr : max, 
-                                criteriaTable[0] || {}
+                                visibleCriteria[0] || {}
                             );
                             
-                            // Faculty: the last criteria has an assigned user. NTF / Staff: the Department Head has rated.
+                            // Faculty: the last (Principal) criteria has an assigned user.
+                            // NTF / Staff: the Department Head has rated. No category: not ready for hiring yet.
                             const readyForHiring = isNonFaculty
                                 ? (ntfData?.DepartmentHeadCriteria || []).some(c => c.Rating?.Recommendation)
-                                : Boolean(lastCriteria?.UserFullname);
+                                : isFaculty && Boolean(lastCriteria?.UserFullname);
                             return readyForHiring && (
                                 <button
                                     type="button"

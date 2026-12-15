@@ -509,3 +509,111 @@ export const fetchParentAddressData = (userId) => async (dispatch) => {
         return { ok: false, error };
     }
 };
+
+// ── Parent cart payment ─────────────────────────────────────────────
+import {
+    FETCH_PAYABLE_ITEMS_REQUEST, FETCH_PAYABLE_ITEMS_SUCCESS, FETCH_PAYABLE_ITEMS_FAILURE,
+    FETCH_CART_CHECKOUT_REQUEST, FETCH_CART_CHECKOUT_SUCCESS, FETCH_CART_CHECKOUT_FAILURE,
+    FETCH_PAYMENT_STUDENTS_REQUEST, FETCH_PAYMENT_STUDENTS_SUCCESS, FETCH_PAYMENT_STUDENTS_FAILURE,
+} from "./ActionType";
+
+const readError = async (response) => {
+    const text = await response.text();
+    return text || `Request failed (${response.status})`;
+};
+
+// Students of the logged-in parent (pending + enrolled) for the student picker
+export const fetchPaymentStudentsData = (userId) => async (dispatch) => {
+    dispatch({ type: FETCH_PAYMENT_STUDENTS_REQUEST });
+    try {
+        const token = getToken();
+        const load = async (type) => {
+            const response = await fetch(
+                `${baseUrl}/parent/list-of-studenttable?userId=${userId}&type=${type}&page=1&pageSize=100&search=`,
+                { method: 'GET', headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` } }
+            );
+            if (!response.ok) throw new Error(await readError(response));
+            const res = await response.json();
+            return Array.isArray(res.data) ? res.data : [];
+        };
+        const [pending, enrolled] = await Promise.all([load('pending'), load('enrolled')]);
+        const byId = new Map();
+        [...enrolled, ...pending].forEach((s) => { if (!byId.has(s.StudentId)) byId.set(s.StudentId, s); });
+        const data = [...byId.values()];
+        dispatch({ type: FETCH_PAYMENT_STUDENTS_SUCCESS, payload: data });
+        return { ok: true, data };
+    } catch (error) {
+        dispatch({ type: FETCH_PAYMENT_STUDENTS_FAILURE, payload: error.message });
+        return { ok: false, error: error.message };
+    }
+};
+
+// GET /parent/payable-items?studentId=  (server checks the student belongs to the JWT parent)
+export const fetchPayableItemsData = (studentId) => async (dispatch) => {
+    dispatch({ type: FETCH_PAYABLE_ITEMS_REQUEST });
+    try {
+        const token = getToken();
+        const response = await fetch(`${baseUrl}/parent/payable-items?studentId=${encodeURIComponent(studentId)}`, {
+            method: 'GET',
+            headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+        });
+        if (!response.ok) throw new Error(await readError(response));
+        const res = await response.json();
+        dispatch({ type: FETCH_PAYABLE_ITEMS_SUCCESS, payload: res });
+        return { ok: true, data: res };
+    } catch (error) {
+        dispatch({ type: FETCH_PAYABLE_ITEMS_FAILURE, payload: error.message });
+        return { ok: false, error: error.message };
+    }
+};
+
+// POST /parent/cart-checkout  body: { StudentId, Items: [{ ItemKey, Quantity, Amount }] }
+export const fetchCartCheckoutData = (payload) => async (dispatch) => {
+    dispatch({ type: FETCH_CART_CHECKOUT_REQUEST });
+    try {
+        const token = getToken();
+        const response = await fetch(`${baseUrl}/parent/cart-checkout`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+            body: JSON.stringify(payload),
+        });
+        if (!response.ok) throw new Error(await readError(response));
+        const res = await response.json();
+        dispatch({ type: FETCH_CART_CHECKOUT_SUCCESS, payload: res });
+        return { ok: true, data: res };
+    } catch (error) {
+        dispatch({ type: FETCH_CART_CHECKOUT_FAILURE, payload: error.message });
+        return { ok: false, error: error.message };
+    }
+};
+
+// ---- Released ARC (report cards) of the parent's children -------------------
+export const fetchChildrenArc = async () => {
+    try {
+        const response = await fetch(`${baseUrl}/parent/get-children-arc`, { method: 'GET' });
+        if (!response.ok) {
+            const errorData = await response.json().catch(() => ({}));
+            throw new Error(errorData.message || `Could not load the report cards (status ${response.status}).`);
+        }
+        const res = await response.json();
+        return { ok: true, data: res.data || [] };
+    } catch (error) {
+        return { ok: false, error: error.message };
+    }
+};
+export const fetchChildArcPdf = async ({ studentId, calendarId, term, download = false }) => {
+    try {
+        const qs = new URLSearchParams({ studentId: String(studentId), calendarId: String(calendarId), term: String(term), download: String(download) });
+        const response = await fetch(`${baseUrl}/parent/child-arc-pdf?${qs.toString()}`, { method: 'GET' });
+        if (!response.ok) {
+            const errorData = await response.json().catch(() => ({}));
+            throw new Error(errorData.message || `Could not load the report card (status ${response.status}).`);
+        }
+        const blob = await response.blob();
+        const disposition = response.headers.get('Content-Disposition') || '';
+        const match = disposition.match(/filename\*?=(?:UTF-8'')?"?([^";]+)"?/i);
+        return { ok: true, blob, fileName: match ? decodeURIComponent(match[1]) : `ARC-${studentId}-${term}.pdf` };
+    } catch (error) {
+        return { ok: false, error: error.message };
+    }
+};

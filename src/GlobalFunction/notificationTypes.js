@@ -5,6 +5,51 @@
 // To add a type: add it here. The toast (NotificationToast) and the panel (NotificationPanel) both
 // read this map, and SignalRListener builds the toast link from it.
 export const NOTIFICATION_TYPES = {
+    // New employee online application (sent to HR Talent Management and HR Head)
+    EMPLOYEE_APPLICATION: {
+        toastType: "info",
+        routes: { 7: "/hrd/onlineapplication", 10: "/hrd/onlineapplication", 20: "/hrd/onlineapplication" },
+    },
+    // New leave application (sent to the Department Head of the filer's department, whatever their role)
+    LEAVE_APPLICATION: {
+        toastType: "info",
+        routes: { "*": "/department-head/leave-approval" },
+    },
+    // Requisition Form (RF) flow, sent by PurchasingServices
+    // Requester: submitted / approved / validated / rejected / PO generated, on every step
+    RF_STATUS: {
+        toastType: "info",
+        routes: {
+            14: "/teacher/request-form", 15: "/teacher/request-form",
+            19: "/purchasing/requestform", 23: "/purchasing/requestform", 20: "/purchasing/requestform",
+        },
+    },
+    // The RF reached an approval step (SAC, Principal, Purchasing Head / Finance Head)
+    RF_FOR_APPROVAL: {
+        toastType: "info",
+        routes: {
+            11: "/sac/requisition-approval",
+            13: "/principal/requisition-approval",
+            23: "/purchasing/rf-approval",
+            24: "/finance-head/requisition-approval",
+            20: "/purchasing/rf-approval",
+        },
+    },
+    // The RF is waiting for the Purchasing office to validate it
+    RF_FOR_VALIDATION: {
+        toastType: "info",
+        routes: { 19: "/purchasing/rf-validation", 23: "/purchasing/rf-validation", 20: "/purchasing/rf-validation" },
+    },
+    // The final approval generated the Purchase Order
+    PO_GENERATED: {
+        toastType: "success",
+        routes: { 19: "/purchasing/purchaseorder", 23: "/purchasing/purchaseorder", 20: "/purchasing/purchaseorder" },
+    },
+    // SRU released the Academic Report Card (ARC) of a student (sent to the student and the parent)
+    ARC_RELEASED: {
+        toastType: "success",
+        routes: { 16: "/student/report-card", 17: "/parent/report-card" },
+    },
     TEST_PERMIT: {
         toastType: "info",
         routes: { 1: "/admission/onlineapplication", 2: "/cfw/onlineapplication", 3: "/cashier/cashierpayment" },

@@ -2,6 +2,7 @@
 import Breadcrumb from "../../components/SharedComponents/Breadcrumb";
 import { motion, AnimatePresence } from 'framer-motion';
 import TemplatesModalComponent from '../../components/HrComponents/TemplatesModalComponent';
+import WorkScheduleComponent from '../../components/HrComponents/WorkScheduleComponent';
 
 const Templates = () => {
 
@@ -17,6 +18,7 @@ const Templates = () => {
         return savedUser ? JSON.parse(savedUser) : null;
     });
     const [selectedStatus, setSelectedStatus] = useState("active");
+    const [section, setSection] = useState("templates"); // templates | workSchedule
 
     return (
         <div className="flex-1 min-h-screen bg-gray-50 px-6 py-4">
@@ -43,7 +45,29 @@ const Templates = () => {
 
                                 </div>
                             </div>
-                            <div className="flex justify-center items-center my-4">
+
+                            <div className="flex justify-center items-center">
+                                <div className="inline-flex rounded-lg shadow-sm" role="group">
+                                    <button
+                                        type="button"
+                                        onClick={() => setSection("templates")}
+                                        className={`px-6 py-2 text-sm font-semibold border transition-colors cursor-pointer focus:outline-none focus:ring-2 focus:ring-green-400 rounded-l-lg
+                                        ${section === "templates" ? "bg-green-600 text-white border-green-600" : "bg-white text-gray-700 border-gray-300 hover:bg-gray-100"}`}
+                                    >
+                                        Templates
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={() => setSection("workSchedule")}
+                                        className={`px-6 py-2 text-sm font-semibold border transition-colors cursor-pointer focus:outline-none focus:ring-2 focus:ring-green-400 rounded-r-lg
+                                        ${section === "workSchedule" ? "bg-green-600 text-white border-green-600" : "bg-white text-gray-700 border-gray-300 hover:bg-gray-100"}`}
+                                    >
+                                        Work Schedule
+                                    </button>
+                                </div>
+                            </div>
+                            {section === "templates" && (
+                            <>                            <div className="flex justify-center items-center my-4">
                                 <div className="inline-flex rounded-lg shadow-sm" role="group">
                                     <button
                                         type="button"
@@ -85,6 +109,9 @@ const Templates = () => {
                                     </motion.div>
                                 </AnimatePresence>
                             </div>
+                            </>
+                            )}
+                            {section === "workSchedule" && <WorkScheduleComponent />}
 
                         </div>
                     </section>

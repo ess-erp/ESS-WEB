@@ -12,14 +12,14 @@ import {
     FETCH_SUPPLIER_LIST_REQUEST, FETCH_SUPPLIER_LIST_SUCCESS, FETCH_SUPPLIER_LIST_FAILURE,
     FETCH_TRANSACTION_TYPE_LIST_REQUEST, FETCH_TRANSACTION_TYPE_LIST_SUCCESS, FETCH_TRANSACTION_TYPE_LIST_FAILURE,
     RESOLVE_REQUISITION_APPROVER_REQUEST, RESOLVE_REQUISITION_APPROVER_SUCCESS, RESOLVE_REQUISITION_APPROVER_FAILURE,
-    FETCH_REQUISITION_APPROVAL_QUEUE_REQUEST, FETCH_REQUISITION_APPROVAL_QUEUE_SUCCESS, FETCH_REQUISITION_APPROVAL_QUEUE_FAILURE,
-    UPDATE_REQUISITION_APPROVAL_REQUEST, UPDATE_REQUISITION_APPROVAL_SUCCESS, UPDATE_REQUISITION_APPROVAL_FAILURE,
     CREATE_SUPPLIER_REQUEST, CREATE_SUPPLIER_SUCCESS, CREATE_SUPPLIER_FAILURE,
     UPDATE_SUPPLIER_REQUEST, UPDATE_SUPPLIER_SUCCESS, UPDATE_SUPPLIER_FAILURE,
     // RF Number Series
     FETCH_GET_RF_NUMBER_SERIES_REQUEST, FETCH_GET_RF_NUMBER_SERIES_SUCCESS, FETCH_GET_RF_NUMBER_SERIES_FAILURE,
     CREATE_RF_NUMBER_SERIES_REQUEST, CREATE_RF_NUMBER_SERIES_SUCCESS, CREATE_RF_NUMBER_SERIES_FAILURE,
     UPDATE_RF_NUMBER_SERIES_REQUEST, UPDATE_RF_NUMBER_SERIES_SUCCESS, UPDATE_RF_NUMBER_SERIES_FAILURE,
+    // Requisition approval flow
+    FETCH_RF_APPROVAL_QUEUE_REQUEST, FETCH_RF_APPROVAL_QUEUE_SUCCESS, FETCH_RF_APPROVAL_QUEUE_FAILURE, RF_APPROVAL_ACTION_REQUEST, RF_APPROVAL_ACTION_SUCCESS, RF_APPROVAL_ACTION_FAILURE, FETCH_RF_APPROVAL_HISTORY_REQUEST, FETCH_RF_APPROVAL_HISTORY_SUCCESS, FETCH_RF_APPROVAL_HISTORY_FAILURE,
 } from './ActionType';
 import { getToken } from '../../services/tokenServices';
 
@@ -48,11 +48,12 @@ export const fetchGetRequestFormRequest = () => ({ type: FETCH_GET_REQUEST_FORM_
 export const fetchGetRequestFormSuccess = (data) => ({ type: FETCH_GET_REQUEST_FORM_SUCCESS, payload: data });
 export const fetchGetRequestFormFailure = (error) => ({ type: FETCH_GET_REQUEST_FORM_FAILURE, payload: error });
 
-export const fetchGetRequestFormData = (page = 1, pageSize = 10, search = '', status = '') => async (dispatch) => {
+// mine = true: only the logged-in user's RFs (teacher / requester view). status: Pending, Approved, Rejected
+export const fetchGetRequestFormData = (page = 1, pageSize = 10, search = '', status = '', mine = false) => async (dispatch) => {
     dispatch(fetchGetRequestFormRequest());
     try {
         const token = getToken();
-        const url = `${baseUrl}/purchasing/get-request-forms?page=${page}&pageSize=${pageSize}&search=${encodeURIComponent(search || '')}&status=${encodeURIComponent(status || '')}`;
+        const url = `${baseUrl}/purchasing/get-request-forms?page=${page}&pageSize=${pageSize}&search=${encodeURIComponent(search || '')}&status=${encodeURIComponent(status || '')}${mine ? '&mine=true' : ''}`;
         const response = await fetch(url, { method: 'GET', headers: authHeaders(token) });
         const res = await parseResponse(response);
         dispatch(fetchGetRequestFormSuccess(res));
@@ -110,47 +111,6 @@ export const resolveRequisitionApprover = ({ userId, hrDepTempChildId, departmen
     }
 };
 
-export const fetchRequisitionApprovalQueueRequest = () => ({ type: FETCH_REQUISITION_APPROVAL_QUEUE_REQUEST });
-export const fetchRequisitionApprovalQueueSuccess = (data) => ({ type: FETCH_REQUISITION_APPROVAL_QUEUE_SUCCESS, payload: data });
-export const fetchRequisitionApprovalQueueFailure = (error) => ({ type: FETCH_REQUISITION_APPROVAL_QUEUE_FAILURE, payload: error });
-
-export const fetchRequisitionApprovalQueue = (approverId, page = 1, pageSize = 10, search = '', status = 'Pending') => async (dispatch) => {
-    dispatch(fetchRequisitionApprovalQueueRequest());
-    try {
-        const params = new URLSearchParams({ approverId: String(approverId ?? ''), page: String(page), pageSize: String(pageSize), search, status });
-        const response = await fetch(`${baseUrl}/purchasing/requisition-approval-queue?${params}`, {
-            method: 'GET', headers: authHeaders(getToken()),
-        });
-        const result = await parseResponse(response);
-        dispatch(fetchRequisitionApprovalQueueSuccess(result));
-        return { ok: true, data: result.data ?? result, totalRecords: result.totalRecords ?? 0 };
-    } catch (error) {
-        dispatch(fetchRequisitionApprovalQueueFailure(error.message));
-        return { ok: false, error: error.message };
-    }
-};
-
-export const updateRequisitionApprovalRequest = () => ({ type: UPDATE_REQUISITION_APPROVAL_REQUEST });
-export const updateRequisitionApprovalSuccess = (data) => ({ type: UPDATE_REQUISITION_APPROVAL_SUCCESS, payload: data });
-export const updateRequisitionApprovalFailure = (error) => ({ type: UPDATE_REQUISITION_APPROVAL_FAILURE, payload: error });
-
-export const updateRequisitionApproval = ({ requisitionMasterId, approverId, approvalStatus, approvalRemarks = '' }) => async (dispatch) => {
-    dispatch(updateRequisitionApprovalRequest());
-    try {
-        const response = await fetch(`${baseUrl}/purchasing/requisition-approval/${requisitionMasterId}`, {
-            method: 'PATCH',
-            headers: authHeaders(getToken()),
-            body: JSON.stringify({ approverId, approvalStatus, approvalRemarks }),
-        });
-        const result = await parseResponse(response);
-        dispatch(updateRequisitionApprovalSuccess(result.data ?? result));
-        return { ok: true, data: result.data ?? result, message: result.message };
-    } catch (error) {
-        dispatch(updateRequisitionApprovalFailure(error.message));
-        return { ok: false, error: error.message };
-    }
-};
-
 // ============================================================================
 // Purchase Order
 // ============================================================================
@@ -159,12 +119,12 @@ export const fetchGetPurchaseOrderRequest = () => ({ type: FETCH_GET_PURCHASE_OR
 export const fetchGetPurchaseOrderSuccess = (data) => ({ type: FETCH_GET_PURCHASE_ORDER_SUCCESS, payload: data });
 export const fetchGetPurchaseOrderFailure = (error) => ({ type: FETCH_GET_PURCHASE_ORDER_FAILURE, payload: error });
 
-// Paginated PO list. Backend: GET /purchasing/get-purchases → { Data: [...], TotalRecords }
-export const fetchGetPurchaseOrderData = (page = 1, pageSize = 10, search = '', status = '') => async (dispatch) => {
+// Paginated PO list (one PO per approved RF). Backend: GET /purchasing/get-purchase-orders → { data: [...], totalRecords }
+export const fetchGetPurchaseOrderData = (page = 1, pageSize = 10, search = '') => async (dispatch) => {
     dispatch(fetchGetPurchaseOrderRequest());
     try {
         const token = getToken();
-        const url = `${baseUrl}/purchasing/get-purchases?page=${page}&pageSize=${pageSize}&search=${encodeURIComponent(search || '')}&status=${encodeURIComponent(status || '')}`;
+        const url = `${baseUrl}/purchasing/get-purchase-orders?page=${page}&pageSize=${pageSize}&search=${encodeURIComponent(search || '')}`;
 
         const response = await fetch(url, {
             method: 'GET',
@@ -185,6 +145,23 @@ export const fetchGetPurchaseOrderData = (page = 1, pageSize = 10, search = '', 
     }
 };
 
+// The Purchase Order PDF (rendered from the RF by the API). download=true asks the API for a file attachment.
+// Returns { ok, blob, fileName } or { ok: false, error }. The login cookie is sent by services/apiFetch.js.
+export const fetchPurchaseOrderPdf = async (purchaseOrderId, download = false) => {
+    try {
+        const response = await fetch(`${baseUrl}/purchasing/purchase-order-pdf/${purchaseOrderId}?download=${download}`, { method: 'GET' });
+        if (!response.ok) {
+            const errorData = await response.json().catch(() => ({}));
+            throw new Error(errorData.message || `Could not load the Purchase Order (status ${response.status}).`);
+        }
+        const blob = await response.blob();
+        const disposition = response.headers.get('Content-Disposition') || '';
+        const match = disposition.match(/filename\*?=(?:UTF-8'')?"?([^";]+)"?/i);
+        return { ok: true, blob, fileName: match ? decodeURIComponent(match[1]) : `PurchaseOrder-${purchaseOrderId}.pdf` };
+    } catch (error) {
+        return { ok: false, error: error.message };
+    }
+};
 // ============================================================================
 // Inventory
 // ============================================================================
@@ -363,42 +340,51 @@ export const fetchGetRfNumberSeriesRequest = () => ({ type: FETCH_GET_RF_NUMBER_
 export const fetchGetRfNumberSeriesSuccess = (data) => ({ type: FETCH_GET_RF_NUMBER_SERIES_SUCCESS, payload: data });
 export const fetchGetRfNumberSeriesFailure = (error) => ({ type: FETCH_GET_RF_NUMBER_SERIES_FAILURE, payload: error });
 
-export const fetchGetRfNumberSeriesData = (page, pageSize, search, status) => async (dispatch) => {
+// RF series list (RfSeriesTable). Backend: GET /purchasing/get-rf-series → { data: [...], totalRecords }
+export const fetchGetRfNumberSeriesData = (page = 1, pageSize = 10, search = '', status = '', calendarId = '') => async (dispatch) => {
     dispatch(fetchGetRfNumberSeriesRequest());
     try {
-        const token = getToken();
-        const res = await fetch(
-            `${baseUrl}/purchasing/get-rf-number-series?page=${page}&pageSize=${pageSize}&search=${search || ''}&status=${status || ''}`,
-            { method: 'GET', headers: authHeaders(token) }
-        );
-        const data = await res.json();
+        const params = new URLSearchParams({ page, pageSize, search: search || '', status: status || '' });
+        if (calendarId) params.set('calendarId', calendarId);
+        const res = await fetch(`${baseUrl}/purchasing/get-rf-series?${params.toString()}`, { method: 'GET' });
+        const data = await parseResponse(res);
         dispatch(fetchGetRfNumberSeriesSuccess(data));
         return { ok: true, data };
     } catch (err) {
         dispatch(fetchGetRfNumberSeriesFailure(err.message));
-        return { ok: false, err };
+        return { ok: false, error: err.message };
     }
 };
 
-export const createRfNumberSeriesRequest = () => ({ type: CREATE_RF_NUMBER_SERIES_REQUEST });
+// Dropdowns of the create modal: school calendars, purchasing users, and whether the user may create a series.
+// Returns { ok, data: { calendars, purchasingUsers, canCreate } } or { ok: false, error }
+export const fetchRfSeriesOptions = async () => {
+    try {
+        const res = await fetch(`${baseUrl}/purchasing/get-rf-series-options`, { method: 'GET' });
+        const body = await parseResponse(res);
+        return { ok: true, data: body.data ?? {} };
+    } catch (err) {
+        return { ok: false, error: err.message };
+    }
+};export const createRfNumberSeriesRequest = () => ({ type: CREATE_RF_NUMBER_SERIES_REQUEST });
 export const createRfNumberSeriesSuccess = (data) => ({ type: CREATE_RF_NUMBER_SERIES_SUCCESS, payload: data });
 export const createRfNumberSeriesFailure = (error) => ({ type: CREATE_RF_NUMBER_SERIES_FAILURE, payload: error });
 
+// POST /purchasing/create-rf-series { CalendarId, AssignedUserId, StartNumber, EndNumber, Remarks }
 export const createRfNumberSeriesData = (payload) => async (dispatch) => {
     dispatch(createRfNumberSeriesRequest());
     try {
-        const token = getToken();
-        const res = await fetch(`${baseUrl}/purchasing/create-rf-number-series`, {
+        const res = await fetch(`${baseUrl}/purchasing/create-rf-series`, {
             method: 'POST',
-            headers: authHeaders(token),
+            headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(payload),
         });
-        const data = await res.json();
+        const data = await parseResponse(res);   // throws the server message on 400 / 403 / 409
         dispatch(createRfNumberSeriesSuccess(data));
         return { ok: true, data };
     } catch (err) {
         dispatch(createRfNumberSeriesFailure(err.message));
-        return { ok: false, err };
+        return { ok: false, error: err.message };
     }
 };
 
@@ -421,5 +407,101 @@ export const updateRfNumberSeriesData = (payload) => async (dispatch) => {
     } catch (err) {
         dispatch(updateRfNumberSeriesFailure(err.message));
         return { ok: false, err };
+    }
+};
+
+// ============================================================================
+// Requisition approval flow
+//   Faculty:     SAC -> Principal -> Purchasing Staff (validate) -> Purchasing Head OR Finance Head
+//   Non-faculty: Purchasing Staff (validate) -> Purchasing Head OR Finance Head
+// The backend picks the step from the logged-in user's roles.
+// ============================================================================
+
+export const fetchRfApprovalQueueRequest = () => ({ type: FETCH_RF_APPROVAL_QUEUE_REQUEST });
+export const fetchRfApprovalQueueSuccess = (data) => ({ type: FETCH_RF_APPROVAL_QUEUE_SUCCESS, payload: data });
+export const fetchRfApprovalQueueFailure = (error) => ({ type: FETCH_RF_APPROVAL_QUEUE_FAILURE, payload: error });
+
+// GET purchasing/get-rf-approval-queue -> { success, message, data: [RequestFormListItemDto], totalRecords }
+// step: 'SAC' | 'PRINCIPAL' | 'PURCHASING_STAFF' | 'FINAL' to show only that step (a user may act on several)
+export const fetchRfApprovalQueueData = (page = 1, pageSize = 10, search = '', step = '') => async (dispatch) => {
+    dispatch(fetchRfApprovalQueueRequest());
+    try {
+        const params = new URLSearchParams({ page: String(page), pageSize: String(pageSize), search: search || '' });
+        if (step) params.set('step', step);
+        const response = await fetch(`${baseUrl}/purchasing/get-rf-approval-queue?${params}`, {
+            method: 'GET', headers: authHeaders(getToken()),
+        });
+        const res = await parseResponse(response);
+        dispatch(fetchRfApprovalQueueSuccess(res));
+        return { ok: true, data: res.data, totalRecords: res.totalRecords };
+    } catch (error) {
+        dispatch(fetchRfApprovalQueueFailure(error.message));
+        return { ok: false, error: error.message };
+    }
+};
+
+export const rfApprovalActionRequest = () => ({ type: RF_APPROVAL_ACTION_REQUEST });
+export const rfApprovalActionSuccess = (data) => ({ type: RF_APPROVAL_ACTION_SUCCESS, payload: data });
+export const rfApprovalActionFailure = (error) => ({ type: RF_APPROVAL_ACTION_FAILURE, payload: error });
+
+// POST purchasing/rf-approval-action. payload: { RequisitionMasterId, Action: 'Approve' | 'Reject', Remarks,
+//   SupplierId + Items: [{ ReqChildId, ItemChildId }] (only when validating, step PURCHASING_STAFF) }
+// -> { success, message, data: { RequisitionMasterId, ApprovalStatus, CurrentApprovalStep, CurrentStepLabel, PurchaseOrderId, PoNumber, RfNo } }
+export const rfApprovalActionData = (payload) => async (dispatch) => {
+    dispatch(rfApprovalActionRequest());
+    try {
+        const response = await fetch(`${baseUrl}/purchasing/rf-approval-action`, {
+            method: 'POST', headers: authHeaders(getToken()), body: JSON.stringify(payload),
+        });
+        const res = await parseResponse(response);
+        dispatch(rfApprovalActionSuccess(res));
+        return { ok: true, data: res.data, message: res.message };
+    } catch (error) {
+        dispatch(rfApprovalActionFailure(error.message));
+        return { ok: false, error: error.message };
+    }
+};
+
+// GET purchasing/get-supplier-items?supplierId=&search= -> { data: [{ SupplierItemId, ItemCode, ItemName, Description,
+//   ItemCategory, UnitOfMeasure, UnitPrice }] } (max 200 rows). Returns { ok, data } or { ok: false, error }
+export const fetchSupplierItems = async (supplierId, search = '') => {
+    try {
+        const params = new URLSearchParams({ supplierId: String(supplierId), search: search || '' });
+        const res = await fetch(`${baseUrl}/purchasing/get-supplier-items?${params.toString()}`, { method: 'GET' });
+        const body = await parseResponse(res);
+        return { ok: true, data: body.data ?? [] };
+    } catch (err) {
+        return { ok: false, error: err.message };
+    }
+};
+
+// GET purchasing/get-my-rf-series -> { data: { HasSeries, RfSeriesId, SchoolYear, NextNumber, EndNumber, Remaining, Message } }
+export const fetchMyRfSeries = async () => {
+    try {
+        const res = await fetch(`${baseUrl}/purchasing/get-my-rf-series`, { method: 'GET' });
+        const body = await parseResponse(res);
+        return { ok: true, data: body.data ?? {} };
+    } catch (err) {
+        return { ok: false, error: err.message };
+    }
+};
+export const fetchRfApprovalHistoryRequest = () => ({ type: FETCH_RF_APPROVAL_HISTORY_REQUEST });
+export const fetchRfApprovalHistorySuccess = (data) => ({ type: FETCH_RF_APPROVAL_HISTORY_SUCCESS, payload: data });
+export const fetchRfApprovalHistoryFailure = (error) => ({ type: FETCH_RF_APPROVAL_HISTORY_FAILURE, payload: error });
+
+// GET purchasing/get-rf-approval-history/{id} -> { success, message, data: [ { ActionDate, ActionByName, ActionRole,
+//   PreviousStatus, NewStatus, Remarks } ] }
+export const fetchRfApprovalHistoryData = (requisitionMasterId) => async (dispatch) => {
+    dispatch(fetchRfApprovalHistoryRequest());
+    try {
+        const response = await fetch(`${baseUrl}/purchasing/get-rf-approval-history/${encodeURIComponent(requisitionMasterId)}`, {
+            method: 'GET', headers: authHeaders(getToken()),
+        });
+        const res = await parseResponse(response);
+        dispatch(fetchRfApprovalHistorySuccess(res.data || []));
+        return { ok: true, data: res.data || [] };
+    } catch (error) {
+        dispatch(fetchRfApprovalHistoryFailure(error.message));
+        return { ok: false, error: error.message };
     }
 };

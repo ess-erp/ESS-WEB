@@ -1,4 +1,9 @@
 import {
+    FETCH_PAYABLE_ITEMS_REQUEST, FETCH_PAYABLE_ITEMS_SUCCESS, FETCH_PAYABLE_ITEMS_FAILURE,
+    FETCH_CART_CHECKOUT_REQUEST, FETCH_CART_CHECKOUT_SUCCESS, FETCH_CART_CHECKOUT_FAILURE,
+    FETCH_PAYMENT_STUDENTS_REQUEST, FETCH_PAYMENT_STUDENTS_SUCCESS, FETCH_PAYMENT_STUDENTS_FAILURE,
+} from "./ActionType";
+import {
     FETCH_RETURNEE_OLD_STUDENT_REQUEST, FETCH_RETURNEE_OLD_STUDENT_SUCCESS, FETCH_RETURNEE_OLD_STUDENT_FAILURE,
     FETCH_STUDENTBYID_REQUEST, FETCH_STUDENTBYID_SUCCESS, FETCH_STUDENTBYID_FAILURE,
     FETCH_UPDATE_STUDENT_FORM_REQUEST, FETCH_UPDATE_STUDENT_FORM_SUCCESS, FETCH_UPDATE_STUDENT_FORM_FAILURE,
@@ -41,6 +46,9 @@ const initialGeneralState = {
     miscBreakdownState: { ...initialState },
     siSeriesState: { ...initialState },
     parentAddressState: { ...initialState },
+    payableItemsState: { ...initialState },
+    cartCheckoutState: { ...initialState },
+    paymentStudentsState: { ...initialState },
 };
 
 const parentReducer = (state = initialGeneralState, action) => {
@@ -171,7 +179,25 @@ const parentReducer = (state = initialGeneralState, action) => {
         case FETCH_PARENT_ADDRESS_FAILURE:
             return { ...state, parentAddressState: { loading: false, data: [], error: action.payload, success: false } };
 
-        default:
+        // Parent cart payment
+        case FETCH_PAYABLE_ITEMS_REQUEST:
+            return { ...state, payableItemsState: { loading: true, data: null, error: '' } };
+        case FETCH_PAYABLE_ITEMS_SUCCESS:
+            return { ...state, payableItemsState: { loading: false, data: action.payload, error: '' } };
+        case FETCH_PAYABLE_ITEMS_FAILURE:
+            return { ...state, payableItemsState: { loading: false, data: null, error: action.payload } };
+        case FETCH_CART_CHECKOUT_REQUEST:
+            return { ...state, cartCheckoutState: { loading: true, data: [], error: '' } };
+        case FETCH_CART_CHECKOUT_SUCCESS:
+            return { ...state, cartCheckoutState: { loading: false, data: action.payload, error: '' } };
+        case FETCH_CART_CHECKOUT_FAILURE:
+            return { ...state, cartCheckoutState: { loading: false, data: [], error: action.payload } };
+        case FETCH_PAYMENT_STUDENTS_REQUEST:
+            return { ...state, paymentStudentsState: { loading: true, data: [], error: '' } };
+        case FETCH_PAYMENT_STUDENTS_SUCCESS:
+            return { ...state, paymentStudentsState: { loading: false, data: action.payload, error: '' } };
+        case FETCH_PAYMENT_STUDENTS_FAILURE:
+            return { ...state, paymentStudentsState: { loading: false, data: [], error: action.payload } };        default:
             return state;
     }
 };

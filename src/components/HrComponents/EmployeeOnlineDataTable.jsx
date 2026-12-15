@@ -7,7 +7,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import OutlineBlueBtn from '../ButtonsComponents/OutlineBlueBtn';
 import BlueBtn from '../ButtonsComponents/BlueBtn';
 import ModalComponent from '../ButtonsComponents/ModalComponent';
-import { fetchEmployeeOnlineAppData } from "../../states/HumanResourcesState/Action";
+import { fetchEmployeeOnlineAppData, fetchEmployeeOnlineAppCounts } from "../../states/HumanResourcesState/Action";
 
 const EmployeeOnlineDataTable = () => {
   const dispatch = useDispatch();
@@ -21,7 +21,11 @@ const EmployeeOnlineDataTable = () => {
   const totalRows = tableState.data.totalRecords || 0;
   const loading = tableState.loading || false;
 
-  console.log(table);
+  const counts = useSelector((state) => state.hr.employeeOnlineCountsState?.data) || {};
+  const countValue = (action) => {
+    const n = action === 'P' ? counts.pending : counts.hired;
+    return n === null || n === undefined ? '--' : n;
+  };
   const statuses = [
     { label: "Pending", action: "P", icon: <FaClock className="text-red-500 text-xl" />, bg: "bg-yellow-100", hover: "hover:bg-yellow-200" },
     { label: "Hired", action: "Y", icon: <FaCheckCircle className="text-green-500 text-xl" />, bg: "bg-green-100", hover: "hover:bg-green-200" },
@@ -63,10 +67,13 @@ const EmployeeOnlineDataTable = () => {
       filterText
     ));
   }, [startDate, endDate, user[0]?.UserRoleId, selectedStatus, currentPage, rowsPerPage, filterText, dispatch]);
-  console.log(selectedStatus);
+  // Card counts follow the date range and search, not the selected status or page
+  useEffect(() => {
+    dispatch(fetchEmployeeOnlineAppCounts(startDate, endDate, filterText));
+  }, [startDate, endDate, filterText, dispatch]);
   const handleButtonClick = (row) => {
     console.log(row);
-    if(user[0]?.UserRoleId === 7){
+    if([7, 8, 9, 20].includes(Number(user[0]?.UserRoleId))){
       navigate(`/hrd/employeeappform?employeeAppId=${row.EmployeeAppId}`);
     }
     else{
@@ -107,7 +114,7 @@ const EmployeeOnlineDataTable = () => {
             {/* text on the right */}
             <div className="text-left">
               <p className="text-sm font-medium">{status.label}</p>
-              <p className="text-lg font-bold">--</p>
+              <p className="text-lg font-bold">{countValue(status.action)}</p>
             </div>
           </button>
         ))}

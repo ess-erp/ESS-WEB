@@ -72,6 +72,17 @@ export const getPrimaryRole = (userRoles) => {
  * @param {number|number[]} userRoles - User's role ID(s)
  * @returns {string} - Dashboard path
  */
+/**
+ * Role IDs created by ess-api/docs/RequisitionApprovalFlow_Schema.sql (UserRoleTable).
+ * Check them with: SELECT UserRoleId, UserRole FROM UserRoleTable WHERE UserRole IN ('purchasing-head', 'finance-head')
+ * and change them here only; routes, sidebar and login mapping all read these.
+ */
+export const ROLE_IDS = {
+  PURCHASING_HEAD: 23, // purchasing-head (confirmed)
+  FINANCE_HEAD: 24,    // finance-head (confirmed from UserRoleTable; 22 is sru-head)
+  TSG_OFFICER: 25,     // tsg-officer: Ticketing only (ticket admin for their campus; Both-Campus sees every campus)
+};
+
 export const getDashboardPath = (userRoles) => {
   const primaryRole = getPrimaryRole(userRoles);
   
@@ -97,9 +108,13 @@ export const getDashboardPath = (userRoles) => {
     19: "/purchasing/dashboard",
     20: "/super-admin/dashboard",
     21: "/accounting/dashboard",
+    [ROLE_IDS.PURCHASING_HEAD]: "/purchasing/dashboard", // Purchasing Head works in the Purchasing module
+    [ROLE_IDS.FINANCE_HEAD]: "/finance-head/dashboard",
+    [ROLE_IDS.TSG_OFFICER]: "/ticketing",
   };
   
-  return roleDashboardMap[primaryRole] || "/";
+  // No role, or a role without its own module: the announcements Dashboard
+  return roleDashboardMap[primaryRole] || "/home";
 };
 
 /**
@@ -126,7 +141,10 @@ export const ROLE_NAMES = {
   18: "Account Receivable",
   19: "Purchasing Staff",
   20: "Super Admin",
-  21: "Account Payable"
+  21: "Account Payable",
+  [ROLE_IDS.PURCHASING_HEAD]: "Purchasing Head",
+  [ROLE_IDS.FINANCE_HEAD]: "Finance Head",
+  [ROLE_IDS.TSG_OFFICER]: "TSG Officer",
 };
 
 /**
