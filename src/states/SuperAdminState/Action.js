@@ -6,7 +6,9 @@ import {
     UPDATE_USER_REQUEST, UPDATE_USER_SUCCESS, UPDATE_USER_FAILURE,
     TOGGLE_USER_STATUS_REQUEST, TOGGLE_USER_STATUS_SUCCESS, TOGGLE_USER_STATUS_FAILURE,
     FETCH_ROLES_REQUEST, FETCH_ROLES_SUCCESS, FETCH_ROLES_FAILURE,
-    FETCH_DEPARTMENTS_REQUEST, FETCH_DEPARTMENTS_SUCCESS, FETCH_DEPARTMENTS_FAILURE
+    FETCH_DEPARTMENTS_REQUEST, FETCH_DEPARTMENTS_SUCCESS, FETCH_DEPARTMENTS_FAILURE,
+    FETCH_LOGIN_MONITOR_REQUEST, FETCH_LOGIN_MONITOR_SUCCESS, FETCH_LOGIN_MONITOR_FAILURE,
+    RESET_USER_PASSWORD_REQUEST, RESET_USER_PASSWORD_SUCCESS, RESET_USER_PASSWORD_FAILURE
 } from './ActionType';
 
 const baseUrl = import.meta.env.VITE_BASE_URL;
@@ -239,6 +241,66 @@ export const fetchDepartments = () => async (dispatch) => {
         return { ok: true, data: res.data };
     } catch (error) {
         dispatch(fetchDepartmentsFailure(error.message));
+        return { ok: false, error: error.message };
+    }
+};
+
+/* =========================================================
+   LOGIN MONITOR (total users and who is online)
+   GET super-admin/login-monitor -> { data: { totalUsers, activeUsers, onlineCount, onlineWindowMinutes,
+     onlineUsers: [{ userId, fullname, email, roles, ipAddress, loggedInAt, lastActive }] } }
+========================================================= */
+export const fetchLoginMonitorRequest = () => ({ type: FETCH_LOGIN_MONITOR_REQUEST });
+export const fetchLoginMonitorSuccess = (data) => ({ type: FETCH_LOGIN_MONITOR_SUCCESS, payload: data });
+export const fetchLoginMonitorFailure = (error) => ({ type: FETCH_LOGIN_MONITOR_FAILURE, payload: error });
+
+export const fetchLoginMonitor = () => async (dispatch) => {
+    dispatch(fetchLoginMonitorRequest());
+    try {
+        const token = getToken();
+        const response = await fetch(`${baseUrl}/super-admin/login-monitor`, {
+            method: 'GET',
+            headers: { Authorization: `Bearer ${token}` }
+        });
+        if (!response.ok) {
+            const errorData = await response.json().catch(() => ({}));
+            throw new Error(errorData.message || `HTTP error! status: ${response.status}`);
+        }
+        const res = await response.json();
+        dispatch(fetchLoginMonitorSuccess(res.data));
+        return { ok: true, data: res.data };
+    } catch (error) {
+        dispatch(fetchLoginMonitorFailure(error.message));
+        return { ok: false, error: error.message };
+    }
+};
+
+/* =========================================================
+   ADMIN PASSWORD RESET (ERP + Google Workspace)
+   POST super-admin/users/{userId}/reset-password  Body: { newPassword, confirmPassword }
+========================================================= */
+export const resetUserPasswordRequest = () => ({ type: RESET_USER_PASSWORD_REQUEST });
+export const resetUserPasswordSuccess = (data) => ({ type: RESET_USER_PASSWORD_SUCCESS, payload: data });
+export const resetUserPasswordFailure = (error) => ({ type: RESET_USER_PASSWORD_FAILURE, payload: error });
+
+export const resetUserPassword = (userId, payload) => async (dispatch) => {
+    dispatch(resetUserPasswordRequest());
+    try {
+        const token = getToken();
+        const response = await fetch(`${baseUrl}/super-admin/users/${userId}/reset-password`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+            body: JSON.stringify(payload)
+        });
+        if (!response.ok) {
+            const errorData = await response.json().catch(() => ({}));
+            throw new Error(errorData.message || `HTTP error! status: ${response.status}`);
+        }
+        const res = await response.json();
+        dispatch(resetUserPasswordSuccess(res));
+        return { ok: true, message: res.message };
+    } catch (error) {
+        dispatch(resetUserPasswordFailure(error.message));
         return { ok: false, error: error.message };
     }
 };

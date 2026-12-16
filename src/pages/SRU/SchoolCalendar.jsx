@@ -5,17 +5,17 @@ import SchoolYearDataTable from "../../components/SruComponents/SchoolYearDataTa
 import SchoolYearActivitiesModal from "../../components/SruComponents/SchoolYearActivitiesModal";
 
 
-const SchoolCalendar = () => {
-
-    useEffect(() => {
-        document.title = 'School Calendar | SRU';
-    }, []);
-
-    const breadcrumbItems = [
+// Shared by the SRU and Accounting modules (same school years and activities)
+const SchoolCalendar = ({
+    documentTitle = 'School Calendar | SRU',
+    breadcrumbItems = [
         { label: 'Dashboard', href: '/sru/dashboard' },
         { label: 'School Calendar', href: '/sru/schoolcalendar' }
-    ];
-
+    ],
+}) => {
+    useEffect(() => {
+        document.title = documentTitle;
+    }, [documentTitle]);
     // Modal state for viewing activities
     const [isActivitiesModalOpen, setIsActivitiesModalOpen] = useState(false);
     const [selectedCalendarId, setSelectedCalendarId] = useState(null);

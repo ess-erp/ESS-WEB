@@ -1,281 +1,73 @@
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
+import { useDispatch, useSelector } from "react-redux";
 import DataTable from "react-data-table-component";
-import { Search, Shield, Calendar, Filter } from "lucide-react";
+import { Users, UserCheck, Radio, RefreshCw } from "lucide-react";
 import Breadcrumb from "../../components/SharedComponents/Breadcrumb";
-import { getFormatDate } from "../../GlobalFunction/FormatDate";
+import { fetchLoginMonitor } from "../../states/SuperAdminState/Action";
 
 const UserLoginLogs = () => {
     useEffect(() => {
         document.title = "User Login Logs | Super Admin";
     }, []);
 
-    const formatDate = getFormatDate;
+    const dispatch = useDispatch();
 
-    // ── Mock Data ────────────────────────────────────────────────────────────
-    const [loginLogs] = useState([
-        {
-            id: 1,
-            timestamp: "2024-11-25 08:15:23",
-            fullName: "Juan Dela Cruz",
-            username: "jdelacruz",
-            department: "Human Resources",
-            role: "HR Admin",
-            ipAddress: "192.168.1.45",
-            browser: "Chrome 120.0",
-            device: "Windows 11",
-            status: "Success",
-        },
-        {
-            id: 2,
-            timestamp: "2024-11-25 08:12:10",
-            fullName: "Maria Santos",
-            username: "msantos",
-            department: "Accounting",
-            role: "Accountant",
-            ipAddress: "192.168.1.78",
-            browser: "Firefox 121.0",
-            device: "Windows 10",
-            status: "Success",
-        },
-        {
-            id: 3,
-            timestamp: "2024-11-25 07:58:45",
-            fullName: "Pedro Garcia",
-            username: "pgarcia",
-            department: "SRU",
-            role: "Registrar Staff",
-            ipAddress: "192.168.1.92",
-            browser: "Edge 120.0",
-            device: "Windows 11",
-            status: "Failed",
-        },
-        {
-            id: 4,
-            timestamp: "2024-11-25 07:45:12",
-            fullName: "Ana Reyes",
-            username: "areyes",
-            department: "Admission",
-            role: "Admission Officer",
-            ipAddress: "192.168.1.103",
-            browser: "Safari 17.0",
-            device: "macOS 14",
-            status: "Success",
-        },
-        {
-            id: 5,
-            timestamp: "2024-11-25 07:30:56",
-            fullName: "Carlos Ramos",
-            username: "cramos",
-            department: "Purchasing",
-            role: "Purchasing Manager",
-            ipAddress: "192.168.1.65",
-            browser: "Chrome 120.0",
-            device: "Windows 10",
-            status: "Success",
-        },
-        {
-            id: 6,
-            timestamp: "2024-11-25 07:22:33",
-            fullName: "Lisa Mendoza",
-            username: "lmendoza",
-            department: "Academic",
-            role: "Academic Head",
-            ipAddress: "192.168.1.88",
-            browser: "Chrome 120.0",
-            device: "macOS 14",
-            status: "Success",
-        },
-        {
-            id: 7,
-            timestamp: "2024-11-25 07:18:41",
-            fullName: "Unknown User",
-            username: "admin123",
-            department: "N/A",
-            role: "N/A",
-            ipAddress: "203.144.78.221",
-            browser: "Chrome 119.0",
-            device: "Linux",
-            status: "Failed",
-        },
-        {
-            id: 8,
-            timestamp: "2024-11-25 07:05:29",
-            fullName: "Robert Cruz",
-            username: "rcruz",
-            department: "Finance",
-            role: "Finance Officer",
-            ipAddress: "192.168.1.112",
-            browser: "Firefox 121.0",
-            device: "Windows 11",
-            status: "Success",
-        },
-        {
-            id: 9,
-            timestamp: "2024-11-25 06:55:17",
-            fullName: "Sofia Torres",
-            username: "storres",
-            department: "Cashier",
-            role: "Cashier",
-            ipAddress: "192.168.1.54",
-            browser: "Edge 120.0",
-            device: "Windows 10",
-            status: "Success",
-        },
-        {
-            id: 10,
-            timestamp: "2024-11-25 06:48:03",
-            fullName: "Pedro Garcia",
-            username: "pgarcia",
-            department: "SRU",
-            role: "Registrar Staff",
-            ipAddress: "192.168.1.92",
-            browser: "Edge 120.0",
-            device: "Windows 11",
-            status: "Failed",
-        },
-        {
-            id: 11,
-            timestamp: "2024-11-24 17:35:22",
-            fullName: "Juan Dela Cruz",
-            username: "jdelacruz",
-            department: "Human Resources",
-            role: "HR Admin",
-            ipAddress: "192.168.1.45",
-            browser: "Chrome 120.0",
-            device: "Windows 11",
-            status: "Success",
-        },
-        {
-            id: 12,
-            timestamp: "2024-11-24 17:12:08",
-            fullName: "Maria Santos",
-            username: "msantos",
-            department: "Accounting",
-            role: "Accountant",
-            ipAddress: "192.168.1.78",
-            browser: "Firefox 121.0",
-            device: "Windows 10",
-            status: "Success",
-        },
-    ]);
-
-    // ── State ────────────────────────────────────────────────────────────────
-    const [searchQuery, setSearchQuery] = useState("");
-    const [filterStatus, setFilterStatus] = useState("All");
-    const [filterDate, setFilterDate] = useState("All");
-
-    // ── Filter Logic ─────────────────────────────────────────────────────────
-    const filteredLogs = loginLogs.filter((log) => {
-        const matchesSearch =
-            log.fullName.toLowerCase().includes(searchQuery.toLowerCase()) ||
-            log.username.toLowerCase().includes(searchQuery.toLowerCase()) ||
-            log.ipAddress.toLowerCase().includes(searchQuery.toLowerCase()) ||
-            log.department.toLowerCase().includes(searchQuery.toLowerCase());
-
-        const matchesStatus = filterStatus === "All" || log.status === filterStatus;
-
-        // Date filtering
-        const logDate = new Date(log.timestamp);
-        const today = new Date();
-        today.setHours(0, 0, 0, 0);
-
-        let matchesDate = true;
-        if (filterDate === "Today") {
-            matchesDate = logDate >= today;
-        } else if (filterDate === "Last 7 Days") {
-            const sevenDaysAgo = new Date(today);
-            sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7);
-            matchesDate = logDate >= sevenDaysAgo;
-        } else if (filterDate === "Last 30 Days") {
-            const thirtyDaysAgo = new Date(today);
-            thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
-            matchesDate = logDate >= thirtyDaysAgo;
-        }
-
-        return matchesSearch && matchesStatus && matchesDate;
-    });
-
-    // ── DataTable Columns ────────────────────────────────────────────────────
-    const columns = [
-        {
-            name: "Timestamp",
-            selector: (row) => row.timestamp,
-            sortable: true,
-            cell: (row) => (
-                <div className="py-2 text-sm">
-                    <div className="font-medium text-gray-900">
-                        {new Date(row.timestamp).toLocaleDateString()}
-                    </div>
-                    <div className="text-gray-500 text-xs">
-                        {new Date(row.timestamp).toLocaleTimeString()}
-                    </div>
-                </div>
-            ),
-            width: "150px",
-        },
+    // ── Login monitor: total users and who is online (real data; refreshed every 30 seconds) ──
+    const { loading: monitorLoading, data: monitor, error: monitorError } =
+        useSelector((state) => state.superAdmin?.loginMonitorState || {});
+    useEffect(() => {
+        dispatch(fetchLoginMonitor());
+        const interval = setInterval(() => dispatch(fetchLoginMonitor()), 30000);
+        return () => clearInterval(interval);
+    }, [dispatch]);
+    const onlineUsers = monitor?.onlineUsers || [];
+    const minutesAgo = (value) => {
+        const minutes = Math.floor((Date.now() - new Date(value).getTime()) / 60000);
+        return minutes < 1 ? "Just now" : `${minutes} min ago`;
+    };
+    const onlineColumns = [
         {
             name: "User",
+            selector: (row) => row.fullname,
+            sortable: true,
+            grow: 2,
             cell: (row) => (
                 <div className="py-2">
-                    <div className="font-semibold text-gray-900">{row.fullName}</div>
-                    <div className="text-sm text-gray-500 font-mono">@{row.username}</div>
+                    <div className="font-semibold text-gray-900">{row.fullname || "—"}</div>
+                    <div className="text-sm text-gray-500">{row.email}</div>
                 </div>
             ),
-            sortable: true,
-            selector: (row) => row.fullName,
-            grow: 2,
         },
         {
-            name: "Department / Role",
-            cell: (row) => (
-                <div className="py-2 text-sm">
-                    <div className="text-gray-900">{row.department}</div>
-                    <div className="text-gray-500">{row.role}</div>
-                </div>
-            ),
-            sortable: true,
-            selector: (row) => row.department,
-            width: "180px",
+            name: "Role",
+            grow: 2,
+            wrap: true,
+            cell: (row) => <span className="text-sm text-gray-900">{row.roles?.length ? row.roles.join(", ") : "—"}</span>,
         },
         {
             name: "IP Address",
-            selector: (row) => row.ipAddress,
-            sortable: true,
-            cell: (row) => (
-                <span className="font-mono text-xs bg-blue-50 text-blue-700 px-2.5 py-1.5 rounded border border-blue-200">
-                    {row.ipAddress}
-                </span>
-            ),
             width: "160px",
+            cell: (row) => row.ipAddress ? (
+                <span className="font-mono text-xs bg-blue-50 text-blue-700 px-2.5 py-1.5 rounded border border-blue-200">{row.ipAddress}</span>
+            ) : "—",
         },
         {
-            name: "Browser / Device",
-            cell: (row) => (
-                <div className="py-2 text-sm">
-                    <div className="text-gray-900">{row.browser}</div>
-                    <div className="text-gray-500">{row.device}</div>
-                </div>
-            ),
-            selector: (row) => row.browser,
-            width: "160px",
+            name: "Logged in",
+            width: "170px",
+            selector: (row) => row.loggedInAt,
+            sortable: true,
+            cell: (row) => <span className="text-sm text-gray-700">{row.loggedInAt ? new Date(row.loggedInAt).toLocaleString() : "—"}</span>,
         },
         {
-            name: "Status",
+            name: "Last active",
+            width: "130px",
+            selector: (row) => row.lastActive,
+            sortable: true,
             cell: (row) => (
-                <span
-                    className={`px-3 py-1.5 rounded-full text-xs font-semibold ${
-                        row.status === "Success"
-                            ? "bg-green-100 text-green-700 border border-green-200"
-                            : "bg-red-100 text-red-700 border border-red-200"
-                    }`}
-                >
-                    {row.status}
+                <span className="inline-flex items-center gap-1.5 text-sm text-green-700">
+                    <span className="h-2 w-2 rounded-full bg-green-500" /> {minutesAgo(row.lastActive)}
                 </span>
             ),
-            sortable: true,
-            selector: (row) => row.status,
-            width: "120px",
-            center: true,
         },
     ];
 
@@ -284,137 +76,73 @@ const UserLoginLogs = () => {
         { label: "Login Logs", href: "/super-admin/login-logs" },
     ];
 
-    // ── Statistics ───────────────────────────────────────────────────────────
-    const totalLogins = filteredLogs.length;
-    const successfulLogins = filteredLogs.filter((log) => log.status === "Success").length;
-    const failedLogins = filteredLogs.filter((log) => log.status === "Failed").length;
-    const successRate = totalLogins > 0 ? ((successfulLogins / totalLogins) * 100).toFixed(1) : 0;
-
     return (
         <div className="flex-1 min-h-screen bg-gray-50 px-6 py-4">
             <div className="mb-6">
                 <Breadcrumb items={breadcrumbItems} />
                 <h2 className="text-3xl font-bold text-gray-900 mt-2">User Login Logs</h2>
-                <p className="text-gray-600 mt-1">Monitor and audit user authentication activity</p>
+                <p className="text-gray-600 mt-1">Total users and who is online right now</p>
             </div>
 
-            {/* Statistics Cards */}
-            <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-6">
+            {/* Who is online (real data) */}
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4">
                 <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-4">
                     <div className="flex items-center justify-between">
                         <div>
-                            <p className="text-sm text-gray-600 font-medium">Total Logins</p>
-                            <p className="text-2xl font-bold text-gray-900 mt-1">{totalLogins}</p>
+                            <p className="text-sm text-gray-600 font-medium">Total Users</p>
+                            <p className="text-2xl font-bold text-gray-900 mt-1">{monitor?.totalUsers ?? "—"}</p>
+                            <p className="text-xs text-gray-500">Registered accounts</p>
                         </div>
-                        <div className="p-3 bg-blue-100 rounded-lg">
-                            <Shield className="text-blue-600" size={24} />
-                        </div>
+                        <div className="p-3 bg-blue-100 rounded-lg"><Users className="text-blue-600" size={24} /></div>
                     </div>
                 </div>
-
                 <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-4">
                     <div className="flex items-center justify-between">
                         <div>
-                            <p className="text-sm text-gray-600 font-medium">Successful</p>
-                            <p className="text-2xl font-bold text-green-600 mt-1">{successfulLogins}</p>
+                            <p className="text-sm text-gray-600 font-medium">Active Accounts</p>
+                            <p className="text-2xl font-bold text-gray-900 mt-1">{monitor?.activeUsers ?? "—"}</p>
+                            <p className="text-xs text-gray-500">Currently enabled</p>
                         </div>
-                        <div className="p-3 bg-green-100 rounded-lg">
-                            <svg className="text-green-600" width="24" height="24" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
-                            </svg>
-                        </div>
+                        <div className="p-3 bg-purple-100 rounded-lg"><UserCheck className="text-purple-600" size={24} /></div>
                     </div>
                 </div>
-
                 <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-4">
                     <div className="flex items-center justify-between">
                         <div>
-                            <p className="text-sm text-gray-600 font-medium">Failed</p>
-                            <p className="text-2xl font-bold text-red-600 mt-1">{failedLogins}</p>
+                            <p className="text-sm text-gray-600 font-medium">Currently Online</p>
+                            <p className="text-2xl font-bold text-green-600 mt-1">{monitor?.onlineCount ?? "—"}</p>
+                            <p className="text-xs text-gray-500">Active in the last {monitor?.onlineWindowMinutes ?? 5} minutes</p>
                         </div>
-                        <div className="p-3 bg-red-100 rounded-lg">
-                            <svg className="text-red-600" width="24" height="24" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2m7-2a9 9 0 11-18 0 9 9 0 0118 0z" />
-                            </svg>
-                        </div>
-                    </div>
-                </div>
-
-                <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-4">
-                    <div className="flex items-center justify-between">
-                        <div>
-                            <p className="text-sm text-gray-600 font-medium">Success Rate</p>
-                            <p className="text-2xl font-bold text-gray-900 mt-1">{successRate}%</p>
-                        </div>
-                        <div className="p-3 bg-purple-100 rounded-lg">
-                            <svg className="text-purple-600" width="24" height="24" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
-                            </svg>
-                        </div>
+                        <div className="p-3 bg-green-100 rounded-lg"><Radio className="text-green-600" size={24} /></div>
                     </div>
                 </div>
             </div>
-
-            <div className="bg-white rounded-lg shadow-sm border border-gray-200">
-                {/* Header & Filters */}
-                <div className="p-6 border-b border-gray-200">
-                    <div className="flex items-center gap-3 mb-4">
-                        <Shield size={28} className="text-blue-600" />
-                        <h3 className="text-xl font-bold text-gray-900">Authentication Logs</h3>
-                    </div>
-
-                    {/* Search & Filters */}
-                    <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                        <div className="relative">
-                            <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400" size={20} />
-                            <input
-                                type="text"
-                                placeholder="Search users, IP, or department..."
-                                className="w-full pl-10 pr-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                                value={searchQuery}
-                                onChange={(e) => setSearchQuery(e.target.value)}
-                            />
-                        </div>
-
-                        <select
-                            className="px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                            value={filterStatus}
-                            onChange={(e) => setFilterStatus(e.target.value)}
-                        >
-                            <option value="All">All Status</option>
-                            <option value="Success">Success</option>
-                            <option value="Failed">Failed</option>
-                        </select>
-
-                        <select
-                            className="px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                            value={filterDate}
-                            onChange={(e) => setFilterDate(e.target.value)}
-                        >
-                            <option value="All">All Time</option>
-                            <option value="Today">Today</option>
-                            <option value="Last 7 Days">Last 7 Days</option>
-                            <option value="Last 30 Days">Last 30 Days</option>
-                        </select>
-                    </div>
+            <div className="bg-white rounded-lg shadow-sm border border-gray-200 mb-6">
+                <div className="p-4 border-b border-gray-200 flex items-center justify-between">
+                    <h3 className="text-lg font-bold text-gray-900">Users Online Now</h3>
+                    <button
+                        type="button"
+                        onClick={() => dispatch(fetchLoginMonitor())}
+                        disabled={monitorLoading}
+                        className="inline-flex items-center gap-2 px-3 py-1.5 text-sm font-semibold text-blue-700 border border-blue-600 rounded-lg hover:bg-blue-50 disabled:opacity-60"
+                    >
+                        <RefreshCw size={16} className={monitorLoading ? "animate-spin" : ""} /> Refresh
+                    </button>
                 </div>
-
-                {/* Data Table */}
+                {monitorError && <p className="px-4 pt-3 text-sm text-red-600">{monitorError}</p>}
                 <DataTable
-                    columns={columns}
-                    data={filteredLogs}
+                    columns={onlineColumns}
+                    data={onlineUsers}
+                    progressPending={monitorLoading && !monitor}
                     pagination
+                    paginationPerPage={10}
                     highlightOnHover
                     responsive
-                    defaultSortFieldId={1}
-                    defaultSortAsc={false}
-                    noDataComponent={
-                        <div className="py-12 text-center text-gray-500">
-                            <Shield size={48} className="mx-auto mb-3 text-gray-300" />
-                            <p className="text-lg font-medium">No login logs found</p>
-                            <p className="text-sm">Try adjusting your search or filters</p>
-                        </div>
-                    }
+                    noDataComponent={<div className="py-6 text-sm text-gray-500">No users online right now.</div>}
+                    customStyles={{
+                        headRow: { style: { backgroundColor: "#027407", color: "#ffffff", fontWeight: "bold", fontSize: "14px" } },
+                        headCells: { style: { color: "#ffffff" } },
+                    }}
                 />
             </div>
         </div>

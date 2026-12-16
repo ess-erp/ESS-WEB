@@ -5,10 +5,24 @@ import {
     UPDATE_USER_REQUEST, UPDATE_USER_SUCCESS, UPDATE_USER_FAILURE,
     TOGGLE_USER_STATUS_REQUEST, TOGGLE_USER_STATUS_SUCCESS, TOGGLE_USER_STATUS_FAILURE,
     FETCH_ROLES_REQUEST, FETCH_ROLES_SUCCESS, FETCH_ROLES_FAILURE,
-    FETCH_DEPARTMENTS_REQUEST, FETCH_DEPARTMENTS_SUCCESS, FETCH_DEPARTMENTS_FAILURE
+    FETCH_DEPARTMENTS_REQUEST, FETCH_DEPARTMENTS_SUCCESS, FETCH_DEPARTMENTS_FAILURE,
+    FETCH_LOGIN_MONITOR_REQUEST, FETCH_LOGIN_MONITOR_SUCCESS, FETCH_LOGIN_MONITOR_FAILURE,
+    RESET_USER_PASSWORD_REQUEST, RESET_USER_PASSWORD_SUCCESS, RESET_USER_PASSWORD_FAILURE
 } from './ActionType';
 
 const initialState = {
+    // Admin password reset (ERP + Google Workspace)
+    resetPasswordState: {
+        loading: false,
+        data: null,
+        error: ''
+    },
+    // Login monitor: total users and who is online
+    loginMonitorState: {
+        loading: false,
+        data: null,
+        error: ''
+    },
     // Users list state
     usersState: {
         loading: false,
@@ -216,6 +230,19 @@ const superAdminReducer = (state = initialState, action) => {
                 departmentsState: { loading: false, data: [], error: action.payload }
             };
         
+        case RESET_USER_PASSWORD_REQUEST:
+            return { ...state, resetPasswordState: { loading: true, data: null, error: '' } };
+        case RESET_USER_PASSWORD_SUCCESS:
+            return { ...state, resetPasswordState: { loading: false, data: action.payload, error: '' } };
+        case RESET_USER_PASSWORD_FAILURE:
+            return { ...state, resetPasswordState: { loading: false, data: null, error: action.payload } };
+        case FETCH_LOGIN_MONITOR_REQUEST:
+            // keep the last data while refreshing so the page does not flash empty
+            return { ...state, loginMonitorState: { ...state.loginMonitorState, loading: true, error: '' } };
+        case FETCH_LOGIN_MONITOR_SUCCESS:
+            return { ...state, loginMonitorState: { loading: false, data: action.payload, error: '' } };
+        case FETCH_LOGIN_MONITOR_FAILURE:
+            return { ...state, loginMonitorState: { ...state.loginMonitorState, loading: false, error: action.payload } };
         default:
             return state;
     }

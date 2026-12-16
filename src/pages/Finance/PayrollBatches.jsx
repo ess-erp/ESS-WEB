@@ -5,25 +5,29 @@ import Breadcrumb from "../../components/SharedComponents/Breadcrumb";
 import PayrollProcessDataTable from '../../components/FinanceComponents/PayrollProcessDataTable';
 import { AlertCircle } from 'lucide-react';
 
-const PayrollBatches = () => {
+// Shared by the Finance module and the HR Head module (both approve / reject the payroll process requests)
+const PayrollBatches = ({
+    pageTitle = 'Payroll Process Management',
+    documentTitle = 'Payroll Process Management - Finance',
+    breadcrumbItems = [
+        { label: 'Finance', href: '/finance/dashboard' },
+        { label: 'Payroll Process Management', href: '/finance/payroll-batches' },
+    ],
+    approverLabel = 'Finance Head',
+}) => {
     const dispatch = useDispatch();
     const [selectedStatus, setSelectedStatus] = useState("P");
 
     useEffect(() => {
-        document.title = 'Payroll Process Management - Finance';
-    }, []);
-
-    const breadcrumbItems = [
-        { label: 'Finance', href: '/finance/dashboard' },
-        { label: 'Payroll Process Management', href: '/finance/payroll-batches' },
-    ];
+        document.title = documentTitle;
+    }, [documentTitle]);
 
     return (
         <div className="flex-1 min-h-screen bg-gray-50 px-6 py-4">
             {/* Header */}
             <div className="mb-4">
                 <Breadcrumb items={breadcrumbItems} />
-                <h2 className="text-2xl font-bold text-black mt-2">Payroll Process Management</h2>
+                <h2 className="text-2xl font-bold text-black mt-2">{pageTitle}</h2>
             </div>
 
             <section className="flex items-center justify-center h-[calc(100%-5rem)]">
@@ -108,7 +112,7 @@ const PayrollBatches = () => {
                                 exit={{ opacity: 0, y: -15 }}
                                 transition={{ duration: 0.3 }}
                             >
-                                <PayrollProcessDataTable statusFilter={selectedStatus} />
+                                <PayrollProcessDataTable statusFilter={selectedStatus} approverLabel={approverLabel} />
                             </motion.div>
                         </AnimatePresence>
                     </div>

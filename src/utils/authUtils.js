@@ -158,6 +158,8 @@ export const buildUserFromClaims = (decoded) => {
       roleNames: roleClaims, // Role names from JWT
       DateOfFirstLoggedin: decoded.DateOfFirstLoggedin || null,
       DateOfLastLoggedIn: decoded.DateOfLastLoggedIn || null,
+      // First login: the system is blocked until the user sets a new password (FirstLoginPasswordModal)
+      MustChangePassword: decoded.MustChangePassword === true,
       exp: decoded.exp, // Token expiration
       iat: decoded.iat, // Token issued at
     };

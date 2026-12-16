@@ -30,6 +30,7 @@ import SruOnlineApplication from "../pages/SRU/StudentOnlineApplication";
 import StudentMasterFile from "../pages/SRU/StudentMasterFile";
 import SectionAndHouseEntry from "../pages/SRU/SectionAndHouseEntry";
 import SruSchoolCalendar from "../pages/SRU/SchoolCalendar";
+import AccountingSchoolCalendar from "../pages/Accounting/SchoolCalendar";
 import SruArcMasterList from "../pages/SRU/ArcMasterList";
 import SruGradeReportTemplate from "../pages/SRU/GradeReportTemplate";
 import SruSummarySheet from "../pages/SRU/SummarySheet";
@@ -54,6 +55,7 @@ import HrEmployeeList from "../pages/HumanResources/EmployeeList";
 import HrDeductionsManagement from "../pages/HumanResources/DeductionsManagement";
 import HrFacultyLoadEntryPrototype from "../pages/HumanResources/FacultyLoadEntryPrototype";
 import PayrollProcessing from "../pages/HumanResources/PayrollProcessing";
+import HrPayrollApproval from "../pages/HumanResources/PayrollApproval";
 import EmployeePayrollList from "../pages/HumanResources/EmployeePayrollList";
 import EmployeeDataManagement from "../components/HrComponents/EmployeeDataManagementComponent";
 import ParentDashboard from "../pages/ParentPortal/Dashboard";
@@ -869,6 +871,22 @@ const AppRoutes = () => (
           element={
             <ProtectedRoutes allowedRoles={[4, 20]}>
               <FinanceDashboard />
+            </ProtectedRoutes>
+          }
+        />
+        <Route
+          path="/hrd/payroll-approval"
+          element={
+            <ProtectedRoutes allowedRoles={[10, 20]}>
+              <HrPayrollApproval />
+            </ProtectedRoutes>
+          }
+        />
+        <Route
+          path="/accounting/school-calendar"
+          element={
+            <ProtectedRoutes allowedRoles={[18, 20, 21]}>
+              <AccountingSchoolCalendar />
             </ProtectedRoutes>
           }
         />

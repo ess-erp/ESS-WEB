@@ -45,7 +45,7 @@ import NotificationBell from "./NotificationBell";
 import { logout } from "../../utils/authUtils";
 import { Link } from "react-router-dom";
 import { useSidebar } from "../../context/SidebarContext";
-import { extractUserRoles, hasAnyRole, ROLE_IDS } from "../../utils/roleUtils";
+import { extractUserRoles, getRoleName, hasAnyRole, ROLE_IDS } from "../../utils/roleUtils";
 import { useDispatch, useSelector } from "react-redux";
 import { fetchDepartmentHeadStatusData } from "../../states/SharedState/Action";
 
@@ -423,7 +423,12 @@ const Sidebar = () => {
   ];
 
 
-  const hrAdminMenu = [...hrMenu];
+  // HR Head: the HR menu plus Payroll Approval (approves the payroll process requests) right after Payroll Processing
+  const hrAdminMenu = hrMenu.flatMap((item) =>
+    item.path === "/hrd/payroll-processing"
+      ? [item, { name: "Payroll Approval", icon: item.icon, path: "/hrd/payroll-approval" }]
+      : [item]
+  );
 
   const sacMenu = [
     {
@@ -602,6 +607,11 @@ const Sidebar = () => {
       name: "Payroll Approval",
       icon: HandCoins,
       path: "/accounting/payroll-process-approval",
+    },
+    {
+      name: "School Calendar",
+      icon: Calendar,
+      path: "/accounting/school-calendar",
     },
     ...sharedMenu,
   ];
@@ -843,6 +853,10 @@ const Sidebar = () => {
           path: "/hrd/payroll-processing",
         },
         {
+          name: "Payroll Approval",
+          path: "/hrd/payroll-approval",
+        },
+        {
           name: "Faculty Load Entry",
           path: "/hrd/faculty-load-entry-prototype",
         },
@@ -867,6 +881,10 @@ const Sidebar = () => {
         {
           name: "Payroll Process Management",
           path: "/finance/payroll-batches",
+        },
+        {
+          name: "Requisition Approval",
+          path: "/finance-head/requisition-approval",
         },
       ],
     },
@@ -913,6 +931,10 @@ const Sidebar = () => {
         {
           name: "Payroll Approval",
           path: "/accounting/payroll-process-approval",
+        },
+        {
+          name: "School Calendar",
+          path: "/accounting/school-calendar",
         },
       ],
     },
@@ -964,20 +986,7 @@ const Sidebar = () => {
         },
       ],
     },
-    {
-      name: "Finance Head",
-      icon: ClipboardList,
-      children: [
-        {
-          name: "Dashboard",
-          path: "/finance-head/dashboard",
-        },
-        {
-          name: "Requisition Approval",
-          path: "/finance-head/requisition-approval",
-        },
-      ],
-    },
+
     {
       name: "SAC",
       icon: IdCard,
@@ -1078,9 +1087,35 @@ const Sidebar = () => {
     // Super Admin already has every module grouped in its own menu; merging the menus of other roles
     // on the same account only adds loose items (e.g. another Dashboard) after the shared links
     const menuRoles = userRoles.includes(20) ? [20] : userRoles;
-    const roleItems = menuRoles.flatMap(
-      (role) => roleMenus[role] || []
+    // One role: its own menu. Several roles: the first role keeps its menu; the flat links of every extra role
+    // go into one dropdown named after the role, placed at the top, so the sidebar stays short.
+    const sharedKeys = new Set(
+      sharedMenu.filter((item) => !item.separator).map((item) => `${item.name}-${item.path}`)
     );
+    const groupExtraRole = (role) => {
+      const ownItems = (roleMenus[role] || []).filter(
+        (item) => !item.separator && !sharedKeys.has(`${item.name}-${item.path}`)
+      );
+      const flatItems = ownItems.filter((item) => item.path && !item.children);
+      const groupedItems = ownItems.filter((item) => item.children);
+      if (flatItems.length === 0) return groupedItems;
+      return [
+        {
+          name: getRoleName(role),
+          icon: flatItems[0].icon || ClipboardList,
+          children: flatItems.map((item) => ({ name: item.name, path: item.path })),
+        },
+        ...groupedItems,
+      ];
+    };
+    const [primaryRole, ...extraRoles] = [...new Set(menuRoles)];
+    const roleItems =
+      extraRoles.length === 0
+        ? roleMenus[primaryRole] || []
+        : [
+          ...extraRoles.flatMap(groupExtraRole),
+          ...(roleMenus[primaryRole] || []),
+        ];
     // Roles without a menu of their own (e.g. sru-head) get the same menu as an account with no role
     const mergedMenus = roleItems.length > 0 ? roleItems : noRoleMenu;
 

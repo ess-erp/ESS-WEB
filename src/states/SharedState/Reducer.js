@@ -14,6 +14,9 @@ import {
     CHANGE_PASSWORD_REQUEST,
     CHANGE_PASSWORD_SUCCESS,
     CHANGE_PASSWORD_FAILURE,
+    FIRST_LOGIN_PASSWORD_REQUEST,
+    FIRST_LOGIN_PASSWORD_SUCCESS,
+    FIRST_LOGIN_PASSWORD_FAILURE,
     FETCH_TICKETS_REQUEST,
     FETCH_TICKETS_SUCCESS,
     FETCH_TICKETS_FAILURE,
@@ -63,6 +66,7 @@ const initialState = {
     schoolYearListState: { loading: false, data: [], error: '' },
     accountDetailsState: { loading: false, data: null, error: '' },
     changePasswordState: { loading: false, data: null, error: '' },
+    firstLoginPasswordState: { loading: false, data: null, error: '' },
     ticketsState: { loading: false, data: [], error: '', totalRecords: 0, summary: null },
     ticketDetailState: { loading: false, data: null, error: '' },
     createTicketState: { loading: false, data: null, error: '' },
@@ -107,6 +111,12 @@ const sharedReducer = (state = initialState, action) => {
         case FETCH_ACCOUNT_DETAILS_FAILURE:
             return { ...state, accountDetailsState: { loading: false, data: null, error: action.payload } };
 
+        case FIRST_LOGIN_PASSWORD_REQUEST:
+            return { ...state, firstLoginPasswordState: { loading: true, data: null, error: '' } };
+        case FIRST_LOGIN_PASSWORD_SUCCESS:
+            return { ...state, firstLoginPasswordState: { loading: false, data: action.payload, error: '' } };
+        case FIRST_LOGIN_PASSWORD_FAILURE:
+            return { ...state, firstLoginPasswordState: { loading: false, data: null, error: action.payload } };
         case CHANGE_PASSWORD_REQUEST:
             return { ...state, changePasswordState: { loading: true, data: null, error: '' } };
         case CHANGE_PASSWORD_SUCCESS:

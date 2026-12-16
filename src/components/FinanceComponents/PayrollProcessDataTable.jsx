@@ -16,7 +16,7 @@ import {
 } from "../../states/FinanceState/Action";
 import { showToast } from "../../states/NotificationState/Action";
 
-const PayrollProcessDataTable = ({ statusFilter = '' }) => {
+const PayrollProcessDataTable = ({ statusFilter = '', approverLabel = "Finance Head" }) => {
     console.log(statusFilter);
     const dispatch = useDispatch();
 
@@ -71,7 +71,7 @@ const PayrollProcessDataTable = ({ statusFilter = '' }) => {
         if (!selectedBatch) return;
 
         setActionLoading(prev => ({ ...prev, [selectedBatch.PayrollMasterId]: 'approve' }));
-        const remarks = "Approved by Finance Head";
+        const remarks = `Approved by ${approverLabel}`;
         const result = await dispatch(approvePayrollBatch(selectedBatch.PayrollMasterId, remarks));
 
         if (result.ok) {

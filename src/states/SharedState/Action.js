@@ -14,6 +14,9 @@ import {
     CHANGE_PASSWORD_REQUEST,
     CHANGE_PASSWORD_SUCCESS,
     CHANGE_PASSWORD_FAILURE,
+    FIRST_LOGIN_PASSWORD_REQUEST,
+    FIRST_LOGIN_PASSWORD_SUCCESS,
+    FIRST_LOGIN_PASSWORD_FAILURE,
     FETCH_TICKETS_REQUEST,
     FETCH_TICKETS_SUCCESS,
     FETCH_TICKETS_FAILURE,
@@ -128,6 +131,33 @@ export const fetchAccountDetails = () => async (dispatch) => {
 // PROFILE - CHANGE PASSWORD
 // payload: { currentPassword, newPassword, confirmPassword }
 // ══════════════════════════════════════════════════════════════════════════════
+
+// First login: the user sets a new password before using the system (no current password)
+// POST shared/first-login-password  payload: { newPassword, confirmPassword }
+export const firstLoginPasswordRequest = () => ({ type: FIRST_LOGIN_PASSWORD_REQUEST });
+export const firstLoginPasswordSuccess = (data) => ({ type: FIRST_LOGIN_PASSWORD_SUCCESS, payload: data });
+export const firstLoginPasswordFailure = (error) => ({ type: FIRST_LOGIN_PASSWORD_FAILURE, payload: error });
+export const setFirstLoginPassword = (payload) => async (dispatch) => {
+    dispatch(firstLoginPasswordRequest());
+    try {
+        const token = getToken();
+        const response = await fetch(`${baseUrl}/shared/first-login-password`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+            body: JSON.stringify(payload)
+        });
+        if (!response.ok) {
+            const errorData = await response.json().catch(() => ({}));
+            throw new Error(errorData.message || `HTTP error! status: ${response.status}`);
+        }
+        const res = await response.json().catch(() => ({}));
+        dispatch(firstLoginPasswordSuccess(res));
+        return { ok: true, message: res.message };
+    } catch (error) {
+        dispatch(firstLoginPasswordFailure(error.message));
+        return { ok: false, error: error.message };
+    }
+};
 
 export const changePasswordRequest = () => ({ type: CHANGE_PASSWORD_REQUEST });
 export const changePasswordSuccess = (data) => ({ type: CHANGE_PASSWORD_SUCCESS, payload: data });
