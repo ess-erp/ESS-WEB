@@ -96,6 +96,8 @@ import FinanceHeadRfValidation from "../pages/Finance/RfValidation";
 import FinanceHeadPoApproval from "../pages/Finance/PoApproval";
 import FinanceHeadMmrApproval from "../pages/Finance/MmrApproval";
 import TeacherRequestForm from "../pages/Teacher/RequestForm";
+import TeacherPreSection from "../pages/Teacher/PreSection";
+import SruPreSection from "../pages/SRU/PreSection";
 import { ROLE_IDS } from "../utils/roleUtils";
 import GlobalToastHandler from "../GlobalFunction/GlobalToastHandler";
 import CurriculumEntry from "../pages/AcademicStaff/CurriculumEntry";
@@ -1004,6 +1006,8 @@ const AppRoutes = () => (
         <Route path="/finance-head/po-approval" element={<ProtectedRoutes allowedRoles={[ROLE_IDS.FINANCE_HEAD, 20]}><FinanceHeadPoApproval /></ProtectedRoutes>} />
         <Route path="/finance-head/mmr-approval" element={<ProtectedRoutes allowedRoles={[ROLE_IDS.FINANCE_HEAD, 20]}><FinanceHeadMmrApproval /></ProtectedRoutes>} />
         <Route path="/teacher/request-form" element={<ProtectedRoutes allowedRoles={[14, 15, 20]}><TeacherRequestForm /></ProtectedRoutes>} />
+        <Route path="/teacher/pre-section" element={<ProtectedRoutes allowedRoles={[14, 20]}><TeacherPreSection /></ProtectedRoutes>} />
+        <Route path="/sru/pre-section" element={<ProtectedRoutes allowedRoles={[5, 22, 20]}><SruPreSection /></ProtectedRoutes>} />
 
         {/* Department Head leave approval (any employee account; the API checks HrDepTempChildTable.DepartmentHeadId) */}
         <Route path="/department-head/leave-approval" element={<ProtectedRoutes allowedRoles={[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 18, 19, 20, 21, ROLE_IDS.PURCHASING_HEAD, ROLE_IDS.FINANCE_HEAD]}><DepartmentHeadLeaveApproval /></ProtectedRoutes>} />

@@ -286,6 +286,11 @@ const Sidebar = () => {
       path: "/sru/arc-releasing",
     },
     {
+      name: "Pre-Sectioning",
+      icon: ClipboardList,
+      path: "/sru/pre-section",
+    },
+    {
       name: "Student ID Form",
       icon: FilePlus,
       path: "/sru/generate-student-id",
@@ -549,6 +554,11 @@ const Sidebar = () => {
       name: "Request Form",
       icon: FileText,
       path: "/teacher/request-form",
+    },
+    {
+      name: "Pre-Sectioning",
+      icon: ClipboardList,
+      path: "/teacher/pre-section",
     },
     ...sharedMenu,
   ];
@@ -814,6 +824,10 @@ const Sidebar = () => {
           path: "/sru/arc-releasing",
         },
         {
+          name: "Pre-Sectioning",
+          path: "/sru/pre-section",
+        },
+        {
           name: "Grade Report Template",
           path: "/sru/gradereporttemplate",
         },
@@ -1055,6 +1069,10 @@ const Sidebar = () => {
         {
           name: "Request Form",
           path: "/teacher/request-form",
+        },
+        {
+          name: "Pre-Sectioning",
+          path: "/teacher/pre-section",
         },
       ],
     },

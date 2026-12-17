@@ -2,6 +2,8 @@ import {
     FETCH_EMPLOYEE_ONLINE_APP_REQUEST, FETCH_EMPLOYEE_ONLINE_APP_SUCCESS, FETCH_EMPLOYEE_ONLINE_APP_FAILURE,
     FETCH_EMPLOYEE_ONLINE_APP_COUNTS_REQUEST, FETCH_EMPLOYEE_ONLINE_APP_COUNTS_SUCCESS, FETCH_EMPLOYEE_ONLINE_APP_COUNTS_FAILURE,
     FETCH_EMPLOYEE_APPLICATION_INFO_REQUEST, FETCH_EMPLOYEE_APPLICATION_INFO_SUCCESS, FETCH_EMPLOYEE_APPLICATION_INFO_FAILURE,
+    FETCH_EMPLOYEE_DATA_REQUEST, FETCH_EMPLOYEE_DATA_SUCCESS, FETCH_EMPLOYEE_DATA_FAILURE,
+    UPDATE_EMPLOYEE_DATA_REQUEST, UPDATE_EMPLOYEE_DATA_SUCCESS, UPDATE_EMPLOYEE_DATA_FAILURE,
     FETCH_INSERT_HIRING_PROCESS_REQUEST, FETCH_INSERT_HIRING_PROCESS_SUCCESS, FETCH_INSERT_HIRING_PROCESS_FAILURE,
     FETCH_USER_ROLE_REQUEST, FETCH_USER_ROLE_SUCCESS, FETCH_USER_ROLE_FAILURE,
     FETCH_INSERT_TEMPLATE_TABLE_REQUEST, FETCH_INSERT_TEMPLATE_TABLE_SUCCESS, FETCH_INSERT_TEMPLATE_TABLE_FAILURE,
@@ -71,6 +73,9 @@ const initialGeneralState = {
     employeeOnlineState: { ...initialState },
     employeeOnlineCountsState: { loading: false, data: { pending: null, hired: null }, error: '' },
     employeeInfoState: { ...initialState },
+    // Employee Data Management (by EmployeeId)
+    employeeDataState: { loading: false, data: null, error: '' },
+    updateEmployeeDataState: { loading: false, data: null, error: '' },
     insertHiringProcessState: { ...initialState },
     userRoleState: { ...initialState },
     insertTemplateState: { ...initialState },
@@ -192,6 +197,18 @@ const hrReducer = (state = initialGeneralState, action) => {
         case FETCH_EMPLOYEE_APPLICATION_INFO_FAILURE:
             return { ...state, employeeInfoState: { loading: false, data: [], error: action.payload } };
 
+        case FETCH_EMPLOYEE_DATA_REQUEST:
+            return { ...state, employeeDataState: { loading: true, data: null, error: '' } };
+        case FETCH_EMPLOYEE_DATA_SUCCESS:
+            return { ...state, employeeDataState: { loading: false, data: action.payload, error: '' } };
+        case FETCH_EMPLOYEE_DATA_FAILURE:
+            return { ...state, employeeDataState: { loading: false, data: null, error: action.payload } };
+        case UPDATE_EMPLOYEE_DATA_REQUEST:
+            return { ...state, updateEmployeeDataState: { loading: true, data: null, error: '' } };
+        case UPDATE_EMPLOYEE_DATA_SUCCESS:
+            return { ...state, updateEmployeeDataState: { loading: false, data: action.payload, error: '' } };
+        case UPDATE_EMPLOYEE_DATA_FAILURE:
+            return { ...state, updateEmployeeDataState: { loading: false, data: null, error: action.payload } };
         // Saving the screening must not overwrite the applicant data in employeeInfoState
         case FETCH_INSERT_HIRING_PROCESS_REQUEST:
             return { ...state, insertHiringProcessState: { loading: true, data: [], error: '' } };

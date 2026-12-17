@@ -392,8 +392,9 @@ export const fetchInsertEmployeeData = (formData) => async (dispatch) => {
             res = { success: false, message: text || "Invalid JSON response" };
         }
 
-        if (res.success === false) {
-            throw new Error(res.message || "Unknown error");
+        // 400 = a field the API rejected before saving; 500 = server error
+        if (!response.ok || res.success === false) {
+            throw new Error(res.message || `Could not submit the application (status ${response.status}).`);
         }
 
         dispatch(fetchInsertEmployeeSuccess(res));

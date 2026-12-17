@@ -19,6 +19,12 @@ import {
     FETCH_EMPLOYEE_APPLICATION_INFO_REQUEST,
     FETCH_EMPLOYEE_APPLICATION_INFO_SUCCESS,
     FETCH_EMPLOYEE_APPLICATION_INFO_FAILURE,
+    FETCH_EMPLOYEE_DATA_REQUEST,
+    FETCH_EMPLOYEE_DATA_SUCCESS,
+    FETCH_EMPLOYEE_DATA_FAILURE,
+    UPDATE_EMPLOYEE_DATA_REQUEST,
+    UPDATE_EMPLOYEE_DATA_SUCCESS,
+    UPDATE_EMPLOYEE_DATA_FAILURE,
     
     // Hiring Process
     FETCH_INSERT_HIRING_PROCESS_REQUEST,
@@ -308,6 +314,56 @@ export const fetchEmployeeOnlineAppCounts = (startDate, endDate, search) => asyn
 export const fetchEmployeeApplicationInfoRequest = () => ({ type: FETCH_EMPLOYEE_APPLICATION_INFO_REQUEST });
 export const fetchEmployeeApplicationInfoSuccess = (data) => ({ type: FETCH_EMPLOYEE_APPLICATION_INFO_SUCCESS, payload: data });
 export const fetchEmployeeApplicationInfoFailure = (error) => ({ type: FETCH_EMPLOYEE_APPLICATION_INFO_FAILURE, payload: error });
+
+// ── Employee Data Management (one employee by EmployeeId) ──────────────────
+// GET hr/get-employee-data?employeeId= -> { success, message, data: EmployeeOnlineDtos }
+export const fetchEmployeeDataRequest = () => ({ type: FETCH_EMPLOYEE_DATA_REQUEST });
+export const fetchEmployeeDataSuccess = (data) => ({ type: FETCH_EMPLOYEE_DATA_SUCCESS, payload: data });
+export const fetchEmployeeDataFailure = (error) => ({ type: FETCH_EMPLOYEE_DATA_FAILURE, payload: error });
+export const fetchEmployeeData = (employeeId) => async (dispatch) => {
+    dispatch(fetchEmployeeDataRequest());
+    try {
+        const token = getToken();
+        const url = `${baseUrl}/hr/get-employee-data?employeeId=${encodeURIComponent(employeeId)}`;
+        const response = await fetch(url, { method: 'GET', headers: { Authorization: `Bearer ${token}` } });
+        if (!response.ok) {
+            const errorData = await response.json().catch(() => ({}));
+            throw new Error(errorData.message || `HTTP error! status: ${response.status}`);
+        }
+        const res = await response.json();
+        dispatch(fetchEmployeeDataSuccess(res.data));
+        return { ok: true, data: res.data };
+    } catch (error) {
+        dispatch(fetchEmployeeDataFailure(error.message));
+        return { ok: false, error: error.message };
+    }
+};
+
+// POST hr/update-employee-data  body: UpdateEmployeeDataDto
+export const updateEmployeeDataRequest = () => ({ type: UPDATE_EMPLOYEE_DATA_REQUEST });
+export const updateEmployeeDataSuccess = (data) => ({ type: UPDATE_EMPLOYEE_DATA_SUCCESS, payload: data });
+export const updateEmployeeDataFailure = (error) => ({ type: UPDATE_EMPLOYEE_DATA_FAILURE, payload: error });
+export const updateEmployeeData = (payload) => async (dispatch) => {
+    dispatch(updateEmployeeDataRequest());
+    try {
+        const token = getToken();
+        const response = await fetch(`${baseUrl}/hr/update-employee-data`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+            body: JSON.stringify(payload),
+        });
+        if (!response.ok) {
+            const errorData = await response.json().catch(() => ({}));
+            throw new Error(errorData.message || `HTTP error! status: ${response.status}`);
+        }
+        const res = await response.json();
+        dispatch(updateEmployeeDataSuccess(res));
+        return { ok: true, message: res.message };
+    } catch (error) {
+        dispatch(updateEmployeeDataFailure(error.message));
+        return { ok: false, error: error.message };
+    }
+};
 
 export const fetchEmployeeApplicationInfoData = (employeeAppId) => async (dispatch) => {
     dispatch(fetchEmployeeApplicationInfoRequest());

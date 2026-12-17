@@ -1,12 +1,12 @@
 import { useEffect, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import { useParams, useNavigate } from "react-router-dom";
-import { useForm } from "react-hook-form";
+import { useForm, Controller } from "react-hook-form";
 import { 
     FaUser, FaRing, FaUsers, FaGraduationCap, FaBriefcase, 
     FaSave, FaMapMarkerAlt, FaTimes, FaFileAlt, FaSitemap 
 } from 'react-icons/fa';
-import RHFListbox from "../ButtonsComponents/RHFListbox";
+import SearchableSelect from "../ButtonsComponents/SearchableSelect";
 import InputField from "../ButtonsComponents/InputField";
 import ModalComponent from "../ButtonsComponents/ModalComponent";
 import Breadcrumb from "../SharedComponents/Breadcrumb";
@@ -16,16 +16,57 @@ import {
     fetchProvinceData,
     fetchCityData,
     fetchBarangayData,
+    fetchDivisionData,
 } from "../../states/OnlineApplicationState/Action";
 import {
-    fetchEmployeeApplicationInfoData,
+    fetchEmployeeData,
+    updateEmployeeData,
     fetchEmployeeResume,
     fetchDepartmentTemplateData,
     fetchPositionTemplateData,
-    fetchAllEmployees,
 } from "../../states/HumanResourcesState/Action";
 import { getFormatDate, getDateInputValue } from "../../GlobalFunction/FormatDate";
 
+// Searchable dropdown bound to react-hook-form. The form keeps the whole picked object (e.g. the department row),
+// so the payload code reads its fields directly.
+const FormSearchSelect = ({ name, control, list, label, labelKey, valueKey, onPicked }) => {
+    const items = Array.isArray(list) ? list : [];
+    const options = items.map((item) => ({ value: item[valueKey], label: String(item[labelKey] ?? ""), item }));
+    return (
+        <Controller
+            name={name}
+            control={control}
+            render={({ field }) => (
+                <SearchableSelect
+                    label={label}
+                    options={options}
+                    value={field.value ? options.find((o) => o.value === field.value[valueKey]) || null : null}
+                    onChange={(opt) => {
+                        field.onChange(opt?.item ?? null);
+                        onPicked?.(opt?.item ?? null);
+                    }}
+                    placeholder={`Search ${label.toLowerCase()}...`}
+                    noOptionsMessage={`No ${label.toLowerCase()} found`}
+                    isClearable
+                    showSearchIcon={false}
+                />
+            )}
+        />
+    );
+};
+
+const EMPTY_EMPLOYEE = {};
+
+// Sets a dropdown field to the list row whose `key` equals the saved id (compared as text: 7 and "7" match).
+// Leaves the field alone when there is no saved id or the list has no such row.
+// `record` is the loaded employee: a reload re-applies the value after the form reset cleared it.
+const usePrefill = (setValue, name, list, key, id, record) => {
+    useEffect(() => {
+        if (id === null || id === undefined || id === "" || !Array.isArray(list) || list.length === 0) return;
+        const item = list.find((row) => String(row?.[key]) === String(id));
+        if (item) setValue(name, item);
+    }, [setValue, name, list, key, id, record]);
+};
 /**
  * EmployeeDataManagementComponent - Standalone page component for editing employee information
  * Gets employeeId from URL params
@@ -34,7 +75,6 @@ const EmployeeDataManagementComponent = () => {
     const dispatch = useDispatch();
     const navigate = useNavigate();
     const { employeeId } = useParams(); // Get from URL
-    const userId = useSelector((state) => state.auth?.user?.UserId || 1); // Get from auth state
     const formatDate = getFormatDate;
     const toDateInputValue = getDateInputValue;
 
@@ -45,6 +85,7 @@ const EmployeeDataManagementComponent = () => {
         reset,
         control,
         watch,
+        setValue,
         formState: { errors, isDirty }
     } = useForm({
         mode: "onChange",
@@ -67,10 +108,6 @@ const EmployeeDataManagementComponent = () => {
             PositionName: "",
             DivisionId: "",
             DivisionName: "",
-            SacHeadId: "",
-            SacHeadName: "",
-            HeadId: "",
-            HeadName: "",
             // Personal Information
             DateOfBirth: "",
             PlaceOfBirth: "",
@@ -119,14 +156,17 @@ const EmployeeDataManagementComponent = () => {
             Barangay: null,
             Department: null,
             Position: null,
-            SacHead: null,
-            Head: null,
+            Division: null,
         }
     });
 
     // ─── Redux State ──────────────────────────────────────────────────────────
-    const employeeData = useSelector(state => state.hr.employeeInfoState?.data || {});
-    const employeeLoading = useSelector(state => state.hr.employeeInfoState?.loading || false);
+    // Loaded by EmployeeId (the Employee Directory opens this page with the EmployeeId)
+    const employeeData = useSelector(state => state.hr.employeeDataState?.data) || EMPTY_EMPLOYEE;
+    const employeeLoading = useSelector(state => state.hr.employeeDataState?.loading || false);
+    const employeeError = useSelector(state => state.hr.employeeDataState?.error || "");
+    const saving = useSelector(state => state.hr.updateEmployeeDataState?.loading || false);
+    const divisionList = useSelector(state => state.online.divisionState?.data || []);
     const nationalityList = useSelector(state => state.online.nationalityState?.data || []);
     const religionList = useSelector(state => state.online.religionState?.data || []);
     const provinceList = useSelector(state => state.online.provinceState?.data || []);
@@ -134,23 +174,23 @@ const EmployeeDataManagementComponent = () => {
     const brgyList = useSelector(state => state.online.barangayState?.data || []);
     const departmentList = useSelector(state => state.hr.departmentState?.data || []);
     const positionList = useSelector(state => state.hr.positionState?.data || []);
-    const allEmployeesList = useSelector(state => state.hr.allEmployeesState?.data || []);
 
     // ─── Modal State ──────────────────────────────────────────────────────────
     const [isConfirmModalOpen, setIsConfirmModalOpen] = useState(false);
     const [isSuccessModalOpen, setIsSuccessModalOpen] = useState(false);
     const [formData, setFormData] = useState(null);
+    const [saveError, setSaveError] = useState("");
 
     // ─── Fetch Initial Data ───────────────────────────────────────────────────
     useEffect(() => {
         if (employeeId) {
-            dispatch(fetchEmployeeApplicationInfoData(employeeId));
+            dispatch(fetchEmployeeData(employeeId));
             dispatch(fetchNationalityData());
             dispatch(fetchReligionData());
             dispatch(fetchProvinceData());
             dispatch(fetchDepartmentTemplateData());
             dispatch(fetchPositionTemplateData());
-            dispatch(fetchAllEmployees());
+            dispatch(fetchDivisionData());
         }
     }, [employeeId, dispatch]);
 
@@ -177,12 +217,8 @@ const EmployeeDataManagementComponent = () => {
             PositionName: employeeData.PositionName ?? "",
             DivisionId: employeeData.DivisionId ?? "",
             DivisionName: employeeData.DivisionName ?? "",
-            SacHeadId: employeeData.SacHeadId ?? "",
-            SacHeadName: employeeData.SacHeadName ?? "",
-            HeadId: employeeData.HeadId ?? "",
-            HeadName: employeeData.HeadName ?? "",
             // Personal Information
-            DateOfBirth: employeeData.DateOfBirth ?? "",
+            DateOfBirth: toDateInputValue(employeeData.DateOfBirth),
             PlaceOfBirth: employeeData.PlaceOfBirth ?? "",
             MobilePhoneNo: employeeData.MobilePhoneNo ?? "",
             ReligionId: employeeData.ReligionId ?? "",
@@ -208,10 +244,10 @@ const EmployeeDataManagementComponent = () => {
             PlanToWorkAbroad: employeeData.PlanToWorkAbroad ?? "",
             TargetYear: employeeData.TargetYear ?? "",
             TeachingLicense: employeeData.TeachingLicense ?? "",
-            DateOfExamination: employeeData.DateOfExamination ?? "",
+            DateOfExamination: toDateInputValue(employeeData.DateOfExamination),
             SchoolName: employeeData.SchoolName ?? "",
-            From: employeeData.From ?? "",
-            To: employeeData.To ?? "",
+            From: toDateInputValue(employeeData.From),
+            To: toDateInputValue(employeeData.To),
             Degree: employeeData.Degree ?? "",
             ProvinceCode: employeeData.ProvinceCode ?? "",
             ProvinceName: employeeData.ProvinceName ?? "",
@@ -229,81 +265,26 @@ const EmployeeDataManagementComponent = () => {
             Barangay: null,
             Department: null,
             Position: null,
-            SacHead: null,
-            Head: null,
+            Division: null,
         });
-    }, [employeeData, employeeId, reset]);
+    }, [employeeData, employeeId, reset]); // eslint-disable-line react-hooks/exhaustive-deps
 
-    // ─── Populate Nationality Dropdown ────────────────────────────────────────
-    useEffect(() => {
-        if (!employeeData?.NationalityName || !nationalityList.length) return;
-
-        const nationality = nationalityList.find(
-            n => n.NationalityName === employeeData.NationalityName
-        );
-
-        if (nationality) {
-            reset(prev => ({ ...prev, Nationality: nationality }));
-        }
-    }, [nationalityList, employeeData?.NationalityName, reset]);
-
-    // ─── Populate Religion Dropdown ───────────────────────────────────────────
-    useEffect(() => {
-        if (!employeeData?.ReligionName || !religionList.length) return;
-
-        const religion = religionList.find(
-            r => r.ReligionName === employeeData.ReligionName
-        );
-
-        if (religion) {
-            reset(prev => ({ ...prev, Religion: religion }));
-        }
-    }, [religionList, employeeData?.ReligionName, reset]);
-
-    // ─── Populate Province Dropdown ───────────────────────────────────────────
-    useEffect(() => {
-        if (!employeeData?.ProvinceName || !provinceList.length) return;
-
-        const province = provinceList.find(
-            r => r.province_name === employeeData.ProvinceName
-        );
-
-        if (province) {
-            reset(prev => ({ ...prev, Province: province }));
-        }
-    }, [provinceList, employeeData?.ProvinceName, reset]);
-
-    // ─── Populate City Dropdown ───────────────────────────────────────────────
-    useEffect(() => {
-        if (!employeeData?.CityName || !cityList.length) return;
-
-        const city = cityList.find(
-            r => r.city_name === employeeData.CityName
-        );
-
-        if (city) {
-            reset(prev => ({ ...prev, City: city }));
-        }
-    }, [cityList, employeeData?.CityName, reset]);
-
-    // ─── Populate Barangay Dropdown ───────────────────────────────────────────
-    useEffect(() => {
-        if (!employeeData?.BrgyName || !brgyList.length) return;
-
-        const brgy = brgyList.find(
-            r => r.brgy_name === employeeData.BrgyName
-        );
-
-        if (brgy) {
-            reset(prev => ({ ...prev, Barangay: brgy }));
-        }
-    }, [brgyList, employeeData?.BrgyName, reset]);
+    // ─── Pre-fill the dropdowns from the saved IDs / codes ───────────────────
+    // Matched by ID or code (names can differ in spelling or case). Runs after the form reset above,
+    // and again when a list arrives later (e.g. cities load after the province is set).
+    usePrefill(setValue, "Nationality", nationalityList, "NationalityId", employeeData.NationalityId, employeeData);
+    usePrefill(setValue, "Religion", religionList, "ReligionId", employeeData.ReligionId, employeeData);
+    usePrefill(setValue, "Province", provinceList, "province_code", employeeData.ProvinceCode, employeeData);
+    usePrefill(setValue, "City", cityList, "city_code", employeeData.CityCode, employeeData);
+    usePrefill(setValue, "Barangay", brgyList, "brgy_code", employeeData.BrgyCode, employeeData);
+    usePrefill(setValue, "Department", departmentList, "DepChildId", employeeData.DepChildId, employeeData);
+    usePrefill(setValue, "Position", positionList, "PosChildId", employeeData.PosChildId, employeeData);
+    usePrefill(setValue, "Division", divisionList, "DivId", employeeData.DivId, employeeData);
 
     // ─── Watch Form Fields ────────────────────────────────────────────────────
     const province = watch("Province");
     const city = watch("City");
     const civilStatus = watch("CivilStatus");
-    const employeeCategory = watch("EmployeeCategory");
 
     // ─── Fetch Cities when Province Changes ──────────────────────────────────
     useEffect(() => {
@@ -317,58 +298,9 @@ const EmployeeDataManagementComponent = () => {
         dispatch(fetchBarangayData(city.city_code));
     }, [city?.city_code, dispatch]);
 
-    // ─── Populate Department Dropdown ─────────────────────────────────────────
-    useEffect(() => {
-        if (!employeeData?.DepartmentName || !departmentList.length) return;
 
-        const department = departmentList.find(
-            d => d.DepChildName === employeeData.DepartmentName
-        );
-
-        if (department) {
-            reset(prev => ({ ...prev, Department: department }));
-        }
-    }, [departmentList, employeeData?.DepartmentName, reset]);
-
-    // ─── Populate Position Dropdown ───────────────────────────────────────────
-    useEffect(() => {
-        if (!employeeData?.PositionName || !positionList.length) return;
-
-        const position = positionList.find(
-            p => p.PosChildName === employeeData.PositionName
-        );
-
-        if (position) {
-            reset(prev => ({ ...prev, Position: position }));
-        }
-    }, [positionList, employeeData?.PositionName, reset]);
-
-    // ─── Populate SAC Head Dropdown ───────────────────────────────────────────
-    useEffect(() => {
-        if (!employeeData?.SacHeadName || !allEmployeesList.length) return;
-
-        const sacHead = allEmployeesList.find(
-            e => e.Fullname === employeeData.SacHeadName
-        );
-
-        if (sacHead) {
-            reset(prev => ({ ...prev, SacHead: sacHead }));
-        }
-    }, [allEmployeesList, employeeData?.SacHeadName, reset]);
-
-    // ─── Populate Head Dropdown ───────────────────────────────────────────────
-    useEffect(() => {
-        if (!employeeData?.HeadName || !allEmployeesList.length) return;
-
-        const head = allEmployeesList.find(
-            e => e.Fullname === employeeData.HeadName
-        );
-
-        if (head) {
-            reset(prev => ({ ...prev, Head: head }));
-        }
-    }, [allEmployeesList, employeeData?.HeadName, reset]);
-
+    // The head shown is the selected department's head (set per department in HR Templates)
+    const selectedDepartment = watch("Department");
     // ─── Handle View Resume ───────────────────────────────────────────────────
     const handleViewResume = async () => {
         if (employeeData?.EmployeeId) {
@@ -388,58 +320,69 @@ const EmployeeDataManagementComponent = () => {
     };
 
     // ─── Handle Confirm Submit ────────────────────────────────────────────────
+    // POST hr/update-employee-data (UpdateEmployeeDataDto)
     const handleConfirmSubmit = async () => {
-        if (!formData) return;
-
-        const {
-            Nationality,
-            Religion,
-            Province,
-            City,
-            Barangay,
-            Department,
-            Position,
-            SacHead,
-            Head,
-            ...rest
-        } = formData;
-
+        if (!formData || saving) return;
+        const date = (value) => (value ? value : null);
         const payload = {
-            ...rest,
-            NationalityId: formData.Nationality?.NationalityId,
-            NationalityName: "",
-            ReligionId: formData.Religion?.ReligionId,
-            ReligionName: "",
-            ProvinceCode: formData.Province?.province_code,
-            ProvinceName: formData.Province?.province_name,
-            CityCode: formData.City?.city_code,
-            CityName: formData.City?.city_name,
-            BrgyCode: formData.Barangay?.brgy_code,
-            BrgyName: formData.Barangay?.brgy_name,
-            DepartmentId: formData.Department?.DepChildId,
-            DepartmentName: formData.Department?.DepChildName,
-            PositionId: formData.Position?.PosChildId,
-            PositionName: formData.Position?.PosChildName,
-            SacHeadId: formData.SacHead?.EmployeeId,
-            SacHeadName: formData.SacHead?.Fullname,
-            HeadId: formData.Head?.EmployeeId,
-            HeadName: formData.Head?.Fullname,
-            ModifiedByUserId: userId,
+            EmployeeId: Number(employeeData.EmployeeId || employeeId),
+            Fname: formData.Fname,
+            Mname: formData.Mname,
+            Lname: formData.Lname,
+            Nickname: formData.Nickname,
+            Gender: formData.Gender,
+            TempEmail: formData.TempEmail,
+            DateOfBirth: date(formData.DateOfBirth),
+            PlaceOfBirth: formData.PlaceOfBirth,
+            MobilePhoneNo: formData.MobilePhoneNo,
+            ReligionId: formData.Religion?.ReligionId ?? null,
+            NationalityId: formData.Nationality?.NationalityId ?? null,
+            DesiredPosition: formData.DesiredPosition,
+            DepChildId: formData.Department?.DepChildId ?? null,
+            PosChildId: formData.Position?.PosChildId ?? null,
+            DivId: formData.Division?.DivId ?? null,
+            ProvinceCode: formData.Province?.province_code ?? null,
+            ProvinceName: formData.Province?.province_name ?? null,
+            CityCode: formData.City?.city_code ?? null,
+            CityName: formData.City?.city_name ?? null,
+            BrgyCode: formData.Barangay?.brgy_code ?? null,
+            BrgyName: formData.Barangay?.brgy_name ?? null,
+            HomeStreet: formData.HomeStreet,
+            CivilStatus: formData.CivilStatus,
+            NameOfSpouse: formData.NameOfSpouse,
+            SpouseOccupation: formData.SpouseOccupation,
+            NoOfyearsMarried: formData.NoOfyearsMarried,
+            NoOfChildren: formData.NoOfChildren,
+            AgeEldestChild: formData.AgeEldestChild,
+            AgeYoungestChild: formData.AgeYoungestChild,
+            IsPregnant: formData.IsPregnant,
+            FathersFullname: formData.FathersFullname,
+            FathersAge: formData.FathersAge,
+            FathersOccupation: formData.FathersOccupation,
+            MothersFullname: formData.MothersFullname,
+            MothersAge: formData.MothersAge,
+            MothersOccupation: formData.MothersOccupation,
+            NoOfSiblings: formData.NoOfSiblings,
+            PrevEmployed: formData.PrevEmployed,
+            PlanToWorkAbroad: formData.PlanToWorkAbroad,
+            TargetYear: formData.TargetYear,
+            TeachingLicense: formData.TeachingLicense,
+            DateOfExamination: date(formData.DateOfExamination),
+            SchoolName: formData.SchoolName,
+            From: date(formData.From),
+            To: date(formData.To),
+            Degree: formData.Degree,
         };
 
-        console.log("EMPLOYEE EDIT PAYLOAD:", payload);
-
-        // TODO: Replace with actual update action
-        // const res = await dispatch(fetchUpdateEmployeeData(payload));
-        // if (res.ok) {
-        //     setIsSuccessModalOpen(true);
-        // }
-
-        // For now, simulate success
+        const res = await dispatch(updateEmployeeData(payload));
         setIsConfirmModalOpen(false);
+        if (!res.ok) {
+            setSaveError(res.error || "Could not save the employee. Please try again.");
+            return;
+        }
         setIsSuccessModalOpen(true);
+        dispatch(fetchEmployeeData(employeeId));   // show what was stored
     };
-
     // ─── Handle Back Navigation ───────────────────────────────────────────────
     const handleBack = () => {
         if (isDirty) {
@@ -518,6 +461,17 @@ const EmployeeDataManagementComponent = () => {
                             <p className="mt-4 text-gray-600">Loading employee data...</p>
                         </div>
                     </div>
+                ) : employeeError ? (
+                    <div className="py-12 bg-white rounded-lg shadow text-center">
+                        <p className="text-red-600 font-semibold">{employeeError}</p>
+                        <button
+                            type="button"
+                            onClick={() => dispatch(fetchEmployeeData(employeeId))}
+                            className="mt-4 px-4 py-2 bg-gray-600 text-white rounded hover:bg-gray-700"
+                        >
+                            Try again
+                        </button>
+                    </div>
                 ) : (
                     <div>
                         {/* Main Content Area */}
@@ -544,8 +498,8 @@ const EmployeeDataManagementComponent = () => {
                                             <InputField name="PlaceOfBirth" label="Place of Birth" register={register} isEditing={true} />
                                             <InputField name="TempEmail" label="Email Address" register={register} isEditing={true} type="email" />
                                             <InputField name="MobilePhoneNo" label="Mobile Phone No." register={register} isEditing={true} />
-                                            <RHFListbox name="Nationality" control={control} list={nationalityList} label="Nationality" labelKey="NationalityName" isEditing={false} />
-                                            <RHFListbox name="Religion" control={control} list={religionList} label="Religion" labelKey="ReligionName" isEditing={false} />
+                                            <FormSearchSelect name="Nationality" control={control} list={nationalityList} label="Nationality" labelKey="NationalityName" valueKey="NationalityId" />
+                                            <FormSearchSelect name="Religion" control={control} list={religionList} label="Religion" labelKey="ReligionName" valueKey="ReligionId" />
                                             <InputField name="DesiredPosition" label="Desired Position" register={register} isEditing={true} />
                                         </div>
                                     </div>
@@ -563,47 +517,38 @@ const EmployeeDataManagementComponent = () => {
                                     </div>
                                     <div className="p-3">
                                         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3">
-                                            <RHFListbox 
-                                                name="Department" 
-                                                control={control} 
-                                                list={departmentList} 
-                                                label="Department" 
-                                                labelKey="DepChildName" 
-                                                isEditing={false} 
+                                            <FormSearchSelect
+                                                name="Department"
+                                                control={control}
+                                                list={departmentList}
+                                                label="Department"
+                                                labelKey="DepartmentName"
+                                                valueKey="DepChildId"
                                             />
-                                            <RHFListbox 
-                                                name="Position" 
-                                                control={control} 
-                                                list={positionList} 
-                                                label="Position" 
-                                                labelKey="PosChildName" 
-                                                isEditing={false} 
+                                            <FormSearchSelect
+                                                name="Position"
+                                                control={control}
+                                                list={positionList}
+                                                label="Position"
+                                                labelKey="PositionName"
+                                                valueKey="PosChildId"
                                             />
-                                            <InputField name="DivisionName" label="Division" register={register} isEditing={true} />
+                                            <FormSearchSelect
+                                                name="Division"
+                                                control={control}
+                                                list={divisionList}
+                                                label="Division"
+                                                labelKey="DivName"
+                                                valueKey="DivId"
+                                            />
+                                            <div>
+                                                <label className="block mb-2 text-sm font-medium text-gray-900"><strong>Department Head</strong></label>
+                                                <div className="px-3 py-2.5 border border-gray-200 bg-gray-50 rounded-lg text-sm text-gray-700 min-h-[40px]">
+                                                    {selectedDepartment?.DepartmentHeadName || "No head assigned to this department"}
+                                                </div>
+                                                <p className="text-[11px] text-gray-500 mt-1">Set per department in HR Templates.</p>
+                                            </div>
                                             
-                                            {/* For Faculty: Show SAC Head */}
-                                            {employeeCategory && employeeCategory.toLowerCase() === "faculty" && (
-                                                <RHFListbox 
-                                                    name="SacHead" 
-                                                    control={control} 
-                                                    list={allEmployeesList} 
-                                                    label="SAC Head Assigned" 
-                                                    labelKey="Fullname" 
-                                                    isEditing={false} 
-                                                />
-                                            )}
-                                            
-                                            {/* For NTF/Staff: Show Head */}
-                                            {employeeCategory && (employeeCategory.toLowerCase() === "ntf" || employeeCategory.toLowerCase() === "staff" || employeeCategory.toLowerCase() === "non-teaching staff") && (
-                                                <RHFListbox 
-                                                    name="Head" 
-                                                    control={control} 
-                                                    list={allEmployeesList} 
-                                                    label="Head Assigned" 
-                                                    labelKey="Fullname" 
-                                                    isEditing={false} 
-                                                />
-                                            )}
                                         </div>
                                     </div>
                                 </div>
@@ -620,9 +565,17 @@ const EmployeeDataManagementComponent = () => {
                                     </div>
                                     <div className="p-3">
                                         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3">
-                                            <RHFListbox name="Province" control={control} list={provinceList} label="Province" labelKey="province_name" isEditing={false} />
-                                            <RHFListbox name="City" control={control} list={cityList} label="City/Municipality" labelKey="city_name" isEditing={false} />
-                                            <RHFListbox name="Barangay" control={control} list={brgyList} label="Barangay" labelKey="brgy_name" isEditing={false} />
+                                            <FormSearchSelect
+                                                name="Province" control={control} list={provinceList} label="Province"
+                                                labelKey="province_name" valueKey="province_code"
+                                                onPicked={() => { setValue("City", null, { shouldDirty: true }); setValue("Barangay", null, { shouldDirty: true }); }}
+                                            />
+                                            <FormSearchSelect
+                                                name="City" control={control} list={cityList} label="City/Municipality"
+                                                labelKey="city_name" valueKey="city_code"
+                                                onPicked={() => setValue("Barangay", null, { shouldDirty: true })}
+                                            />
+                                            <FormSearchSelect name="Barangay" control={control} list={brgyList} label="Barangay" labelKey="brgy_name" valueKey="brgy_code" />
                                             <div className="md:col-span-2 lg:col-span-4">
                                                 <InputField name="HomeStreet" label="House No. / Street" register={register} isEditing={true} />
                                             </div>
@@ -781,9 +734,18 @@ const EmployeeDataManagementComponent = () => {
                 title={<span className="font-bold text-lg text-blue-700">Confirm Changes</span>}
                 body="Are you sure you want to save these changes to the employee information?"
                 buttons={[
-                    { label: "Yes, Save Changes", type: "green", onClick: handleConfirmSubmit },
-                    { label: "Cancel", type: "red", onClick: () => setIsConfirmModalOpen(false) },
+                    { label: saving ? "Saving..." : "Yes, Save Changes", type: "green", onClick: handleConfirmSubmit, closeOnClick: false },
+                    { label: "Cancel", type: "red", onClick: () => { if (!saving) setIsConfirmModalOpen(false); }, closeOnClick: false },
                 ]}
+            />
+
+            {/* Error Modal */}
+            <ModalComponent
+                isOpen={Boolean(saveError)}
+                onClose={() => setSaveError("")}
+                title={<span className="font-bold text-lg text-red-700">Could not save</span>}
+                body={saveError}
+                buttons={[{ label: "OK", type: "red", onClick: () => setSaveError(""), closeOnClick: false }]}
             />
 
             {/* Success Modal */}

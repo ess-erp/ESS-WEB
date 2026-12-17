@@ -1050,3 +1050,58 @@ export const releaseArc = async ({ calendarId, sectionId, term }) => {
         return { ok: false, error: error.message };
     }
 };
+// ============================================================================
+// Pre-Sectioning (plain async helpers; the pages keep their own state)
+//   Adviser Teacher: status, my-students, save-my-assignments (403 when the
+//   "Pre-Section" School Calendar activity is closed).
+//   SRU: filters, list, search-students, add-student, remove, export (.xlsx).
+// ============================================================================
+const preSectionJson = async (url, options, fallback) => {
+    try {
+        const response = await fetch(url, options);
+        if (!response.ok) {
+            return { ok: false, status: response.status, error: await arcErrorMessage(response, fallback) };
+        }
+        const res = await response.json();
+        return { ok: true, data: res.data, message: res.message };
+    } catch (error) {
+        return { ok: false, error: error.message };
+    }
+};
+const preSectionPost = (path, body, fallback) => {
+    const token = getToken();
+    return preSectionJson(`${baseUrl}/sru/${path}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+        body: body === undefined ? undefined : JSON.stringify(body),
+    }, fallback);
+};
+export const fetchPreSectionStatus = () =>
+    preSectionJson(`${baseUrl}/sru/pre-section/status`, { method: 'GET' }, 'Could not load the pre-sectioning status');
+export const fetchAdviserPreSection = () =>
+    preSectionJson(`${baseUrl}/sru/pre-section/my-students`, { method: 'GET' }, 'Could not load your students');
+// assignments: [{ StudentId, TargetSectionId }] (TargetSectionId null removes the assignment)
+export const saveAdviserPreSection = (assignments) =>
+    preSectionPost('pre-section/save-my-assignments', { Assignments: assignments }, 'Could not save the assignments');
+export const fetchPreSectionFilters = () =>
+    preSectionJson(`${baseUrl}/sru/pre-section/filters`, { method: 'GET' }, 'Could not load the filters');
+// query: { TargetSchoolYear, LevelId, StrandId, AdviserUserId, TargetSectionId, Enrollment, Classification, Search, Page, PageSize }
+export const fetchPreSectionList = (query) =>
+    preSectionJson(`${baseUrl}/sru/pre-section/list?${arcQuery(query)}`, { method: 'GET' }, 'Could not load the pre-section list');
+export const searchPreSectionStudents = (search, targetSchoolYear) =>
+    preSectionJson(`${baseUrl}/sru/pre-section/search-students?${arcQuery({ search, targetSchoolYear })}`, { method: 'GET' }, 'Could not search students');
+// body: { StudentId, TargetSectionId, TargetSchoolYear, Classification, Remarks }
+export const addPreSectionStudent = (body) =>
+    preSectionPost('pre-section/add-student', body, 'Could not add the student');
+export const removePreSection = (preSectionId) =>
+    preSectionPost(`pre-section/remove/${preSectionId}`, undefined, 'Could not remove the student');
+export const exportPreSection = async (query) => {
+    try {
+        const response = await fetch(`${baseUrl}/sru/pre-section/export?${arcQuery(query)}`, { method: 'GET' });
+        if (!response.ok) throw new Error(await arcErrorMessage(response, 'Could not download the report'));
+        const blob = await response.blob();
+        return { ok: true, blob, fileName: arcFileName(response, 'Pre-Section-Report.xlsx') };
+    } catch (error) {
+        return { ok: false, error: error.message };
+    }
+};
