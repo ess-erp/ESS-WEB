@@ -48,6 +48,7 @@ import { useSidebar } from "../../context/SidebarContext";
 import { extractUserRoles, getRoleName, hasAnyRole, ROLE_IDS } from "../../utils/roleUtils";
 import { useDispatch, useSelector } from "react-redux";
 import { fetchDepartmentHeadStatusData } from "../../states/SharedState/Action";
+import { fetchGradeEncodingStatus } from "../../states/TeacherState/Action";
 
 const Sidebar = () => {
   const { isCollapsed, toggleSidebar, openSubmenus, toggleSubmenu } = useSidebar();
@@ -75,6 +76,15 @@ const Sidebar = () => {
   useEffect(() => {
     if (isEmployeeAccount) dispatch(fetchDepartmentHeadStatusData());
   }, [dispatch, isEmployeeAccount]);
+  // "Encoding of Grades/Club" shows only while SRU has an "Encoding of Grades" term open in the School Calendar.
+  // Loaded once for teacher accounts (Super Admin keeps its own menu); hidden until the answer arrives.
+  const userRoleIds = extractUserRoles(user);
+  const isTeacherAccount = userRoleIds.some((r) => r === 14 || r === 15) && !userRoleIds.includes(20);
+  const gradeEncodingStatus = useSelector((s) => s.teacher.gradeEncodingStatusState?.data);
+  const isGradeEncodingOpen = isTeacherAccount && Boolean(gradeEncodingStatus?.IsOpen);
+  useEffect(() => {
+    if (isTeacherAccount) dispatch(fetchGradeEncodingStatus());
+  }, [dispatch, isTeacherAccount]);
 
   // Close dropdown when clicking outside
   useEffect(() => {
@@ -534,7 +544,8 @@ const Sidebar = () => {
     ...sharedMenu,
   ];
 
-  const adviserMenu = [
+  // Teacher menu: role 14 (adviser-teacher) also gets Summary Sheet; role 15 (non-adviser-teacher) does not
+  const buildTeacherMenu = (isAdviser) => [
     {
       name: "Dashboard",
       icon: DashboardIcon,
@@ -545,11 +556,24 @@ const Sidebar = () => {
       icon: User,
       path: "/teacher/listofsection",
     },
-    {
-      name: "Encoding of Grades/Club",
-      icon: User,
-      path: "/teacher/encodingofgradeorclub",
-    },
+    ...(isGradeEncodingOpen
+      ? [
+        {
+          name: "Encoding of Grades/Club",
+          icon: User,
+          path: "/teacher/encodingofgradeorclub",
+        },
+      ]
+      : []),
+    ...(isAdviser
+      ? [
+        {
+          name: "Summary Sheet",
+          icon: BookOpen,
+          path: "/teacher/summary-sheet",
+        },
+      ]
+      : []),
     {
       name: "Request Form",
       icon: FileText,
@@ -562,6 +586,8 @@ const Sidebar = () => {
     },
     ...sharedMenu,
   ];
+  const adviserMenu = buildTeacherMenu(true);
+  const nonAdviserTeacherMenu = buildTeacherMenu(false);
   const accountingMenu = [
     {
       name: "Dashboard",
@@ -1109,7 +1135,7 @@ const Sidebar = () => {
     12: apMenu,
     13: principalMenu,
     14: adviserMenu,
-    15: adviserMenu,
+    15: nonAdviserTeacherMenu,
     16: studentMenu,
     17: parentMenu,
     18: accountingMenu, // Account Receivable

@@ -9,6 +9,7 @@ import {
     FETCH_FINALIZE_ENCODED_GRADES_REQUEST, FETCH_FINALIZE_ENCODED_GRADES_SUCCESS, FETCH_FINALIZE_ENCODED_GRADES_FAILURE,
     FETCH_SCHOOL_CALENDAR_STATUS_REQUEST, FETCH_SCHOOL_CALENDAR_STATUS_SUCCESS, FETCH_SCHOOL_CALENDAR_STATUS_FAILURE,
     FETCH_SECTION_STUDENTS_WITH_SUBJECTS_REQUEST, FETCH_SECTION_STUDENTS_WITH_SUBJECTS_SUCCESS, FETCH_SECTION_STUDENTS_WITH_SUBJECTS_FAILURE,
+    FETCH_GRADE_ENCODING_STATUS_REQUEST, FETCH_GRADE_ENCODING_STATUS_SUCCESS, FETCH_GRADE_ENCODING_STATUS_FAILURE,
 } from "./ActionType";
 import { getToken } from "../../services/tokenServices";
 
@@ -207,14 +208,20 @@ export const fetchInsertEncodedGradesData = (formData) => async (dispatch) => {
             body: JSON.stringify(formData),
         });
 
+        if (!response.ok) {
+            // 403 { message } while the encoding window is closed; older errors are plain text
+            const raw = await response.text().catch(() => "");
+            let message = raw;
+            try { message = JSON.parse(raw).message || raw; } catch { /* plain text */ }
+            throw new Error(message || `HTTP error! status: ${response.status}`);
+        }
         const res = await response.json();
-
         dispatch(fetchInsertEncodedGradesSuccess(res));
         return { ok: true, data: res.data };
     }
     catch (error) {
         dispatch(fetchInsertEncodedGradesFailure(error.message));
-        return { ok: false, error };
+        return { ok: false, error: error.message };
     }
 };
 
@@ -288,11 +295,11 @@ export const fetchSectionStudentsWithSubjectsRequest = () => ({ type: FETCH_SECT
 export const fetchSectionStudentsWithSubjectsSuccess = (data) => ({ type: FETCH_SECTION_STUDENTS_WITH_SUBJECTS_SUCCESS, payload: data });
 export const fetchSectionStudentsWithSubjectsFailure = (error) => ({ type: FETCH_SECTION_STUDENTS_WITH_SUBJECTS_FAILURE, payload: error });
 
-export const fetchSectionStudentsWithSubjects = (loadId, userId, gender, page = 0, pageSize = 100, search = '') => async (dispatch) => {
+export const fetchSectionStudentsWithSubjects = (loadId, userId, gender, page = 0, pageSize = 100, search = '', term = '') => async (dispatch) => {
     dispatch(fetchSectionStudentsWithSubjectsRequest());
     try {
         const token = getToken();
-        const url = `${baseUrl}/teacher/get-section-students-with-subjects?loadId=${loadId}&userId=${userId}&gender=${encodeURIComponent(gender)}&page=${page}&pageSize=${pageSize}&search=${encodeURIComponent(search)}`;
+        const url = `${baseUrl}/teacher/get-section-students-with-subjects?loadId=${loadId}&userId=${userId}&gender=${encodeURIComponent(gender)}&page=${page}&pageSize=${pageSize}&search=${encodeURIComponent(search)}&term=${encodeURIComponent(term)}`;
 
         const response = await fetch(url, {
             method: 'GET',
@@ -313,6 +320,66 @@ export const fetchSectionStudentsWithSubjects = (loadId, userId, gender, page = 
     }
     catch (error) {
         dispatch(fetchSectionStudentsWithSubjectsFailure(error.message));
+        return { ok: false, error: error.message };
+    }
+};
+
+// Grade encoding window (School Calendar "Encoding of Grades" activity)
+export const fetchGradeEncodingStatusRequest = () => ({ type: FETCH_GRADE_ENCODING_STATUS_REQUEST });
+export const fetchGradeEncodingStatusSuccess = (data) => ({ type: FETCH_GRADE_ENCODING_STATUS_SUCCESS, payload: data });
+export const fetchGradeEncodingStatusFailure = (error) => ({ type: FETCH_GRADE_ENCODING_STATUS_FAILURE, payload: error });
+export const fetchGradeEncodingStatus = () => async (dispatch) => {
+    dispatch(fetchGradeEncodingStatusRequest());
+    try {
+        const response = await fetch(`${baseUrl}/teacher/get-grade-encoding-status`, {
+            method: 'GET',
+            headers: { 'Content-Type': 'application/json' },
+        });
+        if (!response.ok) {
+            const errorData = await response.json().catch(() => ({}));
+            throw new Error(errorData.message || `HTTP error! status: ${response.status}`);
+        }
+        const res = await response.json();
+        dispatch(fetchGradeEncodingStatusSuccess(res));
+        return { ok: true, data: res };
+    }
+    catch (error) {
+        dispatch(fetchGradeEncodingStatusFailure(error.message));
+        return { ok: false, error: error.message };
+    }
+};
+// Adviser Summary Sheet
+export const fetchMyAdvisorySections = (calendarId) => async () => {
+    try {
+        const query = calendarId ? `?calendarId=${calendarId}` : '';
+        const response = await fetch(`${baseUrl}/teacher/get-my-advisory-sections${query}`, {
+            method: 'GET',
+            headers: { 'Content-Type': 'application/json' },
+        });
+        if (!response.ok) {
+            const errorData = await response.json().catch(() => ({}));
+            throw new Error(errorData.message || `HTTP error! status: ${response.status}`);
+        }
+        return { ok: true, data: await response.json() };
+    }
+    catch (error) {
+        return { ok: false, error: error.message };
+    }
+};
+export const generateMySummarySheet = (payload) => async () => {
+    try {
+        const response = await fetch(`${baseUrl}/teacher/generate-my-summary-sheet`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload),
+        });
+        if (!response.ok) {
+            const errorData = await response.json().catch(() => ({}));
+            throw new Error(errorData.message || `HTTP error! status: ${response.status}`);
+        }
+        return { ok: true, data: await response.json() };
+    }
+    catch (error) {
         return { ok: false, error: error.message };
     }
 };

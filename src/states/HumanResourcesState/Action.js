@@ -98,6 +98,7 @@ import {
     
     // Hired Employee
     FETCH_INSERT_HIRED_EMPLOYEE_REQUEST,
+    CREATE_EMPLOYEE_REQUEST, CREATE_EMPLOYEE_SUCCESS, CREATE_EMPLOYEE_FAILURE,
     FETCH_INSERT_HIRED_EMPLOYEE_SUCCESS,
     FETCH_INSERT_HIRED_EMPLOYEE_FAILURE,
     
@@ -1818,6 +1819,35 @@ export const fetchInsertHiredEmployeeData = (formData) => async (dispatch) => {
     }
 };
 
+// -- Create Employee (manual creation by HR, multipart/form-data) --
+export const createEmployeeRequest = () => ({ type: CREATE_EMPLOYEE_REQUEST });
+export const createEmployeeSuccess = (data) => ({ type: CREATE_EMPLOYEE_SUCCESS, payload: data });
+export const createEmployeeFailure = (error) => ({ type: CREATE_EMPLOYEE_FAILURE, payload: error });
+// formData: FormData. No Content-Type header: the browser sets the multipart boundary. The login cookie is sent by apiFetch.
+export const createEmployeeData = (formData) => async (dispatch) => {
+    dispatch(createEmployeeRequest());
+    try {
+        const response = await fetch(`${baseUrl}/hr/create-employee`, {
+            method: 'POST',
+            body: formData,
+        });
+        const text = await response.text();
+        let res;
+        try {
+            res = text ? JSON.parse(text) : {};
+        } catch {
+            res = { success: false, message: text || "Invalid response from the server." };
+        }
+        if (!response.ok || res.success === false) {
+            throw new Error(res.message || `Could not create the employee (status ${response.status}).`);
+        }
+        dispatch(createEmployeeSuccess(res));
+        return { ok: true, data: res };
+    } catch (error) {
+        dispatch(createEmployeeFailure(error.message));
+        return { ok: false, error: error.message };
+    }
+};
 // ── Post Biometric Scan ───────────────────────────────────────────────────────
 
 export const postDtrScanRequest = () => ({ type: POST_DTR_SCAN_REQUEST });

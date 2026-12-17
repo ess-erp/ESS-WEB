@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { useNavigate } from 'react-router-dom';
-import { Search, X, Eye, Edit, Filter, ChevronDown, ChevronUp, Users } from 'lucide-react';
+import { Search, X, Eye, Edit, Filter, ChevronDown, ChevronUp, Users, UserPlus } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import DataTable from 'react-data-table-component';
 import SearchableSelect from '../ButtonsComponents/SearchableSelect';
@@ -214,14 +214,24 @@ const EmployeeListDataTable = () => {
             <div className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
                 {/* Header */}
                 <div className="bg-gradient-to-r from-green-600 to-green-500 px-6 py-4">
-                    <div className="flex items-center gap-3">
-                        <Users size={20} className="text-white" />
-                        <div>
-                            <h3 className="text-lg font-bold text-white">Employee Directory</h3>
-                            <p className="text-green-100 text-xs mt-0.5">
-                                Manage and view all employee records
-                            </p>
+                    <div className="flex items-center justify-between gap-3">
+                        <div className="flex items-center gap-3">
+                            <Users size={20} className="text-white" />
+                            <div>
+                                <h3 className="text-lg font-bold text-white">Employee Directory</h3>
+                                <p className="text-green-100 text-xs mt-0.5">
+                                    Manage and view all employee records
+                                </p>
+                            </div>
                         </div>
+                        <button
+                            type="button"
+                            onClick={() => navigate('/hrd/employee/create')}
+                            className="flex items-center gap-2 bg-green-700 hover:bg-green-800 text-white text-sm font-semibold px-4 py-2 rounded-lg shadow-sm border border-green-400 transition-colors"
+                        >
+                            <UserPlus size={16} />
+                            Add Employee
+                        </button>
                     </div>
                 </div>
 

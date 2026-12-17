@@ -52,6 +52,7 @@ import HrEmployeeInitialInterview from "../pages/HumanResources/EmployeeInitialI
 import HrDtrManagement from "../pages/HumanResources/DtrManagement";
 import HrLeaveFiling from "../pages/HumanResources/LeaveFiling";
 import HrEmployeeList from "../pages/HumanResources/EmployeeList";
+import HrEmployeeCreate from "../pages/HumanResources/EmployeeCreate";
 import HrDeductionsManagement from "../pages/HumanResources/DeductionsManagement";
 import HrFacultyLoadEntryPrototype from "../pages/HumanResources/FacultyLoadEntryPrototype";
 import PayrollProcessing from "../pages/HumanResources/PayrollProcessing";
@@ -97,6 +98,7 @@ import FinanceHeadPoApproval from "../pages/Finance/PoApproval";
 import FinanceHeadMmrApproval from "../pages/Finance/MmrApproval";
 import TeacherRequestForm from "../pages/Teacher/RequestForm";
 import TeacherPreSection from "../pages/Teacher/PreSection";
+import TeacherSummarySheet from "../pages/Teacher/SummarySheet";
 import SruPreSection from "../pages/SRU/PreSection";
 import { ROLE_IDS } from "../utils/roleUtils";
 import GlobalToastHandler from "../GlobalFunction/GlobalToastHandler";
@@ -521,6 +523,14 @@ const AppRoutes = () => (
           }
         />
         <Route
+          path="/hrd/employee/create"
+          element={
+            <ProtectedRoutes allowedRoles={[7, 8, 9, 10, 20]}>
+              <HrEmployeeCreate />
+            </ProtectedRoutes>
+          }
+        />
+        <Route
           path="/hrd/employeedatamanagement/:employeeId"
           element={
             <ProtectedRoutes allowedRoles={[7, 8, 9, 10, 20]}>
@@ -689,7 +699,7 @@ const AppRoutes = () => (
         <Route
           path="/teacher/encodingofgradeorclub"
           element={
-            <ProtectedRoutes allowedRoles={[14]}>
+            <ProtectedRoutes allowedRoles={[14, 15, 20]}>
               <TeacherEncodingOfGradeClub />
             </ProtectedRoutes>
           }
@@ -1007,6 +1017,7 @@ const AppRoutes = () => (
         <Route path="/finance-head/mmr-approval" element={<ProtectedRoutes allowedRoles={[ROLE_IDS.FINANCE_HEAD, 20]}><FinanceHeadMmrApproval /></ProtectedRoutes>} />
         <Route path="/teacher/request-form" element={<ProtectedRoutes allowedRoles={[14, 15, 20]}><TeacherRequestForm /></ProtectedRoutes>} />
         <Route path="/teacher/pre-section" element={<ProtectedRoutes allowedRoles={[14, 20]}><TeacherPreSection /></ProtectedRoutes>} />
+        <Route path="/teacher/summary-sheet" element={<ProtectedRoutes allowedRoles={[14, 20]}><TeacherSummarySheet /></ProtectedRoutes>} />
         <Route path="/sru/pre-section" element={<ProtectedRoutes allowedRoles={[5, 22, 20]}><SruPreSection /></ProtectedRoutes>} />
 
         {/* Department Head leave approval (any employee account; the API checks HrDepTempChildTable.DepartmentHeadId) */}

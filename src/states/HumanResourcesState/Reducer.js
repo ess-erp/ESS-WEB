@@ -25,6 +25,7 @@ import {
     FETCH_POSITION_TEMPLATE_REQUEST, FETCH_POSITION_TEMPLATE_SUCCESS, FETCH_POSITION_TEMPLATE_FAILURE,
     FETCH_GOLDEN_RANK_TEMPLATE_REQUEST, FETCH_GOLDEN_RANK_TEMPLATE_SUCCESS, FETCH_GOLDEN_RANK_TEMPLATE_FAILURE,
     FETCH_INSERT_HIRED_EMPLOYEE_REQUEST, FETCH_INSERT_HIRED_EMPLOYEE_SUCCESS, FETCH_INSERT_HIRED_EMPLOYEE_FAILURE,
+    CREATE_EMPLOYEE_REQUEST, CREATE_EMPLOYEE_SUCCESS, CREATE_EMPLOYEE_FAILURE,
     FETCH_DTR_LOGS_REQUEST,  FETCH_DTR_LOGS_SUCCESS,  FETCH_DTR_LOGS_FAILURE,
     POST_DTR_SCAN_REQUEST,   POST_DTR_SCAN_SUCCESS,   POST_DTR_SCAN_FAILURE,
     DTR_SCAN_RATE_LIMITED,
@@ -99,6 +100,7 @@ const initialGeneralState = {
     positionState: { ...initialState },
     goldenRankState: { ...initialState },
     insertHiredEmployeeState: { ...initialState },
+    createEmployeeState: { ...initialState },
     // DTR
     dtrLogsState:     { loading: false, data: [], error: '', totalRecords: 0 },
     postDtrScanState: { loading: false, data: null, error: '' },
@@ -349,6 +351,12 @@ const hrReducer = (state = initialGeneralState, action) => {
             return { ...state, insertHiredEmployeeState: { loading: false, data: action.payload, error: '' } };
         case FETCH_INSERT_HIRED_EMPLOYEE_FAILURE:
             return { ...state, insertHiredEmployeeState: { loading: false, data: [], error: action.payload } };
+        case CREATE_EMPLOYEE_REQUEST:
+            return { ...state, createEmployeeState: { loading: true, data: [], error: '' } };
+        case CREATE_EMPLOYEE_SUCCESS:
+            return { ...state, createEmployeeState: { loading: false, data: action.payload, error: '' } };
+        case CREATE_EMPLOYEE_FAILURE:
+            return { ...state, createEmployeeState: { loading: false, data: [], error: action.payload } };
 
         // ── DTR ───────────────────────────────────────────────────────────────
         case FETCH_DTR_LOGS_REQUEST:

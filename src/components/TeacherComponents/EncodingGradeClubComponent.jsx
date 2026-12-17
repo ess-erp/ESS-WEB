@@ -2,14 +2,21 @@ import { useEffect, useState, useMemo } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import DataTable from "react-data-table-component";
 import ModalComponent from "../ButtonsComponents/ModalComponent";
-import { BookOpen, GraduationCap, Users, CheckCircle } from "lucide-react";
+import { BookOpen, GraduationCap, Users, CheckCircle, Lock } from "lucide-react";
 import {
     fetchListOfSectionUserData,
     fetchSectionStudentsWithSubjects,
     fetchInsertEncodedGradesData,
     fetchFinalizeEncodedGradesData,
+    fetchGradeEncodingStatus,
 } from "../../states/TeacherState/Action";
 
+const formatDay = (value) => {
+    if (!value) return "";
+    const d = new Date(value);
+    if (Number.isNaN(d.getTime())) return "";
+    return d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+};
 const EncodingGradeClubComponent = () => {
     const dispatch = useDispatch();
     const [user] = useState(() => {
@@ -75,7 +82,24 @@ const EncodingGradeClubComponent = () => {
     const [loadId, setLoadId] = useState(0);
     const [levelName, setLevelName] = useState("");
     const [sectionName, setSectionName] = useState("");
-    const [termActivated, setTermActivated] = useState("");
+    // Open encoding terms from the School Calendar ("Encoding of Grades" activity). Grades can only be encoded for these.
+    const gradeEncodingState = useSelector((state) => state.teacher.gradeEncodingStatusState || {});
+    const encodingStatus = gradeEncodingState.data;
+    const encodingStatusLoaded = Boolean(gradeEncodingState.loaded);
+    const openTerms = useMemo(() => encodingStatus?.OpenTerms || [], [encodingStatus]);
+    const [selectedTermNo, setSelectedTermNo] = useState(null);
+    const selectedTerm = openTerms.find((t) => t.Term === selectedTermNo) || openTerms[openTerms.length - 1] || null;
+    const termActivated = selectedTerm?.TermValue || "";
+    useEffect(() => {
+        dispatch(fetchGradeEncodingStatus());
+    }, [dispatch]);
+    const handleSelectTerm = (e) => {
+        setSelectedTermNo(Number(e.target.value));
+        // Grades typed for one term must not be saved into another
+        setGradeData({});
+        setGradeErrors({});
+        setAttendanceData({});
+    };
     const [activeTab, setActiveTab] = useState("male");
     
     // Students and subjects state
@@ -100,12 +124,12 @@ const EncodingGradeClubComponent = () => {
 
     // Fetch students when modal opens or gender tab changes
     useEffect(() => {
-        if (!rowModalOpen || !loadId || !userId || studentsLoading) return;
+        if (!rowModalOpen || !loadId || !userId || !termActivated || studentsLoading) return;
         
         const gender = activeTab === "male" ? "Male" : "Female";
         console.log('Fetching students:', { loadId, userId, gender });
-        dispatch(fetchSectionStudentsWithSubjects(loadId, userId, gender, 0, 100, ""));
-    }, [rowModalOpen, loadId, userId, activeTab]); // Removed studentsLoading and dispatch from dependencies
+        dispatch(fetchSectionStudentsWithSubjects(loadId, userId, gender, 0, 100, "", termActivated));
+    }, [rowModalOpen, loadId, userId, activeTab, termActivated]); // Removed studentsLoading and dispatch from dependencies
 
     // Extract subjects from first student when data changes
     useEffect(() => {
@@ -123,13 +147,7 @@ const EncodingGradeClubComponent = () => {
                 setSubjects(firstStudent.Subjects);
                 console.log('Subjects extracted:', firstStudent.Subjects);
                 
-                // Determine active term from subject flags
-                if (firstStudent.Subjects.length > 0) {
-                    const firstSubject = firstStudent.Subjects[0];
-                    if (firstSubject.Term1) setTermActivated("1st Term");
-                    else if (firstSubject.Term2) setTermActivated("2nd Term");
-                    else if (firstSubject.Term3) setTermActivated("3rd Term");
-                }
+
             }
         }
     }, [studentsData]);
@@ -484,8 +502,59 @@ const EncodingGradeClubComponent = () => {
         }
     };
 
+    // Encoding is controlled by the School Calendar: show a panel instead of the form while it is closed
+    if (!encodingStatusLoaded) {
+        return (
+            <div className="w-full bg-white rounded-lg shadow-sm border border-gray-200 p-8 text-center text-sm text-gray-500">
+                Checking the grade encoding period...
+            </div>
+        );
+    }
+    if (!encodingStatus?.IsOpen) {
+        const windowText = (w) => `${w.TermLabel}: ${formatDay(w.StartDate)} to ${formatDay(w.EndDate)}`;
+        return (
+            <div className="w-full bg-white rounded-lg shadow-sm border border-gray-200 p-6 sm:p-10 text-center">
+                <Lock size={40} className="mx-auto text-amber-500 mb-3" />
+                <h3 className="text-lg font-bold text-gray-800">Encoding of grades is closed</h3>
+                {encodingStatus?.SchoolYear && (
+                    <p className="text-sm text-gray-600 mt-1">School Year {encodingStatus.SchoolYear}</p>
+                )}
+                <p className="text-sm text-gray-600 mt-3">
+                    {encodingStatus?.Message || gradeEncodingState.error || "SRU opens the encoding of grades in the School Calendar."}
+                </p>
+                {encodingStatus?.NextWindow && (
+                    <p className="text-sm text-gray-700 mt-2"><span className="font-semibold">Next window:</span> {windowText(encodingStatus.NextWindow)}</p>
+                )}
+                {encodingStatus?.LastWindow && (
+                    <p className="text-sm text-gray-500 mt-1"><span className="font-semibold">Last window:</span> {windowText(encodingStatus.LastWindow)}</p>
+                )}
+            </div>
+        );
+    }
     return (
         <div className="w-full">
+            {/* Open encoding window */}
+            <div className="mb-4 bg-green-50 border border-green-300 text-green-800 rounded-lg px-4 py-3 text-sm flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                <p>
+                    {selectedTerm
+                        ? `Encoding for ${selectedTerm.TermLabel} is open until ${formatDay(selectedTerm.EndDate)} - ${selectedTerm.DaysLeft === 0 ? "last day" : `${selectedTerm.DaysLeft} ${selectedTerm.DaysLeft === 1 ? "day" : "days"} left`}`
+                        : ""}
+                </p>
+                {openTerms.length > 1 && (
+                    <label className="flex items-center gap-2 font-semibold">
+                        Term
+                        <select
+                            className="border border-green-400 rounded px-2 py-1 bg-white text-gray-800 font-normal"
+                            value={selectedTerm?.Term ?? ""}
+                            onChange={handleSelectTerm}
+                        >
+                            {openTerms.map((t) => (
+                                <option key={t.Term} value={t.Term}>{t.TermLabel}</option>
+                            ))}
+                        </select>
+                    </label>
+                )}
+            </div>
             <div className="bg-white rounded-lg shadow-sm border border-gray-200">
                 <div className="px-4 sm:px-6 py-4 border-b bg-gradient-to-r from-green-50 to-white rounded-t-lg">
                     <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">

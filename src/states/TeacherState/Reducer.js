@@ -9,6 +9,7 @@ import {
     FETCH_FINALIZE_ENCODED_GRADES_REQUEST, FETCH_FINALIZE_ENCODED_GRADES_SUCCESS, FETCH_FINALIZE_ENCODED_GRADES_FAILURE,
     FETCH_SCHOOL_CALENDAR_STATUS_REQUEST, FETCH_SCHOOL_CALENDAR_STATUS_SUCCESS, FETCH_SCHOOL_CALENDAR_STATUS_FAILURE,
     FETCH_SECTION_STUDENTS_WITH_SUBJECTS_REQUEST, FETCH_SECTION_STUDENTS_WITH_SUBJECTS_SUCCESS, FETCH_SECTION_STUDENTS_WITH_SUBJECTS_FAILURE,
+    FETCH_GRADE_ENCODING_STATUS_REQUEST, FETCH_GRADE_ENCODING_STATUS_SUCCESS, FETCH_GRADE_ENCODING_STATUS_FAILURE,
 } from "./ActionType";
 
 const initialState = {
@@ -28,6 +29,8 @@ const initialDataState = {
     insertEncodedGradesState: { ...initialState },
     schoolCalendarStatusState: { ...initialState },
     sectionStudentsWithSubjectsState: { ...initialState },
+    // data = null until the first answer: the sidebar hides the encoding link until then
+    gradeEncodingStatusState: { loading: false, data: null, error: '', loaded: false },
 };
 
 const teacherReducer = (state = initialDataState, action) => {
@@ -96,6 +99,12 @@ const teacherReducer = (state = initialDataState, action) => {
         case FETCH_SECTION_STUDENTS_WITH_SUBJECTS_FAILURE:
             return { ...state, sectionStudentsWithSubjectsState: { loading: false, data: [], error: action.payload } };
 
+        case FETCH_GRADE_ENCODING_STATUS_REQUEST:
+            return { ...state, gradeEncodingStatusState: { ...state.gradeEncodingStatusState, loading: true, error: '' } };
+        case FETCH_GRADE_ENCODING_STATUS_SUCCESS:
+            return { ...state, gradeEncodingStatusState: { loading: false, data: action.payload, error: '', loaded: true } };
+        case FETCH_GRADE_ENCODING_STATUS_FAILURE:
+            return { ...state, gradeEncodingStatusState: { loading: false, data: null, error: action.payload, loaded: true } };
         default:
             return state;
     }
