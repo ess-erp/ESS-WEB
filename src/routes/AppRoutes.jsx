@@ -90,8 +90,11 @@ import SacRequisitionApproval from "../pages/Sac/RequisitionApproval";
 import PrincipalRequisitionApproval from "../pages/Principal/RequisitionApproval";
 import PurchasingRfValidation from "../pages/Purchasing/RfValidation";
 import PurchasingRfApproval from "../pages/Purchasing/RfApproval";
-import FinanceHeadDashboard from "../pages/FinanceHead/Dashboard";
-import FinanceHeadRequisitionApproval from "../pages/FinanceHead/RequisitionApproval";
+import FinanceHeadDashboard from "../pages/Finance/FinanceHeadDashboard";
+import FinanceHeadRequisitionApproval from "../pages/Finance/RequisitionApproval";
+import FinanceHeadRfValidation from "../pages/Finance/RfValidation";
+import FinanceHeadPoApproval from "../pages/Finance/PoApproval";
+import FinanceHeadMmrApproval from "../pages/Finance/MmrApproval";
 import TeacherRequestForm from "../pages/Teacher/RequestForm";
 import { ROLE_IDS } from "../utils/roleUtils";
 import GlobalToastHandler from "../GlobalFunction/GlobalToastHandler";
@@ -113,6 +116,8 @@ import PurchasingRequestForm from "../pages/Purchasing/RequestForm";
 import PurchasingPurchaseOrder from "../pages/Purchasing/PurchaseOrder";
 import PurchasingSupplier from "../pages/Purchasing/Supplier";
 import PurchasingRfNumberSeries from "../pages/Purchasing/RfNumberSeries";
+import PurchasingMmrNumberSeries from "../pages/Purchasing/MmrNumberSeries";
+import PurchasingMmr from "../pages/Purchasing/Mmr";
 import FinanceDashboard from "../pages/Finance/Dashboard";
 import FinancePayrollBatches from "../pages/Finance/PayrollBatches";
 import SuperAdminDashboard from "../pages/SuperAdmin/Dashboard";
@@ -863,6 +868,22 @@ const AppRoutes = () => (
         />
 
 
+        <Route
+          path="/purchasing/mmr-number-series"
+          element={
+            <ProtectedRoutes allowedRoles={[19, ROLE_IDS.PURCHASING_HEAD, 20]}>
+              <PurchasingMmrNumberSeries />
+            </ProtectedRoutes>
+          }
+        />
+        <Route
+          path="/purchasing/mmr"
+          element={
+            <ProtectedRoutes allowedRoles={[19, ROLE_IDS.PURCHASING_HEAD, 20]}>
+              <PurchasingMmr />
+            </ProtectedRoutes>
+          }
+        />
         {/* end of purchasing module */}
 
         {/* start of finance module */}
@@ -979,6 +1000,9 @@ const AppRoutes = () => (
         <Route path="/purchasing/rf-approval" element={<ProtectedRoutes allowedRoles={[ROLE_IDS.PURCHASING_HEAD, 20]}><PurchasingRfApproval /></ProtectedRoutes>} />
         <Route path="/finance-head/dashboard" element={<ProtectedRoutes allowedRoles={[ROLE_IDS.FINANCE_HEAD, 20]}><FinanceHeadDashboard /></ProtectedRoutes>} />
         <Route path="/finance-head/requisition-approval" element={<ProtectedRoutes allowedRoles={[ROLE_IDS.FINANCE_HEAD, 20]}><FinanceHeadRequisitionApproval /></ProtectedRoutes>} />
+        <Route path="/finance-head/rf-validation" element={<ProtectedRoutes allowedRoles={[ROLE_IDS.FINANCE_HEAD, 20]}><FinanceHeadRfValidation /></ProtectedRoutes>} />
+        <Route path="/finance-head/po-approval" element={<ProtectedRoutes allowedRoles={[ROLE_IDS.FINANCE_HEAD, 20]}><FinanceHeadPoApproval /></ProtectedRoutes>} />
+        <Route path="/finance-head/mmr-approval" element={<ProtectedRoutes allowedRoles={[ROLE_IDS.FINANCE_HEAD, 20]}><FinanceHeadMmrApproval /></ProtectedRoutes>} />
         <Route path="/teacher/request-form" element={<ProtectedRoutes allowedRoles={[14, 15, 20]}><TeacherRequestForm /></ProtectedRoutes>} />
 
         {/* Department Head leave approval (any employee account; the API checks HrDepTempChildTable.DepartmentHeadId) */}

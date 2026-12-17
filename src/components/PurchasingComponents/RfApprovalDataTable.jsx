@@ -59,11 +59,17 @@ const RfApprovalDataTable = ({ title = "Requisitions for Approval", description 
     const [supplierItemsLoading, setSupplierItemsLoading] = useState(false);
     const [supplierItemsError, setSupplierItemsError] = useState("");
     const [picks, setPicks] = useState({});   // { [ReqChildId]: option of supplierItemOptions }
+    // Edited by the Purchasing Officer: { [ReqChildId]: "text typed" }; quantity starts from the request,
+    // unit price from the picked supplier item
+    const [qtys, setQtys] = useState({});
+    const [prices, setPrices] = useState({});
+    const [priceTyped, setPriceTyped] = useState({});   // lines whose price the validator typed (kept when an item is picked)
     const [series, setSeries] = useState({ loading: false, error: "", data: null });
     const supplierRequest = useRef(0);        // ignores a slow response of a previously chosen supplier
 
     const supplierItemOptions = useMemo(() => supplierItems.map((i) => ({
         value: i.SupplierItemId,
+        // searchable by stock code and stock name (the dropdown searches this label)
         label: [i.ItemCode, i.ItemName].filter(Boolean).join(" - ") || `Item ${i.SupplierItemId}`,
         item: i,
     })), [supplierItems]);
@@ -83,6 +89,9 @@ const RfApprovalDataTable = ({ title = "Requisitions for Approval", description 
         setSupplierItems([]);
         setSupplierItemsError("");
         setPicks({});
+        setPrices({});
+        setPriceTyped({});
+        setQtys(Object.fromEntries((row.Items || []).map((it) => [it.ReqChildId, String(it.Quantity ?? "")])));
         setSuppliersLoading(true);
         setSeries({ loading: true, error: "", data: null });
         const [sup, ser] = await Promise.all([dispatch(fetchSupplierListData("")), fetchMyRfSeries()]);
@@ -95,6 +104,8 @@ const RfApprovalDataTable = ({ title = "Requisitions for Approval", description 
         const requestId = ++supplierRequest.current;
         setSupplier(option);
         setPicks({});
+        // prices the validator typed stay; prices filled in from the old supplier's items are cleared
+        setPrices((prev) => Object.fromEntries(Object.entries(prev).filter(([id]) => priceTyped[id])));
         setSupplierItems([]);
         setSupplierItemsError("");
         if (!option) return;
@@ -106,12 +117,29 @@ const RfApprovalDataTable = ({ title = "Requisitions for Approval", description 
         else setSupplierItemsError(res.error || "Could not load the items of this supplier.");
     };
 
-    const handlePick = (reqChildId, option) => setPicks((prev) => ({ ...prev, [reqChildId]: option }));
+    // The unit price is always editable. Picking a supplier item fills in the item's price,
+    // unless the validator already typed a price for that line.
+    const handlePick = (reqChildId, option) => {
+        setPicks((prev) => ({ ...prev, [reqChildId]: option }));
+        if (!priceTyped[reqChildId]) {
+            setPrices((prev) => ({ ...prev, [reqChildId]: option ? String(option.item?.UnitPrice ?? "") : "" }));
+        }
+    };
+    const handlePriceChange = (reqChildId, value) => {
+        setPrices((prev) => ({ ...prev, [reqChildId]: value }));
+        setPriceTyped((prev) => ({ ...prev, [reqChildId]: value.trim() !== "" }));
+    };
 
     const lineItems = selected?.Items || [];
-    const lineAmount = (it) => (Number(it.Quantity) || 0) * (Number(picks[it.ReqChildId]?.item?.UnitPrice) || 0);
+    const qtyOf = (it) => qtys[it.ReqChildId] ?? String(it.Quantity ?? "");
+    const isValidQty = (v) => /^\d+$/.test(String(v).trim()) && Number(v) >= 1 && Number(v) <= 1000000;
+    const isValidPrice = (v) => String(v).trim() !== "" && !Number.isNaN(Number(v)) && Number(v) >= 0 && Number(v) <= 100000000;
+    const lineAmount = (it) => (Number(qtyOf(it)) || 0) * (Number(prices[it.ReqChildId]) || 0);
     const grandTotal = lineItems.reduce((sum, it) => sum + lineAmount(it), 0);
-    const validationReady = Boolean(supplier) && lineItems.length > 0 && lineItems.every((it) => picks[it.ReqChildId]);
+    // The supplier is optional. With a supplier, every line needs one of its items; every line always needs
+    // a valid quantity and unit price.
+    const validationReady = lineItems.length > 0 && lineItems.every((it) =>
+        (!supplier || picks[it.ReqChildId]) && isValidQty(qtyOf(it)) && isValidPrice(prices[it.ReqChildId] ?? ""));
     const seriesOk = Boolean(series.data?.HasSeries);
     const approveDisabled = Boolean(actionState?.loading) || (isValidation && (!validationReady || !seriesOk));
     const closeDetails = () => {
@@ -120,8 +148,38 @@ const RfApprovalDataTable = ({ title = "Requisitions for Approval", description 
         setDecision(null);
     };
 
+    // What still blocks the validation, in plain words (the shared buttons ignore `disabled`,
+    // so a click must explain why nothing happens)
+    const validationProblems = () => {
+        const problems = [];
+        if (series.loading) problems.push("Your RF series is still loading. Please wait a moment.");
+        else if (!seriesOk) problems.push(series.error || series.data?.Message || "You have no RF series assigned. Ask the Purchasing Head to create one in RF No. Series.");
+        lineItems.forEach((it, i) => {
+            const name = `Item ${i + 1}${it.Description ? ` (${it.Description})` : ""}`;
+            if (supplier && !picks[it.ReqChildId]) problems.push(`${name}: select the supplier item (or clear the supplier).`);
+            if (!isValidQty(qtyOf(it))) problems.push(`${name}: quantity must be a whole number from 1 to 1,000,000.`);
+            if (!isValidPrice(prices[it.ReqChildId] ?? "")) problems.push(`${name}: enter a unit price of 0 or more.`);
+        });
+        if (lineItems.length === 0) problems.push("This requisition has no items.");
+        return problems;
+    };
+
     const askDecision = (value) => {
-        if (value === "Approve" && isValidation && (!validationReady || !seriesOk)) return;
+        if (actionState?.loading) return;
+        if (value === "Approve" && isValidation && (!validationReady || !seriesOk)) {
+            const problems = validationProblems();
+            setResult({
+                open: true,
+                success: false,
+                message: (
+                    <div className="text-left">
+                        <p className="mb-2">This requisition can't be validated yet:</p>
+                        <ul className="list-disc pl-5 space-y-1">{problems.map((p) => <li key={p}>{p}</li>)}</ul>
+                    </div>
+                ),
+            });
+            return;
+        }
         if (value === "Reject" && !remarks.trim()) {
             setResult({ open: true, success: false, message: "Please give the reason for rejecting in Remarks." });
             return;
@@ -138,8 +196,13 @@ const RfApprovalDataTable = ({ title = "Requisitions for Approval", description 
             Remarks: remarks.trim(),
         };
         if (isValidation && decision === "Approve") {
-            payload.SupplierId = supplier.value;
-            payload.Items = lineItems.map((it) => ({ ReqChildId: it.ReqChildId, ItemChildId: picks[it.ReqChildId].value }));
+            payload.SupplierId = supplier?.value ?? null;
+            payload.Items = lineItems.map((it) => ({
+                ReqChildId: it.ReqChildId,
+                ItemChildId: supplier ? picks[it.ReqChildId].value : 0,
+                Quantity: Number(qtyOf(it)),
+                UnitPrice: Math.round(Number(prices[it.ReqChildId]) * 100) / 100,
+            }));
         }
         const res = await dispatch(rfApprovalActionData(payload));
         isSubmitting.current = false;
@@ -286,17 +349,22 @@ const RfApprovalDataTable = ({ title = "Requisitions for Approval", description 
                                     </p>
                                 )}
                                 <SearchableSelect
-                                    label="Supplier"
-                                    required
+                                    label="Supplier (optional)"
                                     options={supplierOptions}
                                     value={supplier}
                                     onChange={handleSupplierChange}
+                                    isClearable
                                     placeholder="Search supplier..."
                                     isLoading={suppliersLoading}
                                     isDisabled={suppliersLoading || Boolean(actionState?.loading)}
                                     noOptionsMessage="No suppliers found"
                                     showSearchIcon={false}
                                 />
+                                <p className="text-xs text-gray-500">
+                                    {supplier
+                                        ? "Match every line to one of this supplier's items. Clear the supplier to validate the lines as requested."
+                                        : "No supplier: the lines are validated as requested. Enter the quantity and unit price of every line."}
+                                </p>
                                 {supplierItemsError && <p className="text-sm text-red-600">{supplierItemsError}</p>}
                             </div>
                         )}
@@ -308,21 +376,37 @@ const RfApprovalDataTable = ({ title = "Requisitions for Approval", description 
                                     <table className="w-full text-sm">
                                         <thead className="bg-gray-50 text-xs text-gray-500 uppercase">
                                             <tr>
-                                                <th className="px-3 py-2 text-center">Qty.</th>
+                                                <th className="px-3 py-2 text-center min-w-[90px]">Qty.</th>
                                                 <th className="px-3 py-2 text-left">Unit</th>
                                                 <th className="px-3 py-2 text-left">Requested Description</th>
-                                                <th className="px-3 py-2 text-left min-w-[260px]">Supplier Item</th>
+                                                <th className="px-3 py-2 text-left min-w-[280px]">Supplier Item</th>
                                                 <th className="px-3 py-2 text-left">UoM</th>
-                                                <th className="px-3 py-2 text-right">Unit Price</th>
+                                                <th className="px-3 py-2 text-right min-w-[130px]">Unit Price</th>
                                                 <th className="px-3 py-2 text-right">Amount</th>
                                             </tr>
                                         </thead>
                                         <tbody>
                                             {lineItems.map((item) => {
                                                 const pick = picks[item.ReqChildId];
+                                                const qty = qtyOf(item);
+                                                const price = prices[item.ReqChildId] ?? "";
+                                                const editBusy = Boolean(actionState?.loading);
                                                 return (
                                                     <tr key={item.ReqChildId} className="border-t border-gray-100 align-top">
-                                                        <td className="px-3 py-2 text-center">{item.Quantity}</td>
+                                                        <td className="px-3 py-2 text-center">
+                                                            <input
+                                                                type="number"
+                                                                min={1}
+                                                                step={1}
+                                                                value={qty}
+                                                                onChange={(e) => setQtys((p) => ({ ...p, [item.ReqChildId]: e.target.value }))}
+                                                                disabled={editBusy}
+                                                                className={`w-20 px-2 py-1.5 border rounded-lg text-sm text-center focus:outline-none focus:ring-2 focus:ring-green-400 ${isValidQty(qty) ? "border-gray-300" : "border-red-400"}`}
+                                                            />
+                                                            {String(item.Quantity) !== String(qty).trim() && (
+                                                                <p className="text-[10px] text-gray-400 mt-1">Requested: {item.Quantity}</p>
+                                                            )}
+                                                        </td>
                                                         <td className="px-3 py-2">{item.Unit || "—"}</td>
                                                         <td className="px-3 py-2">{item.Description || "—"}</td>
                                                         <td className="px-3 py-2">
@@ -330,7 +414,7 @@ const RfApprovalDataTable = ({ title = "Requisitions for Approval", description 
                                                                 options={supplierItemOptions}
                                                                 value={pick || null}
                                                                 onChange={(opt) => handlePick(item.ReqChildId, opt)}
-                                                                placeholder={supplier ? "Search item..." : "Choose a supplier first"}
+                                                                placeholder={supplier ? "Search stock code or name..." : "No supplier selected"}
                                                                 isLoading={supplierItemsLoading}
                                                                 isDisabled={!supplier || supplierItemsLoading || Boolean(actionState?.loading)}
                                                                 noOptionsMessage="No items found for this supplier"
@@ -338,8 +422,22 @@ const RfApprovalDataTable = ({ title = "Requisitions for Approval", description 
                                                             />
                                                         </td>
                                                         <td className="px-3 py-2">{pick?.item?.UnitOfMeasure || "—"}</td>
-                                                        <td className="px-3 py-2 text-right">{pick ? `₱${money(pick.item.UnitPrice)}` : "—"}</td>
-                                                        <td className="px-3 py-2 text-right font-semibold">{pick ? `₱${money(lineAmount(item))}` : "—"}</td>
+                                                        <td className="px-3 py-2 text-right">
+                                                            <input
+                                                                type="number"
+                                                                min={0}
+                                                                step="0.01"
+                                                                value={price}
+                                                                placeholder="0.00"
+                                                                onChange={(e) => handlePriceChange(item.ReqChildId, e.target.value)}
+                                                                disabled={editBusy}
+                                                                className={`w-28 px-2 py-1.5 border rounded-lg text-sm text-right focus:outline-none focus:ring-2 focus:ring-green-400 ${price === "" || isValidPrice(price) ? "border-gray-300" : "border-red-400"}`}
+                                                            />
+                                                            {pick && price !== "" && Number(price) !== Number(pick.item.UnitPrice) && (
+                                                                <p className="text-[10px] text-gray-400 mt-1">Supplier price: ₱{money(pick.item.UnitPrice)}</p>
+                                                            )}
+                                                        </td>
+                                                        <td className="px-3 py-2 text-right font-semibold">{isValidPrice(price) ? `₱${money(lineAmount(item))}` : "—"}</td>
                                                     </tr>
                                                 );
                                             })}

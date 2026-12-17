@@ -45,6 +45,36 @@ export const NOTIFICATION_TYPES = {
         toastType: "success",
         routes: { 19: "/purchasing/purchaseorder", 23: "/purchasing/purchaseorder", 20: "/purchasing/purchaseorder" },
     },
+    // A Purchase Order waits for approval (Purchasing Head / Finance Head)
+    PO_FOR_APPROVAL: {
+        toastType: "info",
+        routes: { 23: "/purchasing/purchaseorder", 24: "/finance-head/po-approval", 20: "/finance-head/po-approval" },
+    },
+    // The Purchase Order was approved (MMR generated) or rejected
+    PO_DECISION: {
+        toastType: "info",
+        routes: { 19: "/purchasing/purchaseorder", 23: "/purchasing/purchaseorder", 20: "/purchasing/purchaseorder" },
+    },
+    // An MMR waits for the Purchasing office to validate it
+    MMR_FOR_VALIDATION: {
+        toastType: "info",
+        routes: { 19: "/purchasing/mmr", 23: "/purchasing/mmr", 20: "/purchasing/mmr" },
+    },
+    // A validated MMR waits for the Finance Head
+    MMR_FOR_APPROVAL: {
+        toastType: "info",
+        routes: { 24: "/finance-head/mmr-approval", 20: "/finance-head/mmr-approval" },
+    },
+    // The Finance Head approved or returned the MMR
+    MMR_DECISION: {
+        toastType: "info",
+        routes: { 19: "/purchasing/mmr", 23: "/purchasing/mmr", 20: "/purchasing/mmr" },
+    },
+    // An MMR number series was assigned to the user
+    MMR_SERIES_ASSIGNED: {
+        toastType: "success",
+        routes: { 19: "/purchasing/mmr-number-series", 23: "/purchasing/mmr-number-series", 20: "/purchasing/mmr-number-series" },
+    },
     // SRU released the Academic Report Card (ARC) of a student (sent to the student and the parent)
     ARC_RELEASED: {
         toastType: "success",

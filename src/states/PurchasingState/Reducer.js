@@ -20,6 +20,13 @@ import {
     UPDATE_RF_NUMBER_SERIES_REQUEST, UPDATE_RF_NUMBER_SERIES_SUCCESS, UPDATE_RF_NUMBER_SERIES_FAILURE,
     // Requisition approval flow
     FETCH_RF_APPROVAL_QUEUE_REQUEST, FETCH_RF_APPROVAL_QUEUE_SUCCESS, FETCH_RF_APPROVAL_QUEUE_FAILURE, RF_APPROVAL_ACTION_REQUEST, RF_APPROVAL_ACTION_SUCCESS, RF_APPROVAL_ACTION_FAILURE, FETCH_RF_APPROVAL_HISTORY_REQUEST, FETCH_RF_APPROVAL_HISTORY_SUCCESS, FETCH_RF_APPROVAL_HISTORY_FAILURE,
+    // Purchase Order approval / MMR
+    PO_APPROVAL_ACTION_REQUEST, PO_APPROVAL_ACTION_SUCCESS, PO_APPROVAL_ACTION_FAILURE,
+    FETCH_GET_MMR_SERIES_REQUEST, FETCH_GET_MMR_SERIES_SUCCESS, FETCH_GET_MMR_SERIES_FAILURE,
+    CREATE_MMR_SERIES_REQUEST, CREATE_MMR_SERIES_SUCCESS, CREATE_MMR_SERIES_FAILURE,
+    FETCH_GET_MMR_REQUEST, FETCH_GET_MMR_SUCCESS, FETCH_GET_MMR_FAILURE,
+    VALIDATE_MMR_REQUEST, VALIDATE_MMR_SUCCESS, VALIDATE_MMR_FAILURE,
+    MMR_APPROVAL_ACTION_REQUEST, MMR_APPROVAL_ACTION_SUCCESS, MMR_APPROVAL_ACTION_FAILURE,
 } from './ActionType';
 
 // ─── Initial State ────────────────────────────────────────────────────────────
@@ -54,6 +61,13 @@ const initialState = {
     rfApprovalQueueState: { loading: false, data: [], error: '', totalRecords: 0 },
     rfApprovalActionState: { loading: false, data: null, error: '' },
     rfApprovalHistoryState: { loading: false, data: [], error: '' },
+    // Purchase Order approval / MMR
+    poApprovalActionState: { loading: false, data: null, error: '' },
+    mmrSeriesState: { ...s },
+    createMmrSeriesState: { ...s },
+    mmrState: { loading: false, data: [], error: '', totalRecords: 0 },
+    validateMmrState: { loading: false, data: null, error: '' },
+    mmrApprovalActionState: { loading: false, data: null, error: '' },
 };
 
 const ok = (payload) => ({ loading: false, data: payload, error: '', success: true });
@@ -160,6 +174,42 @@ const purchasingReducer = (state = initialState, action) => {
             return { ...state, rfApprovalHistoryState: { loading: false, data: action.payload, error: '' } };
         case FETCH_RF_APPROVAL_HISTORY_FAILURE:
             return { ...state, rfApprovalHistoryState: { loading: false, data: [], error: action.payload } };
+        // Purchase Order approval
+        case PO_APPROVAL_ACTION_REQUEST:
+            return { ...state, poApprovalActionState: { loading: true, data: null, error: '' } };
+        case PO_APPROVAL_ACTION_SUCCESS:
+            return { ...state, poApprovalActionState: { loading: false, data: action.payload, error: '' } };
+        case PO_APPROVAL_ACTION_FAILURE:
+            return { ...state, poApprovalActionState: { loading: false, data: null, error: action.payload } };
+        // MMR number series
+        case FETCH_GET_MMR_SERIES_REQUEST: return { ...state, mmrSeriesState: req() };
+        case FETCH_GET_MMR_SERIES_SUCCESS: return { ...state, mmrSeriesState: ok(action.payload) };
+        case FETCH_GET_MMR_SERIES_FAILURE: return { ...state, mmrSeriesState: err(action.payload) };
+        case CREATE_MMR_SERIES_REQUEST: return { ...state, createMmrSeriesState: req() };
+        case CREATE_MMR_SERIES_SUCCESS: return { ...state, createMmrSeriesState: ok(action.payload) };
+        case CREATE_MMR_SERIES_FAILURE: return { ...state, createMmrSeriesState: err(action.payload) };
+        // MMR list / validation / approval
+        case FETCH_GET_MMR_REQUEST:
+            return { ...state, mmrState: { loading: true, data: [], error: '', totalRecords: 0 } };
+        case FETCH_GET_MMR_SUCCESS: {
+            const p = action.payload || {};
+            const rows = Array.isArray(p) ? p : (p.data || p.Data || []);
+            return { ...state, mmrState: { loading: false, data: rows, error: '', totalRecords: p.totalRecords ?? p.TotalRecords ?? rows.length } };
+        }
+        case FETCH_GET_MMR_FAILURE:
+            return { ...state, mmrState: { loading: false, data: [], error: action.payload, totalRecords: 0 } };
+        case VALIDATE_MMR_REQUEST:
+            return { ...state, validateMmrState: { loading: true, data: null, error: '' } };
+        case VALIDATE_MMR_SUCCESS:
+            return { ...state, validateMmrState: { loading: false, data: action.payload, error: '' } };
+        case VALIDATE_MMR_FAILURE:
+            return { ...state, validateMmrState: { loading: false, data: null, error: action.payload } };
+        case MMR_APPROVAL_ACTION_REQUEST:
+            return { ...state, mmrApprovalActionState: { loading: true, data: null, error: '' } };
+        case MMR_APPROVAL_ACTION_SUCCESS:
+            return { ...state, mmrApprovalActionState: { loading: false, data: action.payload, error: '' } };
+        case MMR_APPROVAL_ACTION_FAILURE:
+            return { ...state, mmrApprovalActionState: { loading: false, data: null, error: action.payload } };
         default:
             return state;
     }

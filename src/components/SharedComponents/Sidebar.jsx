@@ -619,7 +619,10 @@ const Sidebar = () => {
   // Finance Head: final RF approval (the Purchasing Head approves from the Purchasing module)
   const financeHeadMenu = [
     { name: "Dashboard", icon: DashboardIcon, path: "/finance-head/dashboard" },
+    { name: "RF Validation", icon: ClipboardList, path: "/finance-head/rf-validation" },
     { name: "Requisition Approval", icon: ClipboardList, path: "/finance-head/requisition-approval" },
+    { name: "PO Approval", icon: ShoppingCart, path: "/finance-head/po-approval" },
+    { name: "MMR Approval", icon: ClipboardList, path: "/finance-head/mmr-approval" },
     ...sharedMenu,
   ];
   // TSG Officer: Ticketing only, no Super Admin modules (the shared "Tickets" link is merged once)
@@ -675,9 +678,19 @@ const Sidebar = () => {
       path: "/purchasing/supplier",
     },
     {
+      name: "MMR",
+      icon: ClipboardList,
+      path: "/purchasing/mmr",
+    },
+    {
       name: "RF No. Series",
       icon: Package,
       path: "/purchasing/rf-number-series",
+    },
+    {
+      name: "MMR No. Series",
+      icon: Package,
+      path: "/purchasing/mmr-number-series",
     },
     ...sharedMenu,
   ];
@@ -883,8 +896,20 @@ const Sidebar = () => {
           path: "/finance/payroll-batches",
         },
         {
+          name: "RF Validation",
+          path: "/finance-head/rf-validation",
+        },
+        {
           name: "Requisition Approval",
           path: "/finance-head/requisition-approval",
+        },
+        {
+          name: "PO Approval",
+          path: "/finance-head/po-approval",
+        },
+        {
+          name: "MMR Approval",
+          path: "/finance-head/mmr-approval",
         },
       ],
     },
@@ -981,8 +1006,16 @@ const Sidebar = () => {
           path: "/purchasing/rf-approval",
         },
         {
+          name: "MMR",
+          path: "/purchasing/mmr",
+        },
+        {
           name: "RF No. Series",
           path: "/purchasing/rf-number-series",
+        },
+        {
+          name: "MMR No. Series",
+          path: "/purchasing/mmr-number-series",
         },
       ],
     },

@@ -1,9 +1,10 @@
 import React from 'react';
-import { BellRing } from 'lucide-react';
+import { BellRing, X } from 'lucide-react';
 import { useDispatch } from 'react-redux';
 import { useNavigate } from 'react-router-dom';
 import {
   fetchUpdateNotificationStatusData,
+  hideToast,
 } from "../../states/NotificationState/Action";
 import { NOTIFICATION_TYPES } from "../../GlobalFunction/notificationTypes";
 
@@ -73,6 +74,13 @@ const NotificationToast = ({ toastData }) => {
 
   };
 
+  // X button: closes the toast without opening the notification (the click must not reach the toast link)
+  const handleClose = (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    dispatch(hideToast());
+  };
+
   // Determine if notification is clickable
   const isClickable = appId || journalId || orNumber || CLICKABLE_TYPES.includes(typeOfNotification) || hasActionLink;
 
@@ -99,12 +107,23 @@ const NotificationToast = ({ toastData }) => {
             <span className="text-xs font-semibold text-gray-400 uppercase tracking-wider">
               System Notice
             </span>
-            {/* Little helper tag to clue the user in */}
-            {isClickable && (
-              <span className="text-[10px] bg-blue-50 text-blue-600 px-1.5 py-0.5 rounded font-medium">
-                Click to View
-              </span>
-            )}
+            <div className="flex items-center gap-1.5">
+              {/* Little helper tag to clue the user in */}
+              {isClickable && (
+                <span className="text-[10px] bg-blue-50 text-blue-600 px-1.5 py-0.5 rounded font-medium">
+                  Click to View
+                </span>
+              )}
+              <button
+                type="button"
+                onClick={handleClose}
+                aria-label="Close notification"
+                title="Close"
+                className="p-1 -mr-2 rounded-md text-gray-400 hover:text-gray-700 hover:bg-gray-100 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
           </div>
           <p className="text-sm font-medium text-gray-800 mt-0.5 line-clamp-2">
             {plainText}

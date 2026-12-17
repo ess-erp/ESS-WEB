@@ -20,6 +20,15 @@ import {
     UPDATE_RF_NUMBER_SERIES_REQUEST, UPDATE_RF_NUMBER_SERIES_SUCCESS, UPDATE_RF_NUMBER_SERIES_FAILURE,
     // Requisition approval flow
     FETCH_RF_APPROVAL_QUEUE_REQUEST, FETCH_RF_APPROVAL_QUEUE_SUCCESS, FETCH_RF_APPROVAL_QUEUE_FAILURE, RF_APPROVAL_ACTION_REQUEST, RF_APPROVAL_ACTION_SUCCESS, RF_APPROVAL_ACTION_FAILURE, FETCH_RF_APPROVAL_HISTORY_REQUEST, FETCH_RF_APPROVAL_HISTORY_SUCCESS, FETCH_RF_APPROVAL_HISTORY_FAILURE,
+    // Purchase Order approval
+    PO_APPROVAL_ACTION_REQUEST, PO_APPROVAL_ACTION_SUCCESS, PO_APPROVAL_ACTION_FAILURE,
+    // MMR number series
+    FETCH_GET_MMR_SERIES_REQUEST, FETCH_GET_MMR_SERIES_SUCCESS, FETCH_GET_MMR_SERIES_FAILURE,
+    CREATE_MMR_SERIES_REQUEST, CREATE_MMR_SERIES_SUCCESS, CREATE_MMR_SERIES_FAILURE,
+    // MMR list / validation / approval
+    FETCH_GET_MMR_REQUEST, FETCH_GET_MMR_SUCCESS, FETCH_GET_MMR_FAILURE,
+    VALIDATE_MMR_REQUEST, VALIDATE_MMR_SUCCESS, VALIDATE_MMR_FAILURE,
+    MMR_APPROVAL_ACTION_REQUEST, MMR_APPROVAL_ACTION_SUCCESS, MMR_APPROVAL_ACTION_FAILURE,
 } from './ActionType';
 import { getToken } from '../../services/tokenServices';
 
@@ -120,11 +129,12 @@ export const fetchGetPurchaseOrderSuccess = (data) => ({ type: FETCH_GET_PURCHAS
 export const fetchGetPurchaseOrderFailure = (error) => ({ type: FETCH_GET_PURCHASE_ORDER_FAILURE, payload: error });
 
 // Paginated PO list (one PO per approved RF). Backend: GET /purchasing/get-purchase-orders → { data: [...], totalRecords }
-export const fetchGetPurchaseOrderData = (page = 1, pageSize = 10, search = '') => async (dispatch) => {
+export const fetchGetPurchaseOrderData = (page = 1, pageSize = 10, search = '', approvalStatus = '') => async (dispatch) => {
     dispatch(fetchGetPurchaseOrderRequest());
     try {
         const token = getToken();
-        const url = `${baseUrl}/purchasing/get-purchase-orders?page=${page}&pageSize=${pageSize}&search=${encodeURIComponent(search || '')}`;
+        // approvalStatus (optional): Pending | Approved | Rejected
+        const url = `${baseUrl}/purchasing/get-purchase-orders?page=${page}&pageSize=${pageSize}&search=${encodeURIComponent(search || '')}${approvalStatus ? `&approvalStatus=${encodeURIComponent(approvalStatus)}` : ''}`;
 
         const response = await fetch(url, {
             method: 'GET',
@@ -502,6 +512,164 @@ export const fetchRfApprovalHistoryData = (requisitionMasterId) => async (dispat
         return { ok: true, data: res.data || [] };
     } catch (error) {
         dispatch(fetchRfApprovalHistoryFailure(error.message));
+        return { ok: false, error: error.message };
+    }
+};
+
+// ============================================================================
+// Purchase Order approval
+// ============================================================================
+export const poApprovalActionRequest = () => ({ type: PO_APPROVAL_ACTION_REQUEST });
+export const poApprovalActionSuccess = (data) => ({ type: PO_APPROVAL_ACTION_SUCCESS, payload: data });
+export const poApprovalActionFailure = (error) => ({ type: PO_APPROVAL_ACTION_FAILURE, payload: error });
+// POST purchasing/purchase-order-approval-action { PurchaseOrderId, Action: 'Approve' | 'Reject', Remarks }
+// Approve generates the MMR. Roles: purchasing-head, finance-head, super-admin.
+export const poApprovalActionData = (payload) => async (dispatch) => {
+    dispatch(poApprovalActionRequest());
+    try {
+        const response = await fetch(`${baseUrl}/purchasing/purchase-order-approval-action`, {
+            method: 'POST', headers: authHeaders(getToken()), body: JSON.stringify(payload),
+        });
+        const res = await parseResponse(response);
+        dispatch(poApprovalActionSuccess(res));
+        return { ok: true, data: res.data, message: res.message };
+    } catch (error) {
+        dispatch(poApprovalActionFailure(error.message));
+        return { ok: false, error: error.message };
+    }
+};
+
+// ============================================================================
+// MMR (Material Receipt Report) number series
+// ============================================================================
+export const fetchGetMmrSeriesRequest = () => ({ type: FETCH_GET_MMR_SERIES_REQUEST });
+export const fetchGetMmrSeriesSuccess = (data) => ({ type: FETCH_GET_MMR_SERIES_SUCCESS, payload: data });
+export const fetchGetMmrSeriesFailure = (error) => ({ type: FETCH_GET_MMR_SERIES_FAILURE, payload: error });
+// GET purchasing/get-mmr-series -> { data: [...], totalRecords }
+export const fetchGetMmrSeriesData = (page = 1, pageSize = 10, search = '', status = '', calendarId = '') => async (dispatch) => {
+    dispatch(fetchGetMmrSeriesRequest());
+    try {
+        const params = new URLSearchParams({ page, pageSize, search: search || '', status: status || '' });
+        if (calendarId) params.set('calendarId', calendarId);
+        const res = await fetch(`${baseUrl}/purchasing/get-mmr-series?${params.toString()}`, { method: 'GET' });
+        const data = await parseResponse(res);
+        dispatch(fetchGetMmrSeriesSuccess(data));
+        return { ok: true, data };
+    } catch (err) {
+        dispatch(fetchGetMmrSeriesFailure(err.message));
+        return { ok: false, error: err.message };
+    }
+};
+// GET purchasing/get-mmr-series-options -> data { Calendars, Employees, CanCreate }
+export const fetchMmrSeriesOptions = async () => {
+    try {
+        const res = await fetch(`${baseUrl}/purchasing/get-mmr-series-options`, { method: 'GET' });
+        const body = await parseResponse(res);
+        return { ok: true, data: body.data ?? {} };
+    } catch (err) {
+        return { ok: false, error: err.message };
+    }
+};
+export const createMmrSeriesRequest = () => ({ type: CREATE_MMR_SERIES_REQUEST });
+export const createMmrSeriesSuccess = (data) => ({ type: CREATE_MMR_SERIES_SUCCESS, payload: data });
+export const createMmrSeriesFailure = (error) => ({ type: CREATE_MMR_SERIES_FAILURE, payload: error });
+// POST purchasing/create-mmr-series { CalendarId, AssignedUserId, StartNumber, EndNumber, Remarks }
+export const createMmrSeriesData = (payload) => async (dispatch) => {
+    dispatch(createMmrSeriesRequest());
+    try {
+        const res = await fetch(`${baseUrl}/purchasing/create-mmr-series`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload),
+        });
+        const data = await parseResponse(res);
+        dispatch(createMmrSeriesSuccess(data));
+        return { ok: true, data, message: data.message };
+    } catch (err) {
+        dispatch(createMmrSeriesFailure(err.message));
+        return { ok: false, error: err.message };
+    }
+};
+// GET purchasing/get-my-mmr-series -> data { HasSeries, MmrSeriesId, SchoolYear, NextNumber, EndNumber, Remaining, Message }
+export const fetchMyMmrSeries = async () => {
+    try {
+        const res = await fetch(`${baseUrl}/purchasing/get-my-mmr-series`, { method: 'GET' });
+        const body = await parseResponse(res);
+        return { ok: true, data: body.data ?? {} };
+    } catch (err) {
+        return { ok: false, error: err.message };
+    }
+};
+
+// ============================================================================
+// MMR (Material Receipt Report): list, validation, approval, PDF
+// ============================================================================
+export const fetchGetMmrRequest = () => ({ type: FETCH_GET_MMR_REQUEST });
+export const fetchGetMmrSuccess = (data) => ({ type: FETCH_GET_MMR_SUCCESS, payload: data });
+export const fetchGetMmrFailure = (error) => ({ type: FETCH_GET_MMR_FAILURE, payload: error });
+// GET purchasing/get-mmrs?page=&pageSize=&search=&status= -> { data: [...], totalRecords }
+export const fetchGetMmrData = (page = 1, pageSize = 10, search = '', status = '') => async (dispatch) => {
+    dispatch(fetchGetMmrRequest());
+    try {
+        const params = new URLSearchParams({ page, pageSize, search: search || '', status: status || '' });
+        const res = await fetch(`${baseUrl}/purchasing/get-mmrs?${params.toString()}`, { method: 'GET' });
+        const data = await parseResponse(res);
+        dispatch(fetchGetMmrSuccess(data));
+        return { ok: true, data: data.data ?? [] };
+    } catch (err) {
+        dispatch(fetchGetMmrFailure(err.message));
+        return { ok: false, error: err.message };
+    }
+};
+export const validateMmrRequest = () => ({ type: VALIDATE_MMR_REQUEST });
+export const validateMmrSuccess = (data) => ({ type: VALIDATE_MMR_SUCCESS, payload: data });
+export const validateMmrFailure = (error) => ({ type: VALIDATE_MMR_FAILURE, payload: error });
+// POST purchasing/validate-mmr { MmrId, InvoiceNo, DrNo, DateReceived, Remarks } -> data { MmrId, Status, MmrNo }
+export const validateMmrData = (payload) => async (dispatch) => {
+    dispatch(validateMmrRequest());
+    try {
+        const res = await fetch(`${baseUrl}/purchasing/validate-mmr`, {
+            method: 'POST', headers: authHeaders(getToken()), body: JSON.stringify(payload),
+        });
+        const data = await parseResponse(res);
+        dispatch(validateMmrSuccess(data));
+        return { ok: true, data: data.data, message: data.message };
+    } catch (err) {
+        dispatch(validateMmrFailure(err.message));
+        return { ok: false, error: err.message };
+    }
+};
+export const mmrApprovalActionRequest = () => ({ type: MMR_APPROVAL_ACTION_REQUEST });
+export const mmrApprovalActionSuccess = (data) => ({ type: MMR_APPROVAL_ACTION_SUCCESS, payload: data });
+export const mmrApprovalActionFailure = (error) => ({ type: MMR_APPROVAL_ACTION_FAILURE, payload: error });
+// POST purchasing/mmr-approval-action { MmrId, Action: 'Approve' | 'Reject', Remarks }
+export const mmrApprovalActionData = (payload) => async (dispatch) => {
+    dispatch(mmrApprovalActionRequest());
+    try {
+        const res = await fetch(`${baseUrl}/purchasing/mmr-approval-action`, {
+            method: 'POST', headers: authHeaders(getToken()), body: JSON.stringify(payload),
+        });
+        const data = await parseResponse(res);
+        dispatch(mmrApprovalActionSuccess(data));
+        return { ok: true, data: data.data, message: data.message };
+    } catch (err) {
+        dispatch(mmrApprovalActionFailure(err.message));
+        return { ok: false, error: err.message };
+    }
+};
+// GET purchasing/mmr-pdf/{mmrId}?download=false|true. Same contract as fetchPurchaseOrderPdf: { ok, blob, fileName } or { ok: false, error }
+export const fetchMmrPdf = async (mmrId, download = false) => {
+    try {
+        const response = await fetch(`${baseUrl}/purchasing/mmr-pdf/${mmrId}?download=${download}`, { method: 'GET' });
+        if (!response.ok) {
+            const errorData = await response.json().catch(() => ({}));
+            throw new Error(errorData.message || `Could not load the MMR (status ${response.status}).`);
+        }
+        const blob = await response.blob();
+        const disposition = response.headers.get('Content-Disposition') || '';
+        const match = disposition.match(/filename\*?=(?:UTF-8'')?"?([^";]+)"?/i);
+        return { ok: true, blob, fileName: match ? decodeURIComponent(match[1]) : `MMR-${mmrId}.pdf` };
+    } catch (error) {
         return { ok: false, error: error.message };
     }
 };
