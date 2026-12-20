@@ -10,6 +10,7 @@ import {
     submitPayrollForApproval,
     fetchPayrollPeriodsData,
     savePayrollRecords,
+    fetchPayrollSetup,
 } from "../../states/HumanResourcesState/Action";
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -35,6 +36,10 @@ const PayrollProcessing = () => {
     // ── Local state ──────────────────────────────────────────────────────────
     const [selectedPeriod, setSelectedPeriod]   = useState('');
     const [payrollRecords, setPayrollRecords]   = useState([]);
+    // School year (CalendarId) of the cutoffs; defaults to the active school year
+    const [calendars, setCalendars]             = useState([]);
+    const [calendarId, setCalendarId]           = useState('');
+    const [breakdown, setBreakdown]             = useState(null);   // row whose payslip lines are shown
 
     // ── Modal state ───────────────────────────────────────────────────────────
     const [errorModal,   setErrorModal]   = useState({ open: false, message: '' });
@@ -45,6 +50,13 @@ const PayrollProcessing = () => {
     useEffect(() => {
         document.title = 'Payroll Processing | HRD';
         dispatch(fetchPayrollPeriodsData());
+        (async () => {
+            const res = await dispatch(fetchPayrollSetup(null));
+            if (res.ok) {
+                setCalendars(res.data?.Calendars || []);
+                setCalendarId(String(res.data?.CalendarId || ''));
+            }
+        })();
     }, [dispatch]);
 
     // ── Clear table when period changes ──────────────────────────────────────
@@ -53,7 +65,11 @@ const PayrollProcessing = () => {
     }, [selectedPeriod]);
 
     // ── Periods dropdown data ─────────────────────────────────────────────────
-    const periods = Array.isArray(payrollPeriodsState.data) ? payrollPeriodsState.data : [];
+    const allPeriods = Array.isArray(payrollPeriodsState.data) ? payrollPeriodsState.data : [];
+    // Cutoffs of the selected school year (cutoffs with no school year yet are listed too)
+    const periods = calendarId
+        ? allPeriods.filter(p => p.CalendarId == null || String(p.CalendarId) === String(calendarId))
+        : allPeriods;
 
     // ── Aggregate summary from payrollRecords ─────────────────────────────────
     const totalGrossPay   = payrollRecords.reduce((s, r) => s + (r.GrossPay          ?? 0), 0);
@@ -111,172 +127,61 @@ const PayrollProcessing = () => {
     };
 
     // ── DataTable columns (field names match backend PascalCase response) ─────
+    // ── DataTable columns: Employee | Position / Golden Rank | Basic | Allowances | Overload/OT | Gross | Late/Absences
+    //    | SSS | PhilHealth | Pag-IBIG | Tax | Other Deductions | Net Pay. Click a row for the payslip line breakdown.
+    const money = (field, width = '115px') => ({ selector: row => row[field] ?? 0, sortable: true, cell: row => currency(row[field]), right: true, width });
     const columns = [
         {
-            name: 'Employee No.',
-            selector: row => row.EmployeeNumber,
-            sortable: true,
-            width: '130px'
-        },
-        {
-            name: 'Employee Name',
+            name: 'Employee',
             selector: row => row.EmployeeName,
             sortable: true,
             wrap: true,
-            grow: 2
+            grow: 2,
+            cell: row => (
+                <div className="py-1">
+                    <div className="font-semibold text-gray-900">{row.EmployeeName}</div>
+                    <div className="text-[11px] text-gray-500">{row.EmployeeNumber}</div>
+                    {row.MultiplePositions && <div className="text-[11px] text-amber-600" title="More than one active position: the primary (or latest) one is used">Several positions</div>}
+                </div>
+            ),
         },
         {
-            name: 'Position',
+            name: 'Position / Golden Rank',
             selector: row => row.Position,
             sortable: true,
             wrap: true,
-            width: '120px'
-        },
-        {
-            name: 'Basic Salary',
-            selector: row => row.BasicSalary ?? 0,
-            sortable: true,
-            cell: row => currency(row.BasicSalary),
-            right: true,
-            width: '130px'
-        },
-        {
-            name: 'Daily Rate',
-            selector: row => row.DailyRate ?? 0,
-            sortable: true,
-            cell: row => currency(row.DailyRate),
-            right: true,
-            width: '110px'
-        },
-        {
-            name: 'Gross Pay',
-            selector: row => row.GrossPay ?? 0,
-            sortable: true,
-            cell: row => <span className="font-semibold text-green-700">{currency(row.GrossPay)}</span>,
-            right: true,
-            width: '130px'
-        },
-        {
-            name: 'SSS',
-            selector: row => row.SssEmployeeShare ?? 0,
-            sortable: true,
-            cell: row => currency(row.SssEmployeeShare),
-            right: true,
-            width: '100px'
-        },
-        {
-            name: 'SSS WISP',
-            selector: row => row.SssWisp ?? 0,
-            sortable: true,
-            cell: row => currency(row.SssWisp),
-            right: true,
-            width: '100px'
-        },
-        {
-            name: 'PhilHealth',
-            selector: row => row.PhilHealthEmpShare ?? 0,
-            sortable: true,
-            cell: row => currency(row.PhilHealthEmpShare),
-            right: true,
-            width: '110px'
-        },
-        {
-            name: 'Pag-IBIG',
-            selector: row => row.PagIbigEmpShare ?? 0,
-            sortable: true,
-            cell: row => currency(row.PagIbigEmpShare),
-            right: true,
-            width: '100px'
-        },
-        {
-            name: 'W/H Tax',
-            selector: row => row.WithholdingTax ?? 0,
-            sortable: true,
-            cell: row => currency(row.WithholdingTax),
-            right: true,
-            width: '110px'
-        },
-        {
-            name: 'Late',
-            selector: row => row.LateDeduction ?? 0,
-            sortable: true,
+            width: '170px',
             cell: row => (
-                <div className="text-right py-1">
-                    <div>{currency(row.LateDeduction)}</div>
-                    <div className="text-[11px] text-gray-500">{row.LateMinutes ?? 0} min</div>
-                    {row.HasSchedule === false && (
-                        <div className="text-[11px] text-amber-600" title={row.AttendanceRemark || 'No work schedule'}>No schedule</div>
-                    )}
+                <div className="py-1 text-xs">
+                    <div>{row.Position || '—'}</div>
+                    <div className="text-gray-500">{row.GoldenRankName || '—'}</div>
                 </div>
             ),
-            right: true,
-            width: '120px'
         },
+        { name: 'Basic Pay', ...money('BasicPay', '120px') },
+        { name: 'Allowances', ...money('Allowances') },
+        { name: 'Overload / OT', ...money('OverloadOt') },
+        { name: 'Gross Pay', selector: row => row.GrossPay ?? 0, sortable: true, cell: row => <span className="font-semibold text-green-700">{currency(row.GrossPay)}</span>, right: true, width: '125px' },
         {
-            name: 'Undertime',
-            selector: row => row.UndertimeDeduction ?? 0,
+            name: 'Late / Absences',
+            selector: row => row.AttendanceDeductions ?? 0,
             sortable: true,
+            right: true,
+            width: '130px',
             cell: row => (
                 <div className="text-right py-1">
-                    <div>{currency(row.UndertimeDeduction)}</div>
-                    <div className="text-[11px] text-gray-500">{row.UndertimeMinutes ?? 0} min</div>
+                    <div>{currency(row.AttendanceDeductions)}</div>
+                    {row.HasSchedule === false && <div className="text-[11px] text-amber-600" title={row.AttendanceRemark || 'No work schedule'}>No schedule</div>}
                 </div>
             ),
-            right: true,
-            width: '120px'
         },
-        {
-            name: 'Absences',
-            selector: row => row.AbsenceDeduction ?? 0,
-            sortable: true,
-            cell: row => (
-                <div className="text-right py-1">
-                    <div>{currency(row.AbsenceDeduction)}</div>
-                    <div className="text-[11px] text-gray-500">{Number(row.AbsentDays ?? 0)} day/s</div>
-                </div>
-            ),
-            right: true,
-            width: '120px'
-        },
-        {
-            name: 'LWOP',
-            selector: row => row.LwopDeduction ?? 0,
-            sortable: true,
-            cell: row => (
-                <div className="text-right py-1">
-                    <div>{currency(row.LwopDeduction)}</div>
-                    <div className="text-[11px] text-gray-500">{Number(row.LwopDays ?? 0)} day/s</div>
-                </div>
-            ),
-            right: true,
-            width: '120px'
-        },
-        {
-            name: 'Other Deductions',
-            selector: row => row.OtherDeductions ?? 0,
-            sortable: true,
-            cell: row => currency(row.OtherDeductions),
-            right: true,
-            width: '140px'
-        },
-        {
-            name: 'Total Deductions',
-            selector: row => row.TotalDeductions ?? 0,
-            sortable: true,
-            cell: row => <span className="font-semibold text-red-600">{currency(row.TotalDeductions)}</span>,
-            right: true,
-            width: '140px'
-        },
-        {
-            name: 'Net Pay',
-            selector: row => row.NetPay ?? 0,
-            sortable: true,
-            cell: row => <span className="font-bold text-blue-700">{currency(row.NetPay)}</span>,
-            right: true,
-            width: '130px'
-        },
+        { name: 'SSS', ...money('SssEmployeeShare', '100px') },
+        { name: 'PhilHealth', ...money('PhilHealthEmpShare', '105px') },
+        { name: 'Pag-IBIG', ...money('PagIbigEmpShare', '100px') },
+        { name: 'Tax', ...money('WithholdingTax', '100px') },
+        { name: 'Other Deductions', ...money('OtherDeductions', '135px') },
+        { name: 'Net Pay', selector: row => row.NetPay ?? 0, sortable: true, cell: row => <span className="font-bold text-blue-700">{currency(row.NetPay)}</span>, right: true, width: '125px' },
     ];
-
     const cardVariants = {
         hidden:  { opacity: 0, y: 20 },
         visible: { opacity: 1, y: 0 }
@@ -314,7 +219,21 @@ const PayrollProcessing = () => {
                             <Calendar size={20} className="text-blue-600" />
                             Payroll Period
                         </h3>
-                        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                        <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+                            {/* School year */}
+                            <div>
+                                <label className="block text-sm font-medium text-gray-700 mb-2">School Year</label>
+                                <select
+                                    value={calendarId}
+                                    onChange={e => { setCalendarId(e.target.value); setSelectedPeriod(''); }}
+                                    className="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                                >
+                                    <option value="">All school years</option>
+                                    {calendars.map(cal => (
+                                        <option key={cal.Id} value={cal.Id}>{cal.Label}{cal.IsActive ? ' (active)' : ''}</option>
+                                    ))}
+                                </select>
+                            </div>
                             {/* Period dropdown */}
                             <div>
                                 <label className="block text-sm font-medium text-gray-700 mb-2">
@@ -450,6 +369,8 @@ const PayrollProcessing = () => {
                             highlightOnHover
                             striped
                             responsive
+                            pointerOnHover
+                            onRowClicked={row => setBreakdown(row)}
                             progressPending={isProcessing}
                             progressComponent={
                                 <div className="py-10 flex flex-col items-center gap-3">
@@ -491,6 +412,57 @@ const PayrollProcessing = () => {
                     { label: 'Save',   type: 'green', onClick: handleConfirmSave,                               closeOnClick: false },
                     { label: 'Cancel', type: 'red',   onClick: () => setConfirmModal({ open: false }) }
                 ]}
+            />
+
+            {/* ── Payslip line breakdown ─────────────────────────────────── */}
+            <ModalComponent
+                isOpen={!!breakdown}
+                onClose={() => setBreakdown(null)}
+                title={breakdown ? `${breakdown.EmployeeName} · Payslip Breakdown` : ''}
+                size="w-full max-w-3xl"
+                body={breakdown && (
+                    <div className="space-y-3 text-left">
+                        <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-xs text-gray-600">
+                            <div>Position<br /><b className="text-gray-900">{breakdown.Position || '—'}</b></div>
+                            <div>Golden Rank<br /><b className="text-gray-900">{breakdown.GoldenRankName || '—'}</b></div>
+                            <div>Monthly basic<br /><b className="text-gray-900">{currency(breakdown.BasicSalary)}</b></div>
+                            <div>Daily / hourly rate<br /><b className="text-gray-900">{currency(breakdown.PerDayRate)} / {currency(breakdown.PerHourRate)}</b></div>
+                        </div>
+                        {['Earning', 'Deduction', 'EmployerShare'].map(type => {
+                            const lines = (breakdown.Lines || []).filter(l => l.LineType === type);
+                            if (lines.length === 0) return null;
+                            const total = lines.reduce((s, l) => s + Number(l.Amount || 0), 0);
+                            return (
+                                <div key={type} className="border border-gray-200 rounded-lg overflow-hidden">
+                                    <div className={`px-3 py-2 text-xs font-bold uppercase ${type === 'Earning' ? 'bg-green-50 text-green-700' : type === 'Deduction' ? 'bg-red-50 text-red-700' : 'bg-blue-50 text-blue-700'}`}>
+                                        {type === 'EmployerShare' ? 'Employer shares (not deducted from the employee)' : `${type}s`}
+                                    </div>
+                                    <table className="min-w-full text-sm">
+                                        <tbody className="divide-y divide-gray-100">
+                                            {lines.map((l, i) => (
+                                                <tr key={i}>
+                                                    <td className="px-3 py-1.5">{l.ComponentName}<span className="ml-2 text-[11px] text-gray-400">{l.Source}</span></td>
+                                                    <td className="px-3 py-1.5 text-right text-xs text-gray-500">
+                                                        {l.QtyOrHours != null ? `${Number(l.QtyOrHours).toLocaleString('en-PH', { maximumFractionDigits: 2 })} × ` : ''}
+                                                        {l.Rate != null && l.QtyOrHours != null ? currency(l.Rate) : ''}
+                                                    </td>
+                                                    <td className="px-3 py-1.5 text-right w-32">{currency(l.Amount)}</td>
+                                                </tr>
+                                            ))}
+                                            <tr className="bg-gray-50 font-semibold"><td className="px-3 py-1.5" colSpan={2}>Total</td><td className="px-3 py-1.5 text-right">{currency(total)}</td></tr>
+                                        </tbody>
+                                    </table>
+                                </div>
+                            );
+                        })}
+                        <div className="flex justify-end gap-6 text-sm">
+                            <span>Gross <b>{currency(breakdown.GrossPay)}</b></span>
+                            <span>Deductions <b className="text-red-600">{currency(breakdown.TotalDeductions)}</b></span>
+                            <span>Net <b className="text-blue-700">{currency(breakdown.NetPay)}</b></span>
+                        </div>
+                    </div>
+                )}
+                buttons={[{ label: 'Close', type: 'green', onClick: () => setBreakdown(null) }]}
             />
 
             {/* ── Success Modal ─────────────────────────────────────────── */}

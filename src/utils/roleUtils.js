@@ -81,6 +81,8 @@ export const ROLE_IDS = {
   PURCHASING_HEAD: 23, // purchasing-head (confirmed)
   FINANCE_HEAD: 24,    // finance-head (confirmed from UserRoleTable; 22 is sru-head)
   TSG_OFFICER: 25,     // tsg-officer: Ticketing only (ticket admin for their campus; Both-Campus sees every campus)
+  CLINIC: 26,          // clinic-nurse (confirmed from UserRoleTable): School Clinic module (documents, RFID queue, inventory). Super Admin (20) can open it too.
+  LIBRARIAN: 27,       // librarian (confirmed from UserRoleTable): School Library module. Must match LibraryRoles.Librarian in the API.
 };
 
 export const getDashboardPath = (userRoles) => {
@@ -111,6 +113,8 @@ export const getDashboardPath = (userRoles) => {
     [ROLE_IDS.PURCHASING_HEAD]: "/purchasing/dashboard", // Purchasing Head works in the Purchasing module
     [ROLE_IDS.FINANCE_HEAD]: "/finance-head/dashboard",
     [ROLE_IDS.TSG_OFFICER]: "/ticketing",
+    [ROLE_IDS.CLINIC]: "/clinic/queue",
+    [ROLE_IDS.LIBRARIAN]: "/library/circulation",
   };
   
   // No role, or a role without its own module: the announcements Dashboard
@@ -145,33 +149,21 @@ export const ROLE_NAMES = {
   [ROLE_IDS.PURCHASING_HEAD]: "Purchasing Head",
   [ROLE_IDS.FINANCE_HEAD]: "Finance Head",
   [ROLE_IDS.TSG_OFFICER]: "TSG Officer",
+  [ROLE_IDS.CLINIC]: "Clinic Nurse",
+  [ROLE_IDS.LIBRARIAN]: "Librarian",
 };
 
-/**
- * Get role name from role ID
- * @param {number} roleId - Role ID
- * @returns {string} - Role name
- */
+
 export const getRoleName = (roleId) => {
   return ROLE_NAMES[roleId] || "Unknown Role";
 };
 
-/**
- * Get multiple role names
- * @param {number[]} roleIds - Array of role IDs
- * @returns {string[]} - Array of role names
- */
 export const getRoleNames = (roleIds) => {
   const normalizedRoles = normalizeRoles(roleIds);
   return normalizedRoles.map(getRoleName);
 };
 
-/**
- * Filter menu items based on user's roles
- * @param {Array} menuItems - Menu configuration items
- * @param {number|number[]} userRoles - User's role ID(s)
- * @returns {Array} - Filtered menu items
- */
+
 export const filterMenuByRoles = (menuItems, userRoles) => {
   if (!menuItems || menuItems.length === 0) return [];
   
@@ -199,11 +191,6 @@ export const filterMenuByRoles = (menuItems, userRoles) => {
   });
 };
 
-/**
- * Check if user data contains valid roles
- * @param {Object} userData - User data object
- * @returns {boolean} - True if user has valid roles
- */
 export const hasValidRoles = (userData) => {
   if (!userData) return false;
   
@@ -219,25 +206,17 @@ export const hasValidRoles = (userData) => {
   return false;
 };
 
-/**
- * Extract roles from user data (supports multiple formats)
- * @param {Object} userData - User data object
- * @returns {number[]} - Array of role IDs
- */
+
 export const extractUserRoles = (userData) => {
   if (!userData) return [];
   
-  // Check for roles array first (new format)
-  // An empty array falls through to the other sources
   if (Array.isArray(userData.roles) && userData.roles.length > 0) {
     return normalizeRoles(userData.roles);
   }
   
-  // Check for userRoleIds array
   if (Array.isArray(userData.userRoleIds) && userData.userRoleIds.length > 0) {
     return normalizeRoles(userData.userRoleIds);
   }
-  // Role IDs returned by the login API
   if (Array.isArray(userData.RoleIds) && userData.RoleIds.length > 0) {
     return normalizeRoles(userData.RoleIds);
   }

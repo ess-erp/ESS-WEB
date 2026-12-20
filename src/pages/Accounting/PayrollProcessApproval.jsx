@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
-import { motion, AnimatePresence } from 'framer-motion';
 import { DollarSign, Users, Clock, CheckCircle, TrendingUp, AlertCircle } from 'lucide-react';
 import Breadcrumb from '../../components/SharedComponents/Breadcrumb';
 import PayrollApprovalDataTable from '../../components/AccountingComponents/PayrollApprovalDataTable';
@@ -38,10 +37,6 @@ const PayrollProcessApproval = () => {
     const totalEmployees    = pendingRows.reduce((s, r) => s + (r.TotalEmployees ?? r.totalEmployees ?? 0), 0);
     const approvedAmount    = approvedRows.reduce((s, r) => s + (r.TotalNetPay ?? r.totalNetPay ?? 0), 0);
 
-    const cardVariants = {
-        hidden:  { opacity: 0, y: 20 },
-        visible: { opacity: 1, y: 0 },
-    };
 
     // ── Status tab config ─────────────────────────────────────────────────────
     const tabs = [
@@ -65,9 +60,7 @@ const PayrollProcessApproval = () => {
             {/* ── KPI Cards ──────────────────────────────────────────────────── */}
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
                 {/* Pending Payrolls */}
-                <motion.div
-                    initial="hidden" animate="visible" variants={cardVariants}
-                    transition={{ duration: 0.3, delay: 0 }}
+                <div
                     className="bg-white rounded-xl shadow-sm border border-gray-200 p-6 hover:shadow-md transition-shadow"
                 >
                     <div className="flex items-center justify-between">
@@ -80,12 +73,10 @@ const PayrollProcessApproval = () => {
                             <Clock size={28} className="text-yellow-600" />
                         </div>
                     </div>
-                </motion.div>
+                </div>
 
                 {/* Total Budget Required */}
-                <motion.div
-                    initial="hidden" animate="visible" variants={cardVariants}
-                    transition={{ duration: 0.3, delay: 0.1 }}
+                <div
                     className="bg-white rounded-xl shadow-sm border border-gray-200 p-6 hover:shadow-md transition-shadow"
                 >
                     <div className="flex items-center justify-between">
@@ -104,12 +95,10 @@ const PayrollProcessApproval = () => {
                             <span className="font-medium">Budget allocation tracking</span>
                         </div>
                     </div>
-                </motion.div>
+                </div>
 
                 {/* Employees Processed */}
-                <motion.div
-                    initial="hidden" animate="visible" variants={cardVariants}
-                    transition={{ duration: 0.3, delay: 0.2 }}
+                <div
                     className="bg-white rounded-xl shadow-sm border border-gray-200 p-6 hover:shadow-md transition-shadow"
                 >
                     <div className="flex items-center justify-between">
@@ -125,12 +114,10 @@ const PayrollProcessApproval = () => {
                     <div className="mt-4 pt-4 border-t border-gray-100">
                         <p className="text-xs text-gray-600">Across all departments</p>
                     </div>
-                </motion.div>
+                </div>
 
                 {/* Approved Amount */}
-                <motion.div
-                    initial="hidden" animate="visible" variants={cardVariants}
-                    transition={{ duration: 0.3, delay: 0.3 }}
+                <div
                     className="bg-white rounded-xl shadow-sm border border-gray-200 p-6 hover:shadow-md transition-shadow"
                 >
                     <div className="flex items-center justify-between">
@@ -151,7 +138,7 @@ const PayrollProcessApproval = () => {
                             </div>
                         </div>
                     )}
-                </motion.div>
+                </div>
             </div>
 
             {/* ── Info Banner ─────────────────────────────────────────────────── */}
@@ -193,17 +180,13 @@ const PayrollProcessApproval = () => {
                 </div>
 
                 {/* Animated table swap on tab change */}
-                <AnimatePresence mode="wait">
-                    <motion.div
+                <>
+                    <div
                         key={selectedStatus}
-                        initial={{ opacity: 0, y: 15 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        exit={{ opacity: 0, y: -15 }}
-                        transition={{ duration: 0.25 }}
                     >
                         <PayrollApprovalDataTable statusFilter={selectedStatus} />
-                    </motion.div>
-                </AnimatePresence>
+                    </div>
+                </>
             </div>
         </div>
     );

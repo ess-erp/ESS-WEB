@@ -15,6 +15,8 @@ import {
     rejectPayrollBatch,
 } from "../../states/FinanceState/Action";
 import { showToast } from "../../states/NotificationState/Action";
+import { fetchBankAccounts } from "../../states/AccountingState/Action";
+import SearchableSelect from "../ButtonsComponents/SearchableSelect";
 
 const PayrollProcessDataTable = ({ statusFilter = '', approverLabel = "Finance Head" }) => {
     console.log(statusFilter);
@@ -33,6 +35,9 @@ const PayrollProcessDataTable = ({ statusFilter = '', approverLabel = "Finance H
     // Modal states
     const [selectedBatch, setSelectedBatch] = useState(null);
     const [approveModalOpen, setApproveModalOpen] = useState(false);
+    // Finance picks the bank account that pays the payroll
+    const [bankOptions, setBankOptions] = useState([]);
+    const [payBank, setPayBank] = useState(null);
     const [rejectModalOpen, setRejectModalOpen] = useState(false);
     const [rejectionReason, setRejectionReason] = useState("");
 
@@ -56,8 +61,11 @@ const PayrollProcessDataTable = ({ statusFilter = '', approverLabel = "Finance H
         setPage(1); // Reset to first page on search
     };
 
-    const handleApproveClick = (row) => {
+    const handleApproveClick = async (row) => {
         setSelectedBatch(row);
+        setPayBank(null);
+        const banks = await dispatch(fetchBankAccounts(true));
+        if (banks?.ok) setBankOptions((banks.data || []).map((b) => ({ value: b.BankAccountId, label: `${b.BankName} - ${b.AccountNumber} (${b.AccountName})` })));
         setApproveModalOpen(true);
     };
 
@@ -69,10 +77,14 @@ const PayrollProcessDataTable = ({ statusFilter = '', approverLabel = "Finance H
 
     const handleApproveSubmit = async () => {
         if (!selectedBatch) return;
+        if (!payBank) {
+            dispatch(showToast("error", "Select the bank account that will pay this payroll."));
+            return;
+        }
 
         setActionLoading(prev => ({ ...prev, [selectedBatch.PayrollMasterId]: 'approve' }));
         const remarks = `Approved by ${approverLabel}`;
-        const result = await dispatch(approvePayrollBatch(selectedBatch.PayrollMasterId, remarks));
+        const result = await dispatch(approvePayrollBatch(selectedBatch.PayrollMasterId, remarks, payBank.value));
 
         if (result.ok) {
             dispatch(showToast("success", result.message || "Payroll batch approved successfully"));
@@ -456,6 +468,10 @@ const PayrollProcessDataTable = ({ statusFilter = '', approverLabel = "Finance H
                         <p className="text-gray-700 text-sm">
                             Are you sure you want to approve this payroll batch? Once approved, this action cannot be reversed.
                         </p>
+                        <div>
+                            <label className="block text-xs font-semibold text-gray-700 mb-1">Pay from bank account <span className="text-red-500">*</span></label>
+                            <SearchableSelect options={bankOptions} value={payBank} onChange={setPayBank} placeholder="Select the Cash-in-Bank account" />
+                        </div>
                         {selectedBatch && (
                             <div className="bg-blue-50 p-4 rounded-lg space-y-2 text-sm border border-blue-200">
                                 <div className="flex justify-between">

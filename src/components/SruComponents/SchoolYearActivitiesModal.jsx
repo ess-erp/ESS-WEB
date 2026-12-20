@@ -16,6 +16,16 @@ import {
     fetchCampusData
 } from "../../states/OnlineApplicationState/Action";
 
+// Term / Grading Period choices. The value is saved as-is in SchoolCalendarChildTable.Term.
+// ARC Releasing, Grade Encoding and the Summary Sheet read the term from its digits, so "1st Term" = term 1;
+// "Final Term" has no number, the same as a term left blank.
+const TERM_OPTIONS = [
+    { value: "1st Term", label: "1st Term" },
+    { value: "2nd Term", label: "2nd Term" },
+    { value: "3rd Term", label: "3rd Term" },
+    { value: "Final Term", label: "Final Term" },
+];
+
 const SchoolYearActivitiesModal = ({ isOpen, onClose, calendarId, schoolYear }) => {
     const dispatch = useDispatch();
     const schoolCalendarChildState = useSelector((state) => state.sru.schoolCalendarChildState || {});
@@ -33,7 +43,6 @@ const SchoolYearActivitiesModal = ({ isOpen, onClose, calendarId, schoolYear }) 
     const childList = schoolCalendarChildState.data.data || [];
     const totalRows = schoolCalendarChildState.data.totalRecords || 0;
     const loading = schoolCalendarChildState.loading || false;
-
     const [filterText, setFilterText] = useState('');
     const [currentPage, setCurrentPage] = useState(1);
     const [rowsPerPage, setRowsPerPage] = useState(10);
@@ -56,6 +65,9 @@ const SchoolYearActivitiesModal = ({ isOpen, onClose, calendarId, schoolYear }) 
     const [activityStartDate, setActivityStartDate] = useState('');
     const [activityEndDate, setActivityEndDate] = useState('');
     const [activityRemarks, setActivityRemarks] = useState('');
+    const termOptions = term && !TERM_OPTIONS.some((o) => o.value === term)
+        ? [...TERM_OPTIONS, { value: term, label: `${term} (current)` }]
+        : TERM_OPTIONS;
 
     // Delete confirmation modal
     const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
@@ -354,16 +366,15 @@ const SchoolYearActivitiesModal = ({ isOpen, onClose, calendarId, schoolYear }) 
                                 required
                                 isDisabled={editMode}
                             />
-                            <label className="flex flex-col">
-                                <span className="font-medium mb-1">Term / Grading Period</span>
-                                <input
-                                    type="text"
-                                    className="border p-2 rounded"
-                                    placeholder="e.g., 1st Semester"
-                                    value={term}
-                                    onChange={(e) => setTerm(e.target.value)}
-                                />
-                            </label>
+                            <SearchableSelect
+                                options={termOptions}
+                                value={termOptions.find((o) => o.value === term) || null}
+                                onChange={(v) => setTerm(v?.value || '')}
+                                placeholder="-- Select Term --"
+                                label="Term / Grading Period"
+                                isClearable
+                                showSearchIcon={false}
+                            />
                         </div>
 
                         {/* Second Row - 3 columns */}

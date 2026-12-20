@@ -9,6 +9,8 @@ import {
   UserRoundPlus,
   User,
   IdCard,
+  Stethoscope,
+  Library,
   FileText,
   Package,
   ShoppingCart,
@@ -32,6 +34,8 @@ import {
   ReceiptText,
   ClipboardList,
   HandCoins,
+  BookMarked,
+  Users,
 } from "lucide-react";
 import { CreditCardIcon } from "@heroicons/react/24/outline";
 import { useNavigate, useLocation } from "react-router-dom";
@@ -184,16 +188,12 @@ const Sidebar = () => {
         },
       ]
       : []),
-    // Profile - hide for Parents
-    ...(user?.UserRoleId !== 17
-      ? [
-        {
-          name: "Profile",
-          icon: SettingsIcon,
-          path: "/profile",
-        },
-      ]
-      : []),
+    // Profile - every account, including Parents and Students (the page shows the details of the account type)
+    {
+      name: "Profile",
+      icon: SettingsIcon,
+      path: "/profile",
+    },
   ];
 
 
@@ -213,6 +213,7 @@ const Sidebar = () => {
       icon: DocumentIcon,
       path: "/admission/templatesform",
     },
+    { name: "Parent List", icon: Users, path: "/parent-list" },
     ...sharedMenu,
   ];
 
@@ -269,6 +270,12 @@ const Sidebar = () => {
       name: "Student Master List",
       icon: UserIconSolid,
       path: "/sru/studentlist",
+    },
+    { name: "Parent List", icon: Users, path: "/parent-list" },
+    {
+      name: "Student RFID",
+      icon: IdCard,
+      path: "/sru/student-rfid",
     },
     {
       name: "Section and House Entry",
@@ -390,6 +397,11 @@ const Sidebar = () => {
       name: "Leave Filing Management",
       icon: CalendarPlus,
       path: "/hrd/leave-filing",
+    },
+    {
+      name: "Payroll Setup",
+      icon: CreditCardIcon,
+      path: "/hrd/payroll-setup",
     },
     {
       name: "Payroll Processing",
@@ -541,6 +553,12 @@ const Sidebar = () => {
       icon: FileText,
       path: "/student/report-card",
     },
+    // Read-only search of the school library (titles and available copies)
+    {
+      name: "Library Catalog",
+      icon: BookOpen,
+      path: "/library-catalog",
+    },
     ...sharedMenu,
   ];
 
@@ -615,6 +633,11 @@ const Sidebar = () => {
       path: "/accounting/cash-bank",
     },
     {
+      name: "AP & Check Vouchers",
+      icon: Receipt,
+      path: "/accounting/accounts-payable",
+    },
+    {
       name: "Student Ledger",
       icon: GraduationCap,
       path: "/accounting/student-ledger",
@@ -659,11 +682,35 @@ const Sidebar = () => {
     { name: "Requisition Approval", icon: ClipboardList, path: "/finance-head/requisition-approval" },
     { name: "PO Approval", icon: ShoppingCart, path: "/finance-head/po-approval" },
     { name: "MMR Approval", icon: ClipboardList, path: "/finance-head/mmr-approval" },
+    { name: "Check Voucher Approval", icon: Receipt, path: "/finance-head/check-vouchers" },
     ...sharedMenu,
   ];
   // TSG Officer: Ticketing only, no Super Admin modules (the shared "Tickets" link is merged once)
   const tsgMenu = [
     { name: "Tickets", icon: TicketIcon, path: "/ticketing" },
+    ...sharedMenu,
+  ];
+
+  // School Clinic (role 26). Super Admin gets the same screens under a Clinic group.
+  const clinicItems = [
+    { name: "Queue", icon: Stethoscope, path: "/clinic/queue" },
+    { name: "Student Documents", icon: FileText, path: "/clinic/documents" },
+    { name: "Clinic Inventory", icon: Package, path: "/clinic/inventory" },
+  ];
+  const clinicMenu = [
+    ...clinicItems,
+    { name: "Parent List", icon: Users, path: "/parent-list" },
+    ...sharedMenu,
+  ];
+
+  // School Library (role 27). Super Admin gets the same screens under a Library group.
+  const libraryItems = [
+    { name: "Circulation", icon: BookOpen, path: "/library/circulation" },
+    { name: "Books", icon: Library, path: "/library/books" },
+    { name: "Catalog", icon: BookMarked, path: "/library-catalog" },
+  ];
+  const librarianMenu = [
+    ...libraryItems,
     ...sharedMenu,
   ];
   // Accounts with no role (or no module of their own): announcements Dashboard and Employee Portal.
@@ -751,6 +798,7 @@ const Sidebar = () => {
       icon: DashboardIcon,
       path: "/super-admin/dashboard",
     },
+    { name: "Parent List", icon: Users, path: "/parent-list" },
     {
       name: "Super Admin",
       icon: Shield,
@@ -760,6 +808,10 @@ const Sidebar = () => {
           path: "/super-admin/user-maintenance",
         },
         {
+          name: "User Roles",
+          path: "/super-admin/user-roles",
+        },
+        {
           name: "Admin Password Reset",
           path: "/super-admin/password-reset",
         },
@@ -767,7 +819,36 @@ const Sidebar = () => {
           name: "User Login Logs",
           path: "/super-admin/login-logs",
         },
+        {
+          name: "School Calendar Activities",
+          path: "/super-admin/school-calendar-activities",
+        },
       ],
+    },
+    {
+      name: "Clinic",
+      icon: Stethoscope,
+      children: clinicItems.map(({ name, path }) => ({ name, path })),
+    },
+    {
+      name: "Library",
+      icon: Library,
+      children: libraryItems.map(({ name, path }) => ({ name, path })),
+    },
+    // Student and Parent portal screens (their own items only: no Dashboard, and no shared Notification / Tickets / Profile links)
+    {
+      name: "Student",
+      icon: GraduationCap,
+      children: studentMenu
+        .filter((item) => item.path && !item.separator && !item.path.endsWith("/dashboard") && !sharedMenu.some((s) => s.path === item.path))
+        .map(({ name, path }) => ({ name, path })),
+    },
+    {
+      name: "Parent",
+      icon: Users,
+      children: parentMenu
+        .filter((item) => item.path && !item.separator && !item.path.endsWith("/dashboard") && !sharedMenu.some((s) => s.path === item.path))
+        .map(({ name, path }) => ({ name, path })),
     },
     {
       name: "Academic",
@@ -828,6 +909,10 @@ const Sidebar = () => {
         {
           name: "Student Master List",
           path: "/sru/studentlist",
+        },
+        {
+          name: "Student RFID",
+          path: "/sru/student-rfid",
         },
         {
           name: "Section and House Entry",
@@ -902,6 +987,10 @@ const Sidebar = () => {
           path: "/hrd/leave-filing",
         },
         {
+          name: "Payroll Setup",
+          path: "/hrd/payroll-setup",
+        },
+        {
           name: "Payroll Processing",
           path: "/hrd/payroll-processing",
         },
@@ -951,6 +1040,10 @@ const Sidebar = () => {
           name: "MMR Approval",
           path: "/finance-head/mmr-approval",
         },
+        {
+          name: "Check Voucher Approval",
+          path: "/finance-head/check-vouchers",
+        },
       ],
     },
     {
@@ -972,6 +1065,10 @@ const Sidebar = () => {
         {
           name: "Cash & Bank Reconciliation",
           path: "/accounting/cash-bank",
+        },
+        {
+          name: "AP & Check Vouchers",
+          path: "/accounting/accounts-payable",
         },
         {
           name: "Student Ledger",
@@ -1145,6 +1242,8 @@ const Sidebar = () => {
     [ROLE_IDS.PURCHASING_HEAD]: purchasingMenu, // same modules; RF Approval shows through canApproveRf
     [ROLE_IDS.FINANCE_HEAD]: financeHeadMenu,
     [ROLE_IDS.TSG_OFFICER]: tsgMenu,
+    [ROLE_IDS.CLINIC]: clinicMenu,
+    [ROLE_IDS.LIBRARIAN]: librarianMenu,
   };
 
 
@@ -1158,7 +1257,7 @@ const Sidebar = () => {
 
     // Extract roles using utility function (supports both legacy and new format)
     const userRoles = extractUserRoles(userData);
-    
+
     if (userRoles.length === 0) return noRoleMenu;
 
     // Super Admin already has every module grouped in its own menu; merging the menus of other roles

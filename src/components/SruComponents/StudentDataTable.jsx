@@ -6,7 +6,19 @@ import OutlineBlueBtn from '../ButtonsComponents/OutlineBlueBtn';
 import BlueBtn from '../ButtonsComponents/BlueBtn';
 import ModalComponent from '../ButtonsComponents/ModalComponent';
 import SchoolYearDropdown from '../ButtonsComponents/SchoolYearDropdown';
-import { fetchEnrollmentTableData } from "../../states/SruState/Action";
+import { FileSpreadsheet, FileText, Loader2 } from 'lucide-react';
+import { fetchEnrollmentTableData, exportStudentMasterList } from "../../states/SruState/Action";
+
+const saveBlob = (blob, fileName) => {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = fileName;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+};
 
 const StudentDataTable = () => {
     const dispatch = useDispatch();
@@ -24,7 +36,18 @@ const StudentDataTable = () => {
     const [rowsPerPage, setRowsPerPage] = useState(10);
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [selectedSchoolYear, setSelectedSchoolYear] = useState('');
+    const [exporting, setExporting] = useState('');          // 'excel' | 'pdf' while a download is running
+    const [exportError, setExportError] = useState('');
 
+    // Downloads the whole filtered list (current date range, school year and search), not only this page
+    const handleExport = async (format) => {
+        if (exporting) return;
+        setExporting(format);
+        const res = await exportStudentMasterList({ startDate, endDate, search: filterText, schoolYear: selectedSchoolYear, format });
+        setExporting('');
+        if (!res.ok) { setExportError(res.error); return; }
+        saveBlob(res.blob, res.fileName);
+    };
     const columns = [
         { name: 'Student Number', selector: row => row.StudentNumber, sortable: true },
         { name: 'Fullname', selector: row => `${row.Lname}, ${row.Fname} ${row.Mname || ''}`, sortable: true },
@@ -111,6 +134,24 @@ const StudentDataTable = () => {
                         </h2>
 
                         <div className="flex items-center gap-2">
+                            <button
+                                type="button"
+                                onClick={() => handleExport('excel')}
+                                disabled={!!exporting || totalRows === 0}
+                                title={totalRows === 0 ? 'No students to export' : 'Download the filtered list as Excel'}
+                                className="flex items-center gap-1.5 px-3 py-2 text-sm font-semibold rounded border border-green-600 text-green-700 hover:bg-green-50 disabled:opacity-40 disabled:cursor-not-allowed whitespace-nowrap"
+                            >
+                                {exporting === 'excel' ? <Loader2 size={16} className="animate-spin" /> : <FileSpreadsheet size={16} />} Excel
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => handleExport('pdf')}
+                                disabled={!!exporting || totalRows === 0}
+                                title={totalRows === 0 ? 'No students to export' : 'Download the filtered list as PDF'}
+                                className="flex items-center gap-1.5 px-3 py-2 text-sm font-semibold rounded border border-red-600 text-red-700 hover:bg-red-50 disabled:opacity-40 disabled:cursor-not-allowed whitespace-nowrap"
+                            >
+                                {exporting === 'pdf' ? <Loader2 size={16} className="animate-spin" /> : <FileText size={16} />} PDF
+                            </button>
                             <OutlineBlueBtn label="Date Range" onClick={() => setIsModalOpen(true)} />
                             <SchoolYearDropdown
                                 value={selectedSchoolYear}
@@ -160,6 +201,15 @@ const StudentDataTable = () => {
                     </AnimatePresence>
                 </div>
             </div>
+
+            {/* Export error */}
+            <ModalComponent
+                isOpen={!!exportError}
+                onClose={() => setExportError('')}
+                title="Warning"
+                body={exportError}
+                buttons={[{ label: "OK", type: "yellow", onClick: () => setExportError('') }]}
+            />
 
             {/* Date Range Modal */}
             <ModalComponent

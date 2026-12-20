@@ -81,6 +81,9 @@ const SupplierDataTable = () => {
         tin: "",
         vatRegistered: false,
         taxRate: "",
+        ewtAtc: "",
+        ewtRate: "",
+        paymentTermDays: "",
         complianceNotes: "",
         status: "Active",
     });
@@ -126,6 +129,9 @@ const SupplierDataTable = () => {
             tin: supplier.TIN || "",
             vatRegistered: supplier.IsVatRegistered || false,
             taxRate: supplier.TaxRate || "",
+            ewtAtc: supplier.EwtAtc || "",
+            ewtRate: supplier.EwtRate ?? "",
+            paymentTermDays: supplier.PaymentTermDays ?? "",
             complianceNotes: supplier.ComplianceNotes || "",
             status: supplier.ActiveStatus || "Active",
         });
@@ -157,6 +163,9 @@ const SupplierDataTable = () => {
             tin: "",
             vatRegistered: false,
             taxRate: "",
+            ewtAtc: "",
+            ewtRate: "",
+            paymentTermDays: "",
             complianceNotes: "",
             status: "Active",
         });
@@ -233,6 +242,9 @@ const SupplierDataTable = () => {
             TIN: formData.tin,
             IsVatRegistered: formData.vatRegistered,
             TaxRate: formData.taxRate ? parseFloat(formData.taxRate) : 0,
+            EwtAtc: formData.ewtAtc?.trim() || null,
+            EwtRate: formData.ewtRate === "" || formData.ewtRate == null ? null : parseFloat(formData.ewtRate),
+            PaymentTermDays: formData.paymentTermDays === "" || formData.paymentTermDays == null ? null : parseInt(formData.paymentTermDays, 10),
             ComplianceNotes: formData.complianceNotes,
             ActiveStatus: formData.status,
             CreatedByUserId: user?.UserId,
@@ -283,6 +295,9 @@ const SupplierDataTable = () => {
             TIN: formData.tin,
             IsVatRegistered: formData.vatRegistered,
             TaxRate: formData.taxRate ? parseFloat(formData.taxRate) : 0,
+            EwtAtc: formData.ewtAtc?.trim() || null,
+            EwtRate: formData.ewtRate === "" || formData.ewtRate == null ? null : parseFloat(formData.ewtRate),
+            PaymentTermDays: formData.paymentTermDays === "" || formData.paymentTermDays == null ? null : parseInt(formData.paymentTermDays, 10),
             ComplianceNotes: formData.complianceNotes,
             ActiveStatus: formData.status,
             ModifiedByUserId: user?.UserId,
@@ -1010,6 +1025,49 @@ const SupplierDataTable = () => {
                                         VAT Registered Supplier
                                     </label>
                                 </div>
+                                <div>
+                                    <label className="block mb-2 text-sm font-medium text-gray-900">
+                                        EWT ATC <span className="text-xs text-gray-500">(e.g. WC158 goods, WC160 services)</span>
+                                    </label>
+                                    <input
+                                        type="text"
+                                        maxLength={10}
+                                        value={formData.ewtAtc}
+                                        onChange={(e) => handleInputChange("ewtAtc", e.target.value.toUpperCase())}
+                                        placeholder="WC158"
+                                        className="w-full px-4 py-2.5 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-green-400"
+                                    />
+                                </div>
+                                <div>
+                                    <label className="block mb-2 text-sm font-medium text-gray-900">
+                                        EWT Rate (%) <span className="text-xs text-gray-500">(default for Check Vouchers)</span>
+                                    </label>
+                                    <input
+                                        type="number"
+                                        step="0.01"
+                                        min="0"
+                                        max="15"
+                                        value={formData.ewtRate}
+                                        onChange={(e) => handleInputChange("ewtRate", e.target.value)}
+                                        placeholder="1.00"
+                                        className="w-full px-4 py-2.5 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-green-400"
+                                    />
+                                </div>
+                                <div>
+                                    <label className="block mb-2 text-sm font-medium text-gray-900">
+                                        Payment Term (days) <span className="text-xs text-gray-500">(Due Date = Invoice Date + days)</span>
+                                    </label>
+                                    <input
+                                        type="number"
+                                        step="1"
+                                        min="0"
+                                        max="365"
+                                        value={formData.paymentTermDays}
+                                        onChange={(e) => handleInputChange("paymentTermDays", e.target.value)}
+                                        placeholder="30"
+                                        className="w-full px-4 py-2.5 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-green-400"
+                                    />
+                                </div>
 
                                 <div className="md:col-span-2">
                                     <label className="block mb-2 text-sm font-medium text-gray-900">
@@ -1162,6 +1220,18 @@ const SupplierDataTable = () => {
                                         <p className="text-xs text-gray-500 font-medium">VAT Status</p>
                                         <p className="text-sm font-semibold text-gray-900">
                                             {selectedSupplier.IsVatRegistered ? "VAT Registered" : "Not VAT Registered"}
+                                        </p>
+                                    </div>
+                                    <div>
+                                        <p className="text-xs text-gray-500 font-medium">EWT</p>
+                                        <p className="text-sm font-semibold text-gray-900">
+                                            {selectedSupplier.EwtAtc || "No ATC"} · {selectedSupplier.EwtRate ?? 0}%
+                                        </p>
+                                    </div>
+                                    <div>
+                                        <p className="text-xs text-gray-500 font-medium">Payment Term</p>
+                                        <p className="text-sm font-semibold text-gray-900">
+                                            {selectedSupplier.PaymentTermDays != null ? `${selectedSupplier.PaymentTermDays} day(s)` : "Not set"}
                                         </p>
                                     </div>
                                 </div>

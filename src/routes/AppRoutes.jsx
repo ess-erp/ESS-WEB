@@ -56,6 +56,7 @@ import HrEmployeeCreate from "../pages/HumanResources/EmployeeCreate";
 import HrDeductionsManagement from "../pages/HumanResources/DeductionsManagement";
 import HrFacultyLoadEntryPrototype from "../pages/HumanResources/FacultyLoadEntryPrototype";
 import PayrollProcessing from "../pages/HumanResources/PayrollProcessing";
+import PayrollSetup from "../pages/HumanResources/PayrollSetup";
 import HrPayrollApproval from "../pages/HumanResources/PayrollApproval";
 import EmployeePayrollList from "../pages/HumanResources/EmployeePayrollList";
 import EmployeeDataManagement from "../components/HrComponents/EmployeeDataManagementComponent";
@@ -100,6 +101,16 @@ import TeacherRequestForm from "../pages/Teacher/RequestForm";
 import TeacherPreSection from "../pages/Teacher/PreSection";
 import TeacherSummarySheet from "../pages/Teacher/SummarySheet";
 import SruPreSection from "../pages/SRU/PreSection";
+import SruStudentRfid from "../pages/SRU/StudentRfid";
+import ClinicQueue from "../pages/Clinic/ClinicQueue";
+import ClinicDocuments from "../pages/Clinic/ClinicDocuments";
+import ClinicInventory from "../pages/Clinic/ClinicInventory";
+import LibraryCirculation from "../pages/Library/LibraryCirculation";
+import LibraryBooks from "../pages/Library/LibraryBooks";
+import LibraryCatalog from "../pages/SharedPages/LibraryCatalog";
+import ParentList from "../pages/SharedPages/ParentList";
+import SuperAdminSchoolCalendarActivity from "../pages/SuperAdmin/SchoolCalendarActivity";
+import SuperAdminUserRoleManagement from "../pages/SuperAdmin/UserRoleManagement";
 import { ROLE_IDS } from "../utils/roleUtils";
 import GlobalToastHandler from "../GlobalFunction/GlobalToastHandler";
 import CurriculumEntry from "../pages/AcademicStaff/CurriculumEntry";
@@ -114,6 +125,7 @@ import AccountingFinancialReports from "../pages/Accounting/FinancialReports";
 import AccountingGeneralLedger from "../pages/Accounting/GeneralLedger";
 import AccountingPayrollProcessApproval from "../pages/Accounting/PayrollProcessApproval";
 import AccountingCashBankManagement from "../pages/Accounting/CashBankManagement";
+import AccountingAccountsPayable from "../pages/Accounting/AccountsPayable";
 import PurchasingDashboard from "../pages/Purchasing/Dashboard";
 import PurchasingInventoryManagement from "../pages/Purchasing/InventoryManagement";
 import PurchasingRequestForm from "../pages/Purchasing/RequestForm";
@@ -467,6 +479,14 @@ const AppRoutes = () => (
           }
         />
         <Route
+          path="/hrd/payroll-setup"
+          element={
+            <ProtectedRoutes allowedRoles={[7, 8, 9, 10, 20]}>
+              <PayrollSetup />
+            </ProtectedRoutes>
+          }
+        />
+        <Route
           path="/hrd/payroll-processing"
           element={
             <ProtectedRoutes allowedRoles={[7, 8, 9, 10, 20]}>
@@ -709,9 +729,9 @@ const AppRoutes = () => (
 
         {/* student dashboard */}
         <Route
-          path="/teacher/dashboard"
+          path="/student/dashboard"
           element={
-            <ProtectedRoutes allowedRoles={[16]}>
+            <ProtectedRoutes allowedRoles={[16, 20]}>
               <StudentDashboard />
             </ProtectedRoutes>
           }
@@ -808,6 +828,14 @@ const AppRoutes = () => (
           element={
             <ProtectedRoutes allowedRoles={[18, 20, 21]}>
               <AccountingCashBankManagement />
+            </ProtectedRoutes>
+          }
+        />
+        <Route
+          path="/accounting/accounts-payable"
+          element={
+            <ProtectedRoutes allowedRoles={[18, 20, 21]}>
+              <AccountingAccountsPayable />
             </ProtectedRoutes>
           }
         />
@@ -1015,10 +1043,26 @@ const AppRoutes = () => (
         <Route path="/finance-head/rf-validation" element={<ProtectedRoutes allowedRoles={[ROLE_IDS.FINANCE_HEAD, 20]}><FinanceHeadRfValidation /></ProtectedRoutes>} />
         <Route path="/finance-head/po-approval" element={<ProtectedRoutes allowedRoles={[ROLE_IDS.FINANCE_HEAD, 20]}><FinanceHeadPoApproval /></ProtectedRoutes>} />
         <Route path="/finance-head/mmr-approval" element={<ProtectedRoutes allowedRoles={[ROLE_IDS.FINANCE_HEAD, 20]}><FinanceHeadMmrApproval /></ProtectedRoutes>} />
+        <Route path="/finance-head/check-vouchers" element={<ProtectedRoutes allowedRoles={[ROLE_IDS.FINANCE_HEAD, 20]}><AccountingAccountsPayable mode="finance" /></ProtectedRoutes>} />
         <Route path="/teacher/request-form" element={<ProtectedRoutes allowedRoles={[14, 15, 20]}><TeacherRequestForm /></ProtectedRoutes>} />
         <Route path="/teacher/pre-section" element={<ProtectedRoutes allowedRoles={[14, 20]}><TeacherPreSection /></ProtectedRoutes>} />
         <Route path="/teacher/summary-sheet" element={<ProtectedRoutes allowedRoles={[14, 20]}><TeacherSummarySheet /></ProtectedRoutes>} />
         <Route path="/sru/pre-section" element={<ProtectedRoutes allowedRoles={[5, 22, 20]}><SruPreSection /></ProtectedRoutes>} />
+        <Route path="/sru/student-rfid" element={<ProtectedRoutes allowedRoles={[5, 22, 20]}><SruStudentRfid /></ProtectedRoutes>} />
+        {/* School Clinic: Clinic role (26) and Super Admin only. The API enforces the same on every endpoint. */}
+        <Route path="/clinic/queue" element={<ProtectedRoutes allowedRoles={[ROLE_IDS.CLINIC, 20]}><ClinicQueue /></ProtectedRoutes>} />
+        <Route path="/clinic/documents" element={<ProtectedRoutes allowedRoles={[ROLE_IDS.CLINIC, 20]}><ClinicDocuments /></ProtectedRoutes>} />
+        <Route path="/clinic/inventory" element={<ProtectedRoutes allowedRoles={[ROLE_IDS.CLINIC, 20]}><ClinicInventory /></ProtectedRoutes>} />
+        {/* School Library: Librarian (27) and Super Admin. The API enforces the same on every endpoint. */}
+        <Route path="/library/circulation" element={<ProtectedRoutes allowedRoles={[ROLE_IDS.LIBRARIAN, 20]}><LibraryCirculation /></ProtectedRoutes>} />
+        <Route path="/library/books" element={<ProtectedRoutes allowedRoles={[ROLE_IDS.LIBRARIAN, 20]}><LibraryBooks /></ProtectedRoutes>} />
+        {/* Read-only library catalog: students (the librarian and Super Admin can open it too) */}
+        <Route path="/library-catalog" element={<ProtectedRoutes allowedRoles={[16, ROLE_IDS.LIBRARIAN, 20]}><LibraryCatalog /></ProtectedRoutes>} />
+        {/* Parent List: Admission Staff 1, SRU Staff 5, SRU Head 22, Clinic Nurse, Super Admin 20 */}
+        <Route path="/parent-list" element={<ProtectedRoutes allowedRoles={[1, 5, 22, ROLE_IDS.CLINIC, 20]}><ParentList /></ProtectedRoutes>} />
+        {/* Super Admin: create School Calendar activities (the API allows only super-admin) */}
+        <Route path="/super-admin/school-calendar-activities" element={<ProtectedRoutes allowedRoles={[20]}><SuperAdminSchoolCalendarActivity /></ProtectedRoutes>} />
+        <Route path="/super-admin/user-roles" element={<ProtectedRoutes allowedRoles={[20]}><SuperAdminUserRoleManagement /></ProtectedRoutes>} />
 
         {/* Department Head leave approval (any employee account; the API checks HrDepTempChildTable.DepartmentHeadId) */}
         <Route path="/department-head/leave-approval" element={<ProtectedRoutes allowedRoles={[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 18, 19, 20, 21, ROLE_IDS.PURCHASING_HEAD, ROLE_IDS.FINANCE_HEAD]}><DepartmentHeadLeaveApproval /></ProtectedRoutes>} />

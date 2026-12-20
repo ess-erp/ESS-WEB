@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
-import { Mail, Phone, MapPin, Briefcase, Camera, Shield, Calendar, Eye, EyeOff, AlertCircle } from "lucide-react";
+import { Mail, Phone, MapPin, Briefcase, Camera, Shield, Calendar, Eye, EyeOff, AlertCircle, Users, GraduationCap } from "lucide-react";
 import ModalComponent from "../ButtonsComponents/ModalComponent";
 import { fetchAccountDetails, changePassword } from "../../states/SharedState/Action";
 
@@ -46,8 +46,35 @@ const buildProfile = (api, stored) => {
         location: pick(api, "campusName", "CampusName", "location", "Location") ?? NOT_SET,
         joinDate: formatMonthYear(pick(api, "dateHired", "DateHired", "joinDate", "JoinDate", "dateCreated", "DateCreated")),
         avatar: pick(api, "avatar", "Avatar", "profileImage", "ProfileImage"),
+        // Employee | Parent | Student | None (from the API)
+        accountType: pick(api, "accountType", "AccountType") ?? "None",
+        address: pick(api, "address", "Address") ?? NOT_SET,
+        children: pick(api, "children", "Children") || [],
+        student: pick(api, "student", "Student") || null,
+        memberSince: formatMonthYear(pick(api, "dateCreated", "DateCreated")),
     };
 };
+
+const formatDate = (value) => {
+    if (!value) return NOT_SET;
+    const date = new Date(value);
+    return isNaN(date) ? NOT_SET : date.toLocaleDateString("en-PH", { year: "numeric", month: "long", day: "numeric" });
+};
+const orNotSet = (v) => (v === undefined || v === null || String(v).trim() === "" ? NOT_SET : v);
+
+// Label / value pair for the student information grid
+const Field = ({ label, value }) => (
+    <div>
+        <p className="text-xs font-medium text-gray-500 mb-0.5">{label}</p>
+        <p className="text-sm text-gray-900 break-words">{orNotSet(value)}</p>
+    </div>
+);
+
+const ChildStatus = ({ status }) => (
+    <span className={`px-2 py-0.5 rounded-full text-xs font-semibold ${status === "Y" ? "bg-green-100 text-green-700" : "bg-gray-100 text-gray-600"}`}>
+        {status === "Y" ? "Enrolled" : "Not enrolled"}
+    </span>
+);
 
 // One labelled row with an icon (used in the info cards)
 const InfoRow = ({ icon: Icon, tint, iconColor, label, value }) => (
@@ -117,6 +144,13 @@ const ProfileComponent = () => {
     }, [dispatch]);
 
     const profile = useMemo(() => buildProfile(accountDetailsState.data, stored), [accountDetailsState.data, stored]);
+    const isParent = profile.accountType === "Parent";
+    const isStudent = profile.accountType === "Student";
+    const student = profile.student || {};
+    // Header subtitle: department for employees, level and section for students, nothing for parents
+    const subtitle = isStudent
+        ? [student.levelName, student.sectionName && `Section ${student.sectionName}`, student.schoolYear && `S.Y. ${student.schoolYear}`].filter(Boolean).join(" · ")
+        : isParent ? `${profile.children.length} linked student${profile.children.length === 1 ? "" : "s"}` : profile.department;
     const avatarUrl =
         profile.avatar ||
         `https://ui-avatars.com/api/?name=${encodeURIComponent(profile.fullName)}&background=10b981&color=fff&size=128`;
@@ -193,12 +227,14 @@ const ProfileComponent = () => {
                                 alt={`${profile.fullName} avatar`}
                                 className="w-full h-full rounded-2xl shadow-md bg-white object-cover ring-2 ring-gray-100"
                             />
-                            <button
-                                type="button"
-                                className="absolute inset-0 bg-black/40 backdrop-blur-sm rounded-2xl opacity-0 group-hover:opacity-100 transition-all duration-200 flex items-center justify-center"
-                            >
-                                <Camera className="w-6 h-6 text-white" />
-                            </button>
+                            {!isParent && !isStudent && (
+                                <button
+                                    type="button"
+                                    className="absolute inset-0 bg-black/40 backdrop-blur-sm rounded-2xl opacity-0 group-hover:opacity-100 transition-all duration-200 flex items-center justify-center"
+                                >
+                                    <Camera className="w-6 h-6 text-white" />
+                                </button>
+                            )}
                         </div>
                     </div>
 
@@ -208,17 +244,19 @@ const ProfileComponent = () => {
                             <Briefcase className="w-4 h-4" />
                             <p className="text-sm font-medium">{profile.role}</p>
                         </div>
-                        <p className="text-sm text-gray-500">{profile.department}</p>
+                        <p className="text-sm text-gray-500">{subtitle || NOT_SET}</p>
                     </div>
 
-                    <div className="flex items-start flex-shrink-0">
-                        <button
-                            type="button"
-                            className="bg-green-600 hover:bg-green-700 text-white px-6 py-2.5 rounded-xl text-sm font-semibold transition-all shadow-sm hover:shadow-md"
-                        >
-                            Edit Profile
-                        </button>
-                    </div>
+                    {!isParent && !isStudent && (
+                        <div className="flex items-start flex-shrink-0">
+                            <button
+                                type="button"
+                                className="bg-green-600 hover:bg-green-700 text-white px-6 py-2.5 rounded-xl text-sm font-semibold transition-all shadow-sm hover:shadow-md"
+                            >
+                                Edit Profile
+                            </button>
+                        </div>
+                    )}
                 </div>
             </div>
 
@@ -229,21 +267,99 @@ const ProfileComponent = () => {
                         <h3 className="text-base font-semibold text-gray-900 mb-5">Contact Information</h3>
                         <div className="space-y-4">
                             <InfoRow icon={Mail} tint="bg-green-50" iconColor="text-green-600" label="Email" value={profile.email} />
-                            <InfoRow icon={Phone} tint="bg-blue-50" iconColor="text-blue-600" label="Phone" value={profile.phone} />
-                            <InfoRow icon={MapPin} tint="bg-purple-50" iconColor="text-purple-600" label="Location" value={profile.location} />
+                            {!isStudent && <InfoRow icon={Phone} tint="bg-blue-50" iconColor="text-blue-600" label="Mobile No." value={profile.phone} />}
+                            {isParent || isStudent ? (
+                                <InfoRow icon={MapPin} tint="bg-purple-50" iconColor="text-purple-600" label="Address"
+                                    value={isStudent ? orNotSet(student.address) : profile.address} />
+                            ) : (
+                                <InfoRow icon={MapPin} tint="bg-purple-50" iconColor="text-purple-600" label="Location" value={profile.location} />
+                            )}
                         </div>
                     </div>
 
-                    <div className="flex-1 bg-white rounded-2xl shadow-sm border border-gray-100 p-6">
-                        <h3 className="text-base font-semibold text-gray-900 mb-5">Employment Details</h3>
-                        <div className="space-y-4">
-                            <InfoRow icon={Shield} tint="bg-indigo-50" iconColor="text-indigo-600" label="Department" value={profile.department} />
-                            <InfoRow icon={Calendar} tint="bg-orange-50" iconColor="text-orange-600" label="Join Date" value={profile.joinDate} />
+                    {isStudent ? (
+                        <div className="flex-1 bg-white rounded-2xl shadow-sm border border-gray-100 p-6">
+                            <h3 className="text-base font-semibold text-gray-900 mb-5">Parent / Guardian</h3>
+                            <div className="space-y-4">
+                                <InfoRow icon={Users} tint="bg-indigo-50" iconColor="text-indigo-600" label="Name" value={orNotSet(student.parentName)} />
+                                <InfoRow icon={Phone} tint="bg-blue-50" iconColor="text-blue-600" label="Mobile No." value={orNotSet(student.parentMobileNo)} />
+                                <InfoRow icon={Mail} tint="bg-green-50" iconColor="text-green-600" label="Email" value={orNotSet(student.parentEmail)} />
+                            </div>
                         </div>
-                    </div>
+                    ) : isParent ? (
+                        <div className="flex-1 bg-white rounded-2xl shadow-sm border border-gray-100 p-6">
+                            <h3 className="text-base font-semibold text-gray-900 mb-5">Account</h3>
+                            <div className="space-y-4">
+                                <InfoRow icon={Shield} tint="bg-indigo-50" iconColor="text-indigo-600" label="Account Type" value="Parent Portal" />
+                                <InfoRow icon={Calendar} tint="bg-orange-50" iconColor="text-orange-600" label="Member Since" value={profile.memberSince} />
+                            </div>
+                        </div>
+                    ) : (
+                        <div className="flex-1 bg-white rounded-2xl shadow-sm border border-gray-100 p-6">
+                            <h3 className="text-base font-semibold text-gray-900 mb-5">Employment Details</h3>
+                            <div className="space-y-4">
+                                <InfoRow icon={Shield} tint="bg-indigo-50" iconColor="text-indigo-600" label="Department" value={profile.department} />
+                                <InfoRow icon={Calendar} tint="bg-orange-50" iconColor="text-orange-600" label="Join Date" value={profile.joinDate} />
+                            </div>
+                        </div>
+                    )}
                 </div>
 
-                <div className="lg:col-span-2 flex flex-col bg-white rounded-2xl shadow-sm border border-gray-100 p-6">
+                <div className="lg:col-span-2 flex flex-col gap-6">
+                {isStudent && (
+                    <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-6">
+                        <div className="flex items-center justify-between mb-5">
+                            <h3 className="text-lg font-semibold text-gray-900 flex items-center gap-2"><GraduationCap className="w-5 h-5 text-green-600" /> Student Information</h3>
+                            <ChildStatus status={student.activeStatus} />
+                        </div>
+                        <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
+                            <Field label="Student No." value={student.studentNumber} />
+                            <Field label="LRN" value={student.lrn} />
+                            <Field label="Student Type" value={student.studentType} />
+                            <Field label="Campus" value={student.campusName} />
+                            <Field label="Division" value={student.divisionName} />
+                            <Field label="Level" value={student.levelName} />
+                            <Field label="Strand" value={student.strandName} />
+                            <Field label={`Section${student.schoolYear ? ` (S.Y. ${student.schoolYear})` : ""}`} value={student.sectionName} />
+                            <Field label="Gender" value={student.gender} />
+                            <Field label="Date of Birth" value={student.dateOfBirth ? formatDate(student.dateOfBirth) : null} />
+                            <Field label="Place of Birth" value={student.placeOfBirth} />
+                        </div>
+                        <p className="text-xs text-gray-500 mt-5">To correct any of these details, please contact the Student Records Unit (SRU).</p>
+                    </div>
+                )}
+                {isParent && (
+                    <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-6">
+                        <h3 className="text-lg font-semibold text-gray-900 mb-5 flex items-center gap-2"><Users className="w-5 h-5 text-green-600" /> My Children</h3>
+                        {profile.children.length === 0 ? (
+                            <p className="text-sm text-gray-500">No student is linked to your account yet. Please contact the Student Records Unit (SRU) or Admissions.</p>
+                        ) : (
+                            <div className="overflow-x-auto">
+                                <table className="w-full text-sm">
+                                    <thead className="text-xs uppercase text-gray-500 border-b border-gray-100">
+                                        <tr>
+                                            <th className="py-2 text-left">Name</th><th className="py-2 text-left">Student No.</th>
+                                            <th className="py-2 text-left">Campus</th><th className="py-2 text-left">Level</th><th className="py-2 text-left">Status</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {profile.children.map((c) => (
+                                            <tr key={c.studentId ?? c.StudentId} className="border-b border-gray-50">
+                                                <td className="py-2 font-medium">{orNotSet(c.fullName ?? c.FullName)}</td>
+                                                <td className="py-2 font-mono text-xs">{orNotSet(c.studentNumber ?? c.StudentNumber)}</td>
+                                                <td className="py-2">{orNotSet(c.campus ?? c.Campus)}</td>
+                                                <td className="py-2">{orNotSet(c.level ?? c.Level)}</td>
+                                                <td className="py-2"><ChildStatus status={c.activeStatus ?? c.ActiveStatus} /></td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            </div>
+                        )}
+                        <p className="text-xs text-gray-500 mt-4">To update your contact details or linked students, please contact the Student Records Unit (SRU) or Admissions.</p>
+                    </div>
+                )}
+                <div className="flex-1 flex flex-col bg-white rounded-2xl shadow-sm border border-gray-100 p-6">
                     <div>
                         <h3 className="text-lg font-semibold text-gray-900 mb-2">Security & Access</h3>
                         <p className="text-sm text-gray-500">Manage your account security settings and password</p>
@@ -276,6 +392,7 @@ const ProfileComponent = () => {
                             </div>
                         </div>
                     </div>
+                </div>
                 </div>
             </div>
 

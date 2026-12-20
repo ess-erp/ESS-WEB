@@ -1199,6 +1199,9 @@ export const fetchFinancialReport = (reportType, filters = {}) => async (dispatc
         });
         if (filters.dateFrom) params.append('dateFrom', filters.dateFrom);
         if (filters.dateTo) params.append('dateTo', filters.dateTo);
+        // Aging of Accounts: point-in-time As of Date and optional school year
+        if (filters.asOfDate) params.append('asOfDate', filters.asOfDate);
+        if (filters.calendarId) params.append('calendarId', filters.calendarId);
         
         const res = await fetch(`${baseUrl}/accounting/get-financial-report?${params}`, {
             method: 'GET',
@@ -1366,3 +1369,86 @@ export const rejectPayrollRecord = (periodId, reason) => async (dispatch) => {
         return { ok: false, error: error.message };
     }
 };
+// fetchGeneralLedgerDetail: read-only journal detail for the General Ledger "View" modal
+export const fetchGeneralLedgerDetail = (journalId) => async () => {
+    try {
+        const token = getToken();
+        const res = await fetch(`${baseUrl}/accounting/get-general-ledger-detail/${journalId}`, {
+            method: 'GET',
+            headers: authHeaders(token),
+        });
+        if (!res.ok) {
+            const errorData = await res.json().catch(() => ({}));
+            throw new Error(errorData.Message || errorData.message || `HTTP error! status: ${res.status}`);
+        }
+        return { ok: true, data: await res.json() };
+    } catch (err) {
+        return { ok: false, err: err.message };
+    }
+};
+// ============================================================================
+// Cash and Bank Reconciliation
+// Every call returns { ok, data, message }. Rule failures come back as 200 with data.Ok === false.
+// ============================================================================
+const bankReconCall = async (path, method = 'GET', body = null) => {
+    try {
+        const token = getToken();
+        const res = await fetch(`${baseUrl}/accounting/${path}`, {
+            method,
+            headers: authHeaders(token),
+            body: body ? JSON.stringify(body) : undefined,
+        });
+        const data = await res.json().catch(() => null);
+        if (!res.ok) {
+            return { ok: false, data, message: data?.Message || data?.message || `Request failed (${res.status})` };
+        }
+        if (data && typeof data === 'object' && !Array.isArray(data) && data.Ok === false) {
+            return { ok: false, data, message: data.Message || 'The request was not completed.' };
+        }
+        return { ok: true, data, message: data?.Message || '' };
+    } catch (err) {
+        return { ok: false, data: null, message: err.message };
+    }
+};
+
+export const fetchAccountingSettings = () => async () => bankReconCall('get-accounting-settings');
+export const fetchSaveAccountingSettings = (settings) => async () => bankReconCall('save-accounting-settings', 'POST', settings);
+export const fetchBankAccounts = (activeOnly = true) => async () => bankReconCall(`get-bank-accounts?activeOnly=${activeOnly}`);
+export const fetchSaveBankAccount = (body) => async () => bankReconCall('save-bank-account', 'POST', body);
+export const fetchUndepositedItems = () => async () => bankReconCall('get-undeposited-items');
+export const fetchBankDeposits = (bankAccountId = null) => async () => bankReconCall(`get-bank-deposits${bankAccountId ? `?bankAccountId=${bankAccountId}` : ''}`);
+export const fetchCreateBankDeposit = (body) => async () => bankReconCall('create-bank-deposit', 'POST', body);
+export const fetchSaveBankStatement = (body) => async () => bankReconCall('save-bank-statement', 'POST', body);
+export const fetchBankStatements = (bankAccountId = null) => async () => bankReconCall(`get-bank-statements${bankAccountId ? `?bankAccountId=${bankAccountId}` : ''}`);
+export const fetchBankReconciliations = (bankAccountId = null, status = '') =>
+    async () => bankReconCall(`get-bank-reconciliations?${bankAccountId ? `bankAccountId=${bankAccountId}&` : ''}status=${status}`);
+export const fetchCreateBankReconciliation = (body) => async () => bankReconCall('create-bank-reconciliation', 'POST', body);
+export const fetchBankReconWorkspace = (reconId) => async () => bankReconCall(`get-bank-recon-workspace/${reconId}`);
+export const fetchAutoMatchBankRecon = (reconId) => async () => bankReconCall(`auto-match-bank-recon/${reconId}`, 'POST');
+export const fetchMatchStatementLine = (body) => async () => bankReconCall('match-statement-line', 'POST', body);
+export const fetchUnmatchStatementLine = (reconId, statementLineId) =>
+    async () => bankReconCall(`unmatch-statement-line?reconId=${reconId}&statementLineId=${statementLineId}`, 'POST');
+export const fetchSaveReconItem = (body) => async () => bankReconCall('save-recon-item', 'POST', body);
+export const fetchDeleteReconItem = (itemId) => async () => bankReconCall(`delete-recon-item/${itemId}`, 'POST');
+export const fetchPendingTransfers = () => async () => bankReconCall('get-pending-transfers');
+export const fetchSubmitBankRecon = (reconId) => async () => bankReconCall(`submit-bank-recon/${reconId}`, 'POST');
+export const fetchReturnBankRecon = (reconId, remarks = '') =>
+    async () => bankReconCall(`return-bank-recon/${reconId}?remarks=${encodeURIComponent(remarks)}`, 'POST');
+export const fetchApproveBankRecon = (reconId) => async () => bankReconCall(`approve-bank-recon/${reconId}`, 'POST');
+
+// ============================================================================
+// Accounts Payable and Check Vouchers (same { ok, data, message } contract as bank reconciliation)
+// ============================================================================
+const apQuery = ({ status = '', supplierId = null, search = '' } = {}) =>
+    `status=${encodeURIComponent(status || '')}${supplierId ? `&supplierId=${supplierId}` : ''}&search=${encodeURIComponent(search || '')}`;
+export const fetchApSuppliers = () => async () => bankReconCall('ap-suppliers');
+export const fetchApBills = (filters) => async () => bankReconCall(`ap-bills?${apQuery(filters)}`);
+export const fetchSaveDirectApBill = (body) => async () => bankReconCall('save-direct-ap-bill', 'POST', body);
+export const fetchApBillPaidOutside = (body) => async () => bankReconCall('ap-bill-paid-outside', 'POST', body);
+export const fetchVoidApBill = (body) => async () => bankReconCall('void-ap-bill', 'POST', body);
+export const fetchApBillDueDate = (body) => async () => bankReconCall('ap-bill-due-date', 'POST', body);
+export const fetchCheckVouchers = (filters) => async () => bankReconCall(`check-vouchers?${apQuery(filters)}`);
+export const fetchCheckVoucher = (cvId) => async () => bankReconCall(`check-voucher/${cvId}`);
+export const fetchSaveCheckVoucher = (body) => async () => bankReconCall('save-check-voucher', 'POST', body);
+// action: submit | return | approve | release | cancel | void
+export const fetchCheckVoucherAction = (action, cvId, body = {}) => async () => bankReconCall(`${action}-check-voucher/${cvId}`, 'POST', body);

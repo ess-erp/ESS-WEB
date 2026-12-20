@@ -900,3 +900,27 @@ export const removeStudentHold = (holdId) => async (dispatch) => {
         return { ok: false, error: error.message };
     }
 };
+
+// ============================================================================
+// Student Hold (CFW): an active hold keeps the student's ARC from being released.
+// Every call returns { ok, data, message }; rule failures are 4xx with { message }.
+// ============================================================================
+const holdCall = async (path, method = 'GET', body = null) => {
+    try {
+        const res = await fetch(`${baseUrl}/cfw/${path}`, {
+            method,
+            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${getToken()}` },
+            body: body ? JSON.stringify(body) : undefined,
+        });
+        const data = await res.json().catch(() => null);
+        if (!res.ok) return { ok: false, data, message: data?.message || data?.Message || `Request failed (${res.status})` };
+        return { ok: true, data, message: data?.Message || data?.message || '' };
+    } catch (err) {
+        return { ok: false, data: null, message: err.message };
+    }
+};
+export const fetchHoldList = ({ calendarId = '', status = 'Active', search = '', page = 1, pageSize = 10 } = {}) => async () =>
+    holdCall(`get-student-hold-list?calendarId=${calendarId || ''}&status=${encodeURIComponent(status || '')}&search=${encodeURIComponent(search || '')}&page=${page}&pageSize=${pageSize}`);
+export const fetchHoldStudentSearch = (search = '') => async () => holdCall(`search-student-for-hold?search=${encodeURIComponent(search)}`);
+export const fetchCreateHold = (body) => async () => holdCall('create-student-hold', 'POST', body);
+export const fetchClearHold = (holdId, body) => async () => holdCall(`clear-student-hold/${holdId}`, 'POST', body);

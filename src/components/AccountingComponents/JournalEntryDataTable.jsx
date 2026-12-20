@@ -1,6 +1,5 @@
 import { useState, useEffect } from "react";
 import { useDispatch, useSelector } from "react-redux";
-import { motion, AnimatePresence } from "framer-motion";
 import { 
     Eye, 
     ChevronDown, 
@@ -475,13 +474,9 @@ const JournalEntryDataTable = () => {
                     </div>
 
                     {/* Expanded Filters */}
-                    <AnimatePresence>
+                    <>
                         {showFilters && (
-                            <motion.div
-                                initial={{ opacity: 0, height: 0 }}
-                                animate={{ opacity: 1, height: "auto" }}
-                                exit={{ opacity: 0, height: 0 }}
-                                transition={{ duration: 0.2 }}
+                            <div
                                 className="mt-4 overflow-hidden"
                             >
                                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -506,9 +501,9 @@ const JournalEntryDataTable = () => {
                                         />
                                     </div>
                                 </div>
-                            </motion.div>
+                            </div>
                         )}
-                    </AnimatePresence>
+                    </>
                 </div>
 
                 {/* DataTable */}

@@ -1045,7 +1045,7 @@ export const releaseArc = async ({ calendarId, sectionId, term }) => {
         });
         if (!response.ok) throw new Error(await arcErrorMessage(response, 'Could not release the ARC'));
         const res = await response.json();
-        return { ok: true, releasedCount: res.releasedCount || 0, alreadyReleasedCount: res.alreadyReleasedCount || 0 };
+        return { ok: true, releasedCount: res.releasedCount || 0, alreadyReleasedCount: res.alreadyReleasedCount || 0, blockedCount: res.blockedCount || 0 };
     } catch (error) {
         return { ok: false, error: error.message };
     }
@@ -1103,5 +1103,101 @@ export const exportPreSection = async (query) => {
         return { ok: true, blob, fileName: arcFileName(response, 'Pre-Section-Report.xlsx') };
     } catch (error) {
         return { ok: false, error: error.message };
+    }
+};
+
+// Super Admin: School Calendar activities (Active / Draft list, view, create, edit, archive).
+// Every call returns { ok, data, message }.
+const activityTypeCall = async (path, method = "GET", body) => {
+    try {
+        const res = await fetch(`${baseUrl}/sru/${path}`, {
+            method,
+            headers: body !== undefined ? { "Content-Type": "application/json" } : undefined,
+            body: body !== undefined ? JSON.stringify(body) : undefined,
+        });
+        const data = await res.json().catch(() => null);
+        if (!res.ok) {
+            return { ok: false, data, message: res.status === 403 ? "Only the Super Admin can manage School Calendar activities." : data?.message || `Request failed (${res.status})` };
+        }
+        return { ok: true, data, message: data?.Message || data?.message || "" };
+    } catch (err) {
+        return { ok: false, data: null, message: err.message };
+    }
+};
+
+export const fetchSchoolCalendarActivityTypes = (status = "active", search = "", page = 1, pageSize = 10) =>
+    activityTypeCall(`school-calendar-activity-types?status=${status}&search=${encodeURIComponent(search)}&page=${page}&pageSize=${pageSize}`);
+export const fetchSchoolCalendarActivityType = (actId) => activityTypeCall(`school-calendar-activity-types/${actId}`);
+
+// Create / update / archive also refresh the activity list used by the SRU School Calendar dropdown
+export const fetchCreateSchoolCalendarActivityType = (body) => async (dispatch) => {
+    const res = await activityTypeCall("create-school-calendar-activity-type", "POST", body);
+    if (res.ok) dispatch(fetchSchoolCalendarActivityData());
+    return res;
+};
+export const fetchUpdateSchoolCalendarActivityType = (actId, body) => async (dispatch) => {
+    const res = await activityTypeCall(`update-school-calendar-activity-type/${actId}`, "POST", body);
+    if (res.ok) dispatch(fetchSchoolCalendarActivityData());
+    return res;
+};
+export const fetchArchiveSchoolCalendarActivityType = (actId) => async (dispatch) => {
+    const res = await activityTypeCall(`archive-school-calendar-activity-type/${actId}`, "POST");
+    if (res.ok) dispatch(fetchSchoolCalendarActivityData());
+    return res;
+};
+// Student Master List: the whole filtered list (no paging) as format 'excel' (.xlsx) or 'pdf'.
+// Same filters as fetchEnrollmentTableData. Returns { ok, blob, fileName } or { ok: false, error }.
+export const exportStudentMasterList = async ({ startDate = '', endDate = '', search = '', schoolYear = '', format }) => {
+    try {
+        const response = await fetch(`${baseUrl}/sru/export-student-master-list?${arcQuery({ startDate, endDate, search, schoolYear, format })}`, { method: 'GET' });
+        if (!response.ok) throw new Error(await arcErrorMessage(response, 'Could not export the Student Master List'));
+        const blob = await response.blob();
+        return { ok: true, blob, fileName: arcFileName(response, `Student-Master-List.${format === 'pdf' ? 'pdf' : 'xlsx'}`) };
+    } catch (error) {
+        return { ok: false, error: error.message };
+    }
+};
+
+// ============================================================================
+// Student Master File: manual entry, Excel template, bulk upload, import logs
+// Every call returns { ok, data, message } (blob calls: { ok, blob, fileName, message }).
+// ============================================================================
+const studentMasterJson = async (path, method = 'GET', body = null) => {
+    try {
+        const isForm = body instanceof FormData;
+        const res = await fetch(`${baseUrl}/sru/${path}`, {
+            method,
+            headers: isForm ? { Authorization: `Bearer ${getToken()}` } : { 'Content-Type': 'application/json', Authorization: `Bearer ${getToken()}` },
+            body: body ? (isForm ? body : JSON.stringify(body)) : undefined,
+        });
+        const data = await res.json().catch(() => null);
+        if (!res.ok) return { ok: false, data, message: data?.message || data?.Message || `Request failed (${res.status})` };
+        return { ok: true, data, message: data?.Message || data?.message || '' };
+    } catch (err) {
+        return { ok: false, data: null, message: err.message };
+    }
+};
+export const fetchStudentMasterOptions = () => studentMasterJson('student-master-options');
+
+export const createStudentMaster = (body) => studentMasterJson('create-student-master', 'POST', body);
+export const uploadStudentMaster = (file) => {
+    const form = new FormData();
+    form.append('file', file);
+    return studentMasterJson('upload-student-master', 'POST', form);
+};
+export const fetchStudentImportLogs = ({ batchId = '', result = 'All', search = '', page = 1, pageSize = 20 } = {}) =>
+    studentMasterJson(`student-import-logs?${batchId ? `batchId=${batchId}&` : ''}result=${encodeURIComponent(result)}&search=${encodeURIComponent(search)}&page=${page}&pageSize=${pageSize}`);
+export const downloadStudentMasterTemplate = async () => {
+    try {
+        const res = await fetch(`${baseUrl}/sru/student-master-template`, { method: 'GET', headers: { Authorization: `Bearer ${getToken()}` } });
+        if (!res.ok) {
+            const data = await res.json().catch(() => null);
+            return { ok: false, message: data?.message || `Could not download the template (${res.status}).` };
+        }
+        const disposition = res.headers.get('Content-Disposition') || '';
+        const match = /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(disposition);
+        return { ok: true, blob: await res.blob(), fileName: match ? decodeURIComponent(match[1]) : 'Student-Master-File-Template.xlsx' };
+    } catch (err) {
+        return { ok: false, message: err.message };
     }
 };

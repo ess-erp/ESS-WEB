@@ -818,3 +818,36 @@ export const fetchMyPayslipPdf = async (payrollChildId, download = false) => {
         return { ok: false, error: error.message };
     }
 };
+// GET shared/parent-list?search=&campusId=&status=All|Active|Pending|Inactive&children=All|With|Without&page=&pageSize=
+// -> { totalRecords, data: [{ parentId, fullName, email, mobileNo, address, activeStatus, dateCreated, children: [...] }] }
+// Read-only list for SRU, SRU Head, Admissions, Clinic and Super Admin. Plain helper, not a Redux action.
+export const fetchParentList = async (params) => {
+    try {
+        const res = await sharedFetch('parent-list', { params });
+        return { ok: true, data: res.data };
+    } catch (error) {
+        return { ok: false, error: error.message };
+    }
+};
+// Parent List: manual creation and student linking (Admissions, SRU, SRU Head, Super Admin). Plain helpers, not Redux actions.
+// Each returns { ok, data, error }; data = the API "data" (ParentActionResultDto, list of students, or link logs).
+const parentCall = async (path, options) => {
+    try {
+        const res = await sharedFetch(path, options);
+        return { ok: true, data: res.data };
+    } catch (error) {
+        return { ok: false, error: error.message };
+    }
+};
+// POST shared/parent-create  { fname, mname, lname, email, mobileNo, provinceCode..homeStreet, studentIds: [], remarks }
+export const createParentByStaff = (payload) => parentCall('parent-create', { method: 'POST', body: payload });
+// POST shared/parent-resend-activation  { parentId }
+export const resendParentActivation = (parentId) => parentCall('parent-resend-activation', { method: 'POST', body: { parentId } });
+// GET shared/parent-linkable-students?search=  -> [{ studentId, fullName, studentNumber, lrn, campus, level, currentParentId, currentParentName }]
+export const searchLinkableStudents = (search) => parentCall('parent-linkable-students', { params: { search } });
+// POST shared/parent-link-student  { parentId, studentId, remarks }  (remarks required when the student moves from another parent)
+export const linkStudentToParent = (payload) => parentCall('parent-link-student', { method: 'POST', body: payload });
+// POST shared/parent-unlink-student  { parentId, studentId, remarks }  (remarks required)
+export const unlinkStudentFromParent = (payload) => parentCall('parent-unlink-student', { method: 'POST', body: payload });
+// GET shared/parent-link-logs?parentId=&studentId=
+export const fetchParentLinkLogs = (params) => parentCall('parent-link-logs', { params });

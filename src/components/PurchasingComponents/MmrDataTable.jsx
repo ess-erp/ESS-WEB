@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import { useDispatch, useSelector } from "react-redux";
-import { Eye, Search, X, ClipboardCheck, Printer, Loader2, AlertTriangle, Hash, CheckCircle, Clock } from "lucide-react";
+import { Eye, Search, X, ClipboardCheck, Printer, Loader2, AlertTriangle, Hash, CheckCircle, Clock, Paperclip, Download, Trash2, FileText, Undo2 } from "lucide-react";
 import DataTable from "react-data-table-component";
 import ModalComponent from "../ButtonsComponents/ModalComponent";
 import {
@@ -9,6 +9,7 @@ import {
     fetchMyMmrSeries,
     validateMmrData,
     mmrApprovalActionData,
+    fetchMmrAttachmentBlob,
 } from "../../states/PurchasingState/Action";
 
 // MMR (Material Receipt Report). The API creates it when a Purchase Order is approved. A Purchasing user
@@ -32,6 +33,12 @@ const STATUS_BADGE = {
 const MAX_INVOICE = 50;
 const MAX_DR = 50;
 const MAX_REMARKS = 500;
+// SI (sales invoice) files: required to validate, same limits as the API (MmrAttachmentStorage)
+const SI_MAX_FILES = 5;
+const SI_MAX_BYTES = 10 * 1024 * 1024;
+const SI_ACCEPT = ".pdf,.jpg,.jpeg,.png";
+const SI_TYPES = /\.(pdf|jpe?g|png)$/i;
+const fileSize = (b) => (b >= 1048576 ? `${(b / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1024))} KB`);
 
 const currency = (val = 0) =>
     `\u20B1${Number(val || 0).toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -93,7 +100,7 @@ const customStyles = {
     cells: { style: { paddingLeft: "16px", paddingRight: "16px" } },
 };
 
-const EMPTY_FORM = { invoiceNo: "", drNo: "", dateReceived: "", remarks: "" };
+const EMPTY_FORM = { invoiceNo: "", invoiceDate: "", drNo: "", dateReceived: "", remarks: "" };
 
 const MmrDataTable = ({
     defaultStatus = "Open",
@@ -121,6 +128,14 @@ const MmrDataTable = ({
     const [series, setSeries] = useState({ loading: false, data: null, error: "" });
     const [result, setResult] = useState({ open: false, success: false, message: "" });
     const isSubmitting = useRef(false);
+
+    // -- SI attachments (new files picked, earlier files marked for removal, viewer) ---
+    const [siFiles, setSiFiles] = useState([]);
+    const [siRemoveIds, setSiRemoveIds] = useState([]);
+    const [siError, setSiError] = useState("");
+    const [siView, setSiView] = useState(null);   // { att, url }
+    const [siBusyId, setSiBusyId] = useState(null);
+    const siInputRef = useRef(null);
 
     // -- PDF viewer / download -------------------------------------------------
     const [pdfMmr, setPdfMmr] = useState(null);
@@ -161,6 +176,7 @@ const MmrDataTable = ({
         setSelected(row);
         setForm({
             invoiceNo: row.InvoiceNo || "",
+            invoiceDate: row.InvoiceDate ? String(row.InvoiceDate).slice(0, 10) : "",
             drNo: row.DrNo || "",
             dateReceived: row.DateReceived ? String(row.DateReceived).slice(0, 10) : "",
             remarks: row.Remarks || "",
@@ -168,7 +184,80 @@ const MmrDataTable = ({
         setApprovalRemarks("");
         setConfirmValidate(false);
         setDecision(null);
+        setSiFiles([]);
+        setSiRemoveIds([]);
+        setSiError("");
     };
+
+    // -- SI attachments --------------------------------------------------------
+    const keptAttachments = (selected?.Attachments || []).filter((a) => !siRemoveIds.includes(a.AttachmentId));
+    const siCount = keptAttachments.length + siFiles.length;
+
+    const pickSiFiles = (list) => {
+        setSiError("");
+        const picked = Array.from(list || []);
+        const bad = picked.find((f) => !SI_TYPES.test(f.name) || f.size === 0 || f.size > SI_MAX_BYTES);
+        if (bad) {
+            setSiError(!SI_TYPES.test(bad.name) ? `"${bad.name}" is not a PDF, JPG or PNG file.` : bad.size === 0 ? `"${bad.name}" is empty.` : `"${bad.name}" is larger than 10 MB.`);
+        }
+        const ok = picked.filter((f) => SI_TYPES.test(f.name) && f.size > 0 && f.size <= SI_MAX_BYTES);
+        setSiFiles((prev) => {
+            const merged = [...prev, ...ok.filter((f) => !prev.some((p) => p.name === f.name && p.size === f.size))];
+            const room = SI_MAX_FILES - keptAttachments.length;
+            if (merged.length > room) setSiError(`An MMR can have at most ${SI_MAX_FILES} SI files.`);
+            return merged.slice(0, Math.max(0, room));
+        });
+        if (siInputRef.current) siInputRef.current.value = "";
+    };
+
+    const openAttachment = async (att) => {
+        if (siBusyId) return;
+        setSiBusyId(att.AttachmentId);
+        const res = await fetchMmrAttachmentBlob(att.AttachmentId);
+        setSiBusyId(null);
+        if (!res.ok) { showResult(false, res.error); return; }
+        setSiView({ att, url: URL.createObjectURL(res.blob) });
+    };
+    const closeAttachment = () => { if (siView) URL.revokeObjectURL(siView.url); setSiView(null); };
+    const downloadAttachment = async (att) => {
+        if (siBusyId) return;
+        setSiBusyId(att.AttachmentId);
+        const res = await fetchMmrAttachmentBlob(att.AttachmentId, true);
+        setSiBusyId(null);
+        if (!res.ok) { showResult(false, res.error); return; }
+        saveBlob(res.blob, att.FileName);
+    };
+
+    // Read-only list of the SI files (shown to everyone who can open the MMR)
+    const attachmentList = (list, { removable = false } = {}) => (
+        <ul className="divide-y divide-gray-100 border border-gray-200 rounded-lg">
+            {list.map((a) => {
+                const removed = siRemoveIds.includes(a.AttachmentId);
+                return (
+                    <li key={a.AttachmentId} className={`flex items-center gap-3 px-3 py-2 text-sm ${removed ? "bg-red-50" : ""}`}>
+                        <FileText size={16} className="text-gray-400 shrink-0" />
+                        <div className="flex-1 min-w-0">
+                            <p className={`truncate font-medium ${removed ? "line-through text-gray-400" : "text-gray-900"}`}>{a.FileName}</p>
+                            <p className="text-xs text-gray-500">{fileSize(a.FileSize)} · {a.UploadedByName || "—"} · {formatDateTime(a.DateUploaded)}</p>
+                        </div>
+                        {!removed && (
+                            <>
+                                <button type="button" title="View" disabled={!!siBusyId} onClick={() => openAttachment(a)} className="text-green-700 hover:text-green-900 disabled:opacity-40">
+                                    {siBusyId === a.AttachmentId ? <Loader2 size={16} className="animate-spin" /> : <Eye size={16} />}
+                                </button>
+                                <button type="button" title="Download" disabled={!!siBusyId} onClick={() => downloadAttachment(a)} className="text-blue-600 hover:text-blue-800 disabled:opacity-40"><Download size={16} /></button>
+                            </>
+                        )}
+                        {removable && (
+                            removed
+                                ? <button type="button" title="Keep this file" onClick={() => setSiRemoveIds((ids) => ids.filter((x) => x !== a.AttachmentId))} className="text-gray-600 hover:text-gray-900"><Undo2 size={16} /></button>
+                                : <button type="button" title="Remove this file" onClick={() => setSiRemoveIds((ids) => [...ids, a.AttachmentId])} className="text-red-500 hover:text-red-700"><Trash2 size={16} /></button>
+                        )}
+                    </li>
+                );
+            })}
+        </ul>
+    );
 
     const busy = Boolean(validateState?.loading || approvalState?.loading);
 
@@ -189,9 +278,13 @@ const MmrDataTable = ({
         const invoice = form.invoiceNo.trim();
         if (!invoice) problems.push("Enter the Invoice No.");
         else if (invoice.length > MAX_INVOICE) problems.push(`Invoice No. can be at most ${MAX_INVOICE} characters.`);
+        if (!form.invoiceDate) problems.push("Enter the Invoice Date (Accounts Payable uses it for the due date).");
+        else if (form.invoiceDate > todayString()) problems.push("Invoice Date cannot be in the future.");
         if (form.drNo.trim().length > MAX_DR) problems.push(`DR No. can be at most ${MAX_DR} characters.`);
         if (form.dateReceived && form.dateReceived > todayString()) problems.push("Date Received cannot be in the future.");
         if (form.remarks.trim().length > MAX_REMARKS) problems.push(`Remarks can be at most ${MAX_REMARKS} characters.`);
+        if (siCount < 1) problems.push("Attach the SI (sales invoice) as a PDF or image.");
+        else if (siCount > SI_MAX_FILES) problems.push(`An MMR can have at most ${SI_MAX_FILES} SI files.`);
         if (!selected?.MmrNo) {
             if (series.loading) problems.push("Your MMR series is still loading. Please wait a moment.");
             else if (!series.data?.HasSeries) {
@@ -222,9 +315,12 @@ const MmrDataTable = ({
         const res = await dispatch(validateMmrData({
             MmrId: selected.MmrId,
             InvoiceNo: form.invoiceNo.trim(),
+            InvoiceDate: form.invoiceDate,
             DrNo: form.drNo.trim() || null,
             DateReceived: form.dateReceived || null,
             Remarks: form.remarks.trim() || null,
+            Files: siFiles,
+            RemoveAttachmentIds: siRemoveIds,
         }));
         isSubmitting.current = false;
         setConfirmValidate(false);
@@ -603,7 +699,7 @@ const MmrDataTable = ({
                             <div className="space-y-3 border border-gray-200 rounded-lg p-4">
                                 <p className="text-sm font-bold text-gray-900">Validation</p>
                                 {seriesBanner()}
-                                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
                                     <div>
                                         <label className="block mb-1 text-sm font-medium text-gray-700">
                                             Invoice No. <span className="text-red-500">*</span>
@@ -613,6 +709,18 @@ const MmrDataTable = ({
                                             maxLength={MAX_INVOICE}
                                             value={form.invoiceNo}
                                             onChange={(e) => setField("invoiceNo", e.target.value)}
+                                            className={inputClass}
+                                        />
+                                    </div>
+                                    <div>
+                                        <label className="block mb-1 text-sm font-medium text-gray-700">
+                                            Invoice Date <span className="text-red-500">*</span>
+                                        </label>
+                                        <input
+                                            type="date"
+                                            max={todayString()}
+                                            value={form.invoiceDate}
+                                            onChange={(e) => setField("invoiceDate", e.target.value)}
                                             className={inputClass}
                                         />
                                     </div>
@@ -648,10 +756,37 @@ const MmrDataTable = ({
                                         className={inputClass}
                                     />
                                 </div>
+                                <div>
+                                    <label className="block mb-1 text-sm font-medium text-gray-700">
+                                        SI (Sales Invoice) <span className="text-red-500">*</span>
+                                        <span className="text-xs text-gray-500 font-normal"> PDF, JPG or PNG, up to 10 MB each, {SI_MAX_FILES} files at most</span>
+                                    </label>
+                                    {(selected.Attachments || []).length > 0 && <div className="mb-2">{attachmentList(selected.Attachments, { removable: true })}</div>}
+                                    {siFiles.length > 0 && (
+                                        <ul className="mb-2 divide-y divide-gray-100 border border-green-200 bg-green-50 rounded-lg">
+                                            {siFiles.map((f, i) => (
+                                                <li key={`${f.name}-${f.size}-${i}`} className="flex items-center gap-3 px-3 py-2 text-sm">
+                                                    <Paperclip size={16} className="text-green-700 shrink-0" />
+                                                    <span className="flex-1 truncate">{f.name} <span className="text-xs text-gray-500">({fileSize(f.size)}, new)</span></span>
+                                                    <button type="button" title="Remove" onClick={() => setSiFiles((list) => list.filter((_, k) => k !== i))} className="text-red-500 hover:text-red-700"><X size={16} /></button>
+                                                </li>
+                                            ))}
+                                        </ul>
+                                    )}
+                                    {siCount < SI_MAX_FILES && (
+                                        <label className="flex items-center justify-center gap-2 border-2 border-dashed border-gray-300 rounded-lg px-4 py-3 text-sm text-gray-600 cursor-pointer hover:border-green-400 hover:bg-green-50">
+                                            <Paperclip size={16} /> {siCount === 0 ? "Attach the SI (required)" : "Attach another file"}
+                                            <input ref={siInputRef} type="file" accept={SI_ACCEPT} multiple className="hidden" onChange={(e) => pickSiFiles(e.target.files)} />
+                                        </label>
+                                    )}
+                                    {siError && <p className="text-xs text-red-600 mt-1">{siError}</p>}
+                                    {siCount === 0 && !siError && <p className="text-xs text-red-600 mt-1">The MMR can't be validated without the SI.</p>}
+                                </div>
                             </div>
                         ) : (
                             <div className="grid grid-cols-2 sm:grid-cols-3 gap-4 border border-gray-200 rounded-lg p-4">
                                 <Detail label="Invoice No." value={selected.InvoiceNo} mono />
+                                <Detail label="Invoice Date" value={selected.InvoiceDate ? formatDate(selected.InvoiceDate) : ""} />
                                 <Detail label="DR No." value={selected.DrNo} mono />
                                 <Detail label="Date Received" value={selected.DateReceived ? formatDate(selected.DateReceived) : ""} />
                                 <Detail label="Validated By" value={selected.ValidatedByName} />
@@ -660,6 +795,12 @@ const MmrDataTable = ({
                                 <Detail label="Date Closed" value={selected.DateClosed ? formatDateTime(selected.DateClosed) : ""} />
                                 <div className="col-span-2 sm:col-span-3">
                                     <Detail label="Remarks" value={selected.Remarks} />
+                                </div>
+                                <div className="col-span-2 sm:col-span-3">
+                                    <p className="text-xs text-gray-500 font-medium mb-1 flex items-center gap-1"><Paperclip size={12} /> SI (Sales Invoice)</p>
+                                    {(selected.Attachments || []).length > 0
+                                        ? attachmentList(selected.Attachments)
+                                        : <p className="text-sm text-red-600 font-semibold">No SI attached{selected.CanApprove ? ". Reject this MMR so the Purchasing office can upload the SI." : "."}</p>}
                                 </div>
                             </div>
                         )}
@@ -704,7 +845,9 @@ const MmrDataTable = ({
                         <p className="text-center font-semibold text-gray-900 mb-2">Validate this MMR?</p>
                         <p><span className="font-semibold">PO:</span> {selected?.PoNumber}</p>
                         <p><span className="font-semibold">Invoice No.:</span> {form.invoiceNo.trim()}</p>
+                        <p><span className="font-semibold">Invoice Date:</span> {form.invoiceDate}</p>
                         {form.drNo.trim() && <p><span className="font-semibold">DR No.:</span> {form.drNo.trim()}</p>}
+                        <p><span className="font-semibold">SI files:</span> {siCount}{siFiles.length > 0 ? ` (${siFiles.length} new)` : ""}</p>
                         <p className="text-xs text-gray-500 pt-2">It goes to the Finance Head for approval.</p>
                     </div>
                 }
@@ -771,6 +914,25 @@ const MmrDataTable = ({
                         onClick: () => { if (pdfMmr && !downloadingId) handleDownload(pdfMmr); },
                     },
                     { label: "Close", type: "blue", onClick: closePdf },
+                ]}
+            />
+
+            {/* SI attachment viewer */}
+            <ModalComponent
+                isOpen={!!siView}
+                onClose={closeAttachment}
+                title={<span className="font-bold text-base sm:text-lg text-gray-900 break-all">{siView?.att.FileName}</span>}
+                size="w-[95vw] max-w-5xl"
+                body={siView && (
+                    <div className="p-2 h-[75vh] flex items-center justify-center">
+                        {siView.att.ContentType === "application/pdf"
+                            ? <iframe title={siView.att.FileName} src={siView.url} className="w-full h-full rounded-lg border border-gray-200" />
+                            : <img src={siView.url} alt={siView.att.FileName} className="max-w-full max-h-full object-contain rounded-lg" />}
+                    </div>
+                )}
+                buttons={[
+                    { label: "Download", type: "green", closeOnClick: false, onClick: () => { if (siView) downloadAttachment(siView.att); } },
+                    { label: "Close", type: "blue", onClick: closeAttachment },
                 ]}
             />
 

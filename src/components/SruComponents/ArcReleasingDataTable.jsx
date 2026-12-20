@@ -182,7 +182,10 @@ const ArcReleasingDataTable = () => {
         setResultModal({
             open: true,
             title: "ARC released",
-            message: `${res.releasedCount} ARC${res.releasedCount === 1 ? "" : "s"} newly released. ${res.alreadyReleasedCount} already released.`,
+            message: `${res.releasedCount} ARC${res.releasedCount === 1 ? "" : "s"} newly released. ${res.alreadyReleasedCount} already released.`
+                + (res.blockedCount > 0
+                    ? ` ${res.blockedCount} not released (on hold: past-due tuition, CFW or Academic hold); the students and parents were told why and which office to contact.`
+                    : ""),
         });
         setReloadKey((k) => k + 1);
     };
@@ -203,13 +206,19 @@ const ArcReleasingDataTable = () => {
         },
         {
             name: "Release Status",
-            minWidth: "190px",
+            minWidth: "320px",
+            wrap: true,
             cell: (r) => (
                 <div className="py-1">
-                    <span className={`text-xs font-semibold px-2 py-1 rounded-full ${r.IsReleased ? "bg-green-100 text-green-700" : "bg-gray-100 text-gray-600"}`}>
-                        {r.IsReleased ? "Released" : "Not released"}
+                    <span className={`text-xs font-semibold px-2 py-1 rounded-full ${r.IsReleased ? "bg-green-100 text-green-700" : r.IsBlocked ? "bg-red-100 text-red-700" : "bg-gray-100 text-gray-600"}`}>
+                        {r.IsReleased ? "Released" : r.IsBlocked ? "On hold" : "Not released"}
                     </span>
                     {r.IsReleased && <p className="text-xs text-gray-500 mt-1">{formatDate(r.DateReleased)}</p>}
+                    {!r.IsReleased && r.IsBlocked && (r.HoldReasons || []).map((h, i) => (
+                        <p key={i} className="text-[11px] text-red-700 mt-1" title={h.Message}>
+                            <b>{h.Office === "FINANCE" ? "Finance" : h.Office === "CFW" ? "CFW" : "Academic"}:</b> {h.Message}
+                        </p>
+                    ))}
                 </div>
             ),
         },
@@ -290,6 +299,9 @@ const ArcReleasingDataTable = () => {
                     <span className="px-3 py-1 rounded-full bg-gray-100 text-gray-700 font-semibold">Total: {counts.studentCount}</span>
                     <span className="px-3 py-1 rounded-full bg-green-100 text-green-700 font-semibold">Released: {counts.releasedCount}</span>
                     <span className="px-3 py-1 rounded-full bg-yellow-100 text-yellow-700 font-semibold">Not released: {counts.notReleasedCount}</span>
+                    {rows.some((r) => r.IsBlocked && !r.IsReleased) && (
+                        <span className="px-3 py-1 rounded-full bg-red-100 text-red-700 font-semibold">On hold (this page): {rows.filter((r) => r.IsBlocked && !r.IsReleased).length}</span>
+                    )}
                 </div>
             )}
 
@@ -379,6 +391,7 @@ const ArcReleasingDataTable = () => {
                 body={
                     <p className="text-sm text-gray-700 mt-2">
                         Release the ARC of {counts.studentCount} student{counts.studentCount === 1 ? "" : "s"} of {sectionLabel}, {periodLabel}? Students and parents will be able to view it.
+                        {" "}Students with past-due tuition or an active CFW / Academic hold are not released; they and their parents are told why and which office to contact.
                     </p>
                 }
                 buttons={[

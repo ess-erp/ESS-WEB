@@ -2353,7 +2353,8 @@ export const calculatePayrollForPeriod = (periodId) => async (dispatch) => {
     dispatch(calculatePayrollForPeriodRequest());
     try {
         const token = getToken();
-        const url = `${baseUrl}/hr/calculate-payroll?periodId=${periodId}`;
+        // All employees of the cutoff in one call (the page paginates locally and Save needs every employee)
+        const url = `${baseUrl}/hr/calculate-payroll?periodId=${periodId}&pageNumber=1&pageSize=100000`;
 
         const response = await fetch(url, {
             method: 'POST',
@@ -2738,3 +2739,36 @@ export const fetchPayslipPdf = async (payrollChildId, download = false) => {
         return { ok: false, error: error.message };
     }
 };
+
+// ============================================================================
+// Payroll setup (School Calendar-based payslip computation)
+// Every call returns { ok, data, message }; rule failures are 4xx with { message }.
+// ============================================================================
+const payrollSetupCall = async (path, method = 'GET', body = null) => {
+    try {
+        const token = getToken();
+        const res = await fetch(`${baseUrl}/hr/${path}`, {
+            method,
+            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+            body: body ? JSON.stringify(body) : undefined,
+        });
+        const data = await res.json().catch(() => null);
+        if (!res.ok) return { ok: false, data, message: data?.message || data?.Message || `Request failed (${res.status})` };
+        if (data && typeof data === 'object' && !Array.isArray(data) && data.Ok === false) return { ok: false, data, message: data.Message || 'The request was not completed.' };
+        return { ok: true, data, message: data?.Message || data?.message || '' };
+    } catch (err) {
+        return { ok: false, data: null, message: err.message };
+    }
+};
+export const fetchPayrollSetup = (calendarId) => async () => payrollSetupCall(`payroll-setup${calendarId ? `?calendarId=${calendarId}` : ''}`);
+export const fetchSavePayrollSettings = (body) => async () => payrollSetupCall('save-payroll-settings', 'POST', body);
+export const fetchSavePayComponent = (body) => async () => payrollSetupCall('save-pay-component', 'POST', body);
+export const fetchSavePayComponentRate = (body) => async () => payrollSetupCall('save-pay-component-rate', 'POST', body);
+export const fetchSavePayTemplateLine = (body) => async () => payrollSetupCall('save-pay-template-line', 'POST', body);
+export const fetchDeletePayTemplateLine = (templateLineId) => async () => payrollSetupCall(`delete-pay-template-line/${templateLineId}`, 'POST');
+export const fetchCopyPayrollYear = (body) => async () => payrollSetupCall('copy-payroll-year', 'POST', body);
+export const fetchPayrollEmployeeOptions = (search = '') => async () => payrollSetupCall(`payroll-employee-options?search=${encodeURIComponent(search)}`);
+export const fetchEmployeePayAdjustments = ({ calendarId, employeeId, search = '' } = {}) => async () =>
+    payrollSetupCall(`employee-pay-adjustments?calendarId=${calendarId || ''}${employeeId ? `&employeeId=${employeeId}` : ''}&search=${encodeURIComponent(search)}`);
+export const fetchSaveEmployeePayAdjustment = (body) => async () => payrollSetupCall('save-employee-pay-adjustment', 'POST', body);
+export const fetchDeleteEmployeePayAdjustment = (adjustmentId) => async () => payrollSetupCall(`delete-employee-pay-adjustment/${adjustmentId}`, 'POST');

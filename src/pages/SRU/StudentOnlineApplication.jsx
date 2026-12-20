@@ -1,10 +1,13 @@
 ﻿import React, { useEffect, useState } from "react";
 import Breadcrumb from "../../components/SharedComponents/Breadcrumb";
 import StudentDataTable from "../../components/SruComponents/StudentDataTable";
+import StudentMasterEntry from "../../components/SruComponents/StudentMasterEntry";
 
 
 const StudentOnlineApplication = () => {
 
+    // Bumped after a student is added or uploaded, so the table reloads
+    const [tableKey, setTableKey] = useState(0);
     useEffect(() => {
         document.title = 'Student Master List | SRU';
     }, []);
@@ -39,8 +42,11 @@ const StudentOnlineApplication = () => {
                             <strong className="font-bold">Note: </strong>
                             <span className="block sm:inline">Please click the button below to view the table.</span>
                         </div>
+                        <div className="flex justify-end">
+                            <StudentMasterEntry onChanged={() => setTableKey((k) => k + 1)} />
+                        </div>
                         <div>
-                            <StudentDataTable />
+                            <StudentDataTable key={tableKey} />
                         </div>
                     </div>
                 </section>

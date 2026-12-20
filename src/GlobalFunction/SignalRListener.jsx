@@ -246,7 +246,7 @@ const SignalRListener = ({ userId, userRole }) => {
                         }
                     }
                     // RAW_SCORE_ENCODED, ADMISSION_LETTER, ASSESSMENT_PLAN_PAID, CALENDAR_EVENT,
-                    // TICKET_CREATED, TICKET_STATUS_CHANGED (see notificationTypes.js).
+                    // TICKET_CREATED, TICKET_STATUS_CHANGED, TICKET_ASSIGNED (see notificationTypes.js).
                     // ...data keeps TypeOfNotification + NotificationId so the toast can open the page.
                     else if (NOTIFICATION_TYPES[notificationType]) {
                         const route = getNotificationRoute(notificationType, userRole);

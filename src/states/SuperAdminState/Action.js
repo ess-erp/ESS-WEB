@@ -304,3 +304,29 @@ export const resetUserPassword = (userId, payload) => async (dispatch) => {
         return { ok: false, error: error.message };
     }
 };
+// ============================================================================
+// User role management (UserRoleTable). Plain async helpers returning { ok, data, message }.
+// The Super Admin API answers camelCase: { success, message, data }.
+// ============================================================================
+const roleCall = async (path, method = 'GET', body) => {
+    try {
+        const res = await fetch(`${baseUrl}/super-admin/${path}`, {
+            method,
+            headers: body !== undefined ? { 'Content-Type': 'application/json' } : undefined,
+            body: body !== undefined ? JSON.stringify(body) : undefined,
+        });
+        const json = await res.json().catch(() => null);
+        if (!res.ok || json?.success === false) {
+            return { ok: false, data: null, message: json?.message || `Request failed (${res.status})` };
+        }
+        return { ok: true, data: json?.data, message: json?.message || '' };
+    } catch (err) {
+        return { ok: false, data: null, message: err.message };
+    }
+};
+
+export const fetchRolesForAdmin = ({ status = 'active', search = '', page = 1, pageSize = 10 } = {}) =>
+    roleCall(`user-roles?status=${status}&search=${encodeURIComponent(search)}&page=${page}&pageSize=${pageSize}`);
+export const createRole = (body) => roleCall('user-roles', 'POST', body);
+export const updateRole = (userRoleId, body) => roleCall(`user-roles/${userRoleId}`, 'POST', body);
+export const setRoleStatus = (userRoleId, active) => roleCall(`user-roles/${userRoleId}/status?active=${active}`, 'POST');

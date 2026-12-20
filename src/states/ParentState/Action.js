@@ -587,6 +587,20 @@ export const fetchCartCheckoutData = (payload) => async (dispatch) => {
     }
 };
 
+// ---- Why a child's ARC is on hold (past-due tuition, CFW or Academic hold) and which office to contact ----
+export const fetchChildrenArcHolds = async () => {
+    try {
+        const response = await fetch(`${baseUrl}/parent/get-children-arc-holds`, { method: 'GET' });
+        if (!response.ok) {
+            const errorData = await response.json().catch(() => ({}));
+            throw new Error(errorData.message || `Could not load the report card notices (status ${response.status}).`);
+        }
+        const res = await response.json();
+        return { ok: true, data: res.data || [] };
+    } catch (error) {
+        return { ok: false, error: error.message };
+    }
+};
 // ---- Released ARC (report cards) of the parent's children -------------------
 export const fetchChildrenArc = async () => {
     try {

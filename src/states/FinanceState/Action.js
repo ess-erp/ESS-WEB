@@ -115,12 +115,12 @@ export const approvePayrollBatchFailure = (error) => ({
  * @param {string} payload.remarks - Optional approval remarks
  * @returns {Object} { ok: boolean, message: string }
  */
-export const approvePayrollBatch = (payrollMasterId, remarks) => async (dispatch) => {
+export const approvePayrollBatch = (payrollMasterId, remarks, bankAccountId = 0) => async (dispatch) => {
     dispatch(approvePayrollBatchRequest());
     try {
         console.log(payrollMasterId);
         const token = getToken();
-        const url = `${baseUrl}/hr/approve-payroll?payrollMasterId=${payrollMasterId}&remarks=${remarks}`;
+        const url = `${baseUrl}/hr/approve-payroll?payrollMasterId=${payrollMasterId}&remarks=${encodeURIComponent(remarks)}&bankAccountId=${bankAccountId}`;
 
         const response = await fetch(url, {
             method: 'POST',
@@ -130,6 +130,10 @@ export const approvePayrollBatch = (payrollMasterId, remarks) => async (dispatch
             },
         });
         const res = await response.json();
+        if (res.ok === false) {
+            dispatch(approvePayrollBatchFailure(res.message));
+            return { ok: false, error: res.message || 'Failed to approve payroll batch' };
+        }
         dispatch(approvePayrollBatchSuccess(res));
         return { ok: true, message: res.message || 'Payroll batch approved successfully' };
     } catch (error) {

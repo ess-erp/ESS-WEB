@@ -624,13 +624,23 @@ export const fetchGetMmrData = (page = 1, pageSize = 10, search = '', status = '
 export const validateMmrRequest = () => ({ type: VALIDATE_MMR_REQUEST });
 export const validateMmrSuccess = (data) => ({ type: VALIDATE_MMR_SUCCESS, payload: data });
 export const validateMmrFailure = (error) => ({ type: VALIDATE_MMR_FAILURE, payload: error });
-// POST purchasing/validate-mmr { MmrId, InvoiceNo, DrNo, DateReceived, Remarks } -> data { MmrId, Status, MmrNo }
+// POST purchasing/validate-mmr (multipart/form-data)
+// { MmrId, InvoiceNo, InvoiceDate, DrNo, DateReceived, Remarks, Files: File[], RemoveAttachmentIds: number[] } -> data { MmrId, Status, MmrNo }
+// At least one SI file (PDF / JPG / PNG) must be attached; the API rejects the validation otherwise.
 export const validateMmrData = (payload) => async (dispatch) => {
     dispatch(validateMmrRequest());
     try {
-        const res = await fetch(`${baseUrl}/purchasing/validate-mmr`, {
-            method: 'POST', headers: authHeaders(getToken()), body: JSON.stringify(payload),
-        });
+        const form = new FormData();
+        form.append('MmrId', payload.MmrId);
+        form.append('InvoiceNo', payload.InvoiceNo ?? '');
+        if (payload.InvoiceDate) form.append('InvoiceDate', payload.InvoiceDate);
+        if (payload.DrNo) form.append('DrNo', payload.DrNo);
+        if (payload.DateReceived) form.append('DateReceived', payload.DateReceived);
+        if (payload.Remarks) form.append('Remarks', payload.Remarks);
+        (payload.Files || []).forEach((f) => form.append('Files', f));
+        (payload.RemoveAttachmentIds || []).forEach((id) => form.append('RemoveAttachmentIds', id));
+        // No Content-Type header: the browser sets the multipart boundary itself
+        const res = await fetch(`${baseUrl}/purchasing/validate-mmr`, { method: 'POST', body: form });
         const data = await parseResponse(res);
         dispatch(validateMmrSuccess(data));
         return { ok: true, data: data.data, message: data.message };
@@ -671,5 +681,19 @@ export const fetchMmrPdf = async (mmrId, download = false) => {
         return { ok: true, blob, fileName: match ? decodeURIComponent(match[1]) : `MMR-${mmrId}.pdf` };
     } catch (error) {
         return { ok: false, error: error.message };
+    }
+};
+
+// GET purchasing/mmr-attachment/{id}: an SI file of an MMR as a blob (view in a modal or download)
+export const fetchMmrAttachmentBlob = async (attachmentId, download = false) => {
+    try {
+        const res = await fetch(`${baseUrl}/purchasing/mmr-attachment/${attachmentId}${download ? '?download=true' : ''}`);
+        if (!res.ok) {
+            const data = await res.json().catch(() => null);
+            return { ok: false, error: data?.message || `Could not open the attachment (${res.status}).` };
+        }
+        return { ok: true, blob: await res.blob() };
+    } catch (err) {
+        return { ok: false, error: err.message };
     }
 };

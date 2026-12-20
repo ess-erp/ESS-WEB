@@ -1,6 +1,5 @@
 import { useState, useEffect, useMemo } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
-import { AnimatePresence, motion } from 'framer-motion';
 import { Plus, Lock, Pencil, ChevronRight, ChevronDown } from 'lucide-react';
 import ModalComponent from '../ButtonsComponents/ModalComponent';
 import SearchableSelect from '../ButtonsComponents/SearchableSelect';
@@ -591,11 +590,8 @@ const CoaDataTable = () => {
                                                       'text-sm text-gray-600';
 
                                     return (
-                                        <motion.tr
+                                        <tr
                                             key={id}
-                                            initial={{ opacity: 0 }}
-                                            animate={{ opacity: 1 }}
-                                            transition={{ duration: 0.15 }}
                                             className={`${rowBg} transition-colors`}
                                         >
                                             {/* Account Name — carries indent + toggle */}
@@ -668,7 +664,7 @@ const CoaDataTable = () => {
                                                     <Pencil size={14} />
                                                 </button>
                                             </td>
-                                        </motion.tr>
+                                        </tr>
                                     );
                                 })
                             )}

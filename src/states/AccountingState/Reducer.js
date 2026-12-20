@@ -416,6 +416,7 @@ const accountingReducer = (state = initialState, action) => {
                     loading: false,
                     data:         action.payload?.Data         ?? action.payload?.data         ?? [],
                     summary:      action.payload?.Summary      ?? action.payload?.summary      ?? { totalDebit: 0, totalCredit: 0, netChange: 0 },
+                    period:       action.payload?.period       ?? {},
                     totalRecords: action.payload?.TotalRecords ?? action.payload?.totalRecords ?? 0,
                     error: null,
                     success: true,

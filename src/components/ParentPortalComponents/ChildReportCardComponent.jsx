@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import DataTable from "react-data-table-component";
 import { Download, Eye } from "lucide-react";
 import ModalComponent from "../ButtonsComponents/ModalComponent";
-import { fetchChildArcPdf, fetchChildrenArc } from "../../states/ParentState/Action";
+import { fetchChildArcPdf, fetchChildrenArc, fetchChildrenArcHolds } from "../../states/ParentState/Action";
 
 const formatDate = (value) => {
     const d = value ? new Date(value) : null;
@@ -23,13 +23,15 @@ const saveBlob = (blob, fileName) => {
 
 const ChildReportCardComponent = () => {
     const [rows, setRows] = useState([]);
+    const [holds, setHolds] = useState([]);   // children whose ARC is on hold, with the reasons
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState("");
     const [viewer, setViewer] = useState({ open: false, loading: false, url: "", blob: null, fileName: "", row: null, error: "" });
 
     const load = useCallback(async () => {
         setLoading(true);
-        const res = await fetchChildrenArc();
+        const [res, holdRes] = await Promise.all([fetchChildrenArc(), fetchChildrenArcHolds()]);
+        setHolds(holdRes.ok ? holdRes.data : []);
         setLoading(false);
         if (res.ok) {
             setRows(res.data);
@@ -92,6 +94,14 @@ const ChildReportCardComponent = () => {
 
     return (
         <div className="flex flex-col space-y-4">
+            {holds.map((h) => (
+                <div key={h.StudentId} className="bg-red-50 border border-red-300 text-red-800 px-4 py-3 rounded-lg text-sm space-y-1" role="status">
+                    <p className="font-bold">The report card (ARC) of {h.StudentName} for S.Y. {h.SchoolYear} is on hold</p>
+                    {(h.Reasons || []).map((r, i) => (
+                        <p key={i}><b>{r.Title}:</b> {r.Message}</p>
+                    ))}
+                </div>
+            ))}
             {error && (
                 <div className="bg-red-50 border border-red-400 text-red-700 px-4 py-3 rounded-lg text-sm" role="alert">{error}</div>
             )}

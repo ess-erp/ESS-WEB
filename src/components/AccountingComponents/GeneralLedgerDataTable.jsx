@@ -1,11 +1,11 @@
 import { useState, useEffect } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
-import { Search, TrendingUp, TrendingDown, Scale, RefreshCw, Download } from 'lucide-react';
-import { motion } from 'framer-motion';
+import { Search, TrendingUp, TrendingDown, Scale, RefreshCw, Download, Eye } from 'lucide-react';
 import DataTable from 'react-data-table-component';
-import { fetchGeneralLedger, fetchGetCoaFlatData } from '../../states/AccountingState/Action';
+import { fetchGeneralLedger, fetchGeneralLedgerDetail, fetchGetCoaFlatData } from '../../states/AccountingState/Action';
 import { fetchGetSchoolYearListData } from '../../states/SharedState/Action';
 import SearchableSelect from '../ButtonsComponents/SearchableSelect';
+import ModalComponent from '../ButtonsComponents/ModalComponent';
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 const fmt = (n) =>
@@ -47,6 +47,23 @@ const GeneralLedgerDataTable = () => {
     const [startDate, setStartDate] = useState('');
     const [endDate, setEndDate] = useState('');
     
+    // View details modal
+    const [viewOpen, setViewOpen] = useState(false);
+    const [viewLoading, setViewLoading] = useState(false);
+    const [viewDetail, setViewDetail] = useState(null);
+    const [viewError, setViewError] = useState('');
+
+    const handleView = async (journalId) => {
+        setViewOpen(true);
+        setViewLoading(true);
+        setViewDetail(null);
+        setViewError('');
+        const res = await dispatch(fetchGeneralLedgerDetail(journalId));
+        if (res?.ok) setViewDetail(res.data);
+        else setViewError(res?.err || 'Unable to load the journal entry.');
+        setViewLoading(false);
+    };
+
     // Pagination
     const [page, setPage] = useState(1);
     const [pageSize, setPageSize] = useState(10);
@@ -85,7 +102,6 @@ const GeneralLedgerDataTable = () => {
 
     const handleReset = () => {
         setSearchQuery('');
-        setSelectedSchoolYear(null);
         setSelectedAccount(null);
         setStartDate('');
         setEndDate('');
@@ -112,16 +128,7 @@ const GeneralLedgerDataTable = () => {
         label: `${acc.accountCode ?? acc.AccountCode} - ${acc.accountName ?? acc.AccountName}`,
     }));
 
-    // Calculate running balance
-    const calculateRunningBalance = () => {
-        let balance = 0;
-        return generalLedgerState.data.map(entry => {
-            balance += (entry.Debit || 0) - (entry.Credit || 0);
-            return { ...entry, RunningBalance: balance };
-        });
-    };
-
-    const dataWithBalance = calculateRunningBalance();
+    // Running balances are computed by the server, per account
     const totalRecords = generalLedgerState.totalRecords || 0;
 
     // Summary from Redux state
@@ -129,6 +136,11 @@ const GeneralLedgerDataTable = () => {
     const totalDebit = summary.totalDebit ?? summary.totalDebits ?? 0;
     const totalCredit = summary.totalCredit ?? summary.totalCredits ?? 0;
     const netChange = summary.netChange ?? summary.netBalance ?? 0;
+    const entryCount = summary.entryCount ?? 0;
+    const period = generalLedgerState.period || {};
+    const toInput = (d) => (d ? String(d).slice(0, 10) : undefined);
+    // No year picked yet: show the active year the server resolved
+    const yearValue = selectedSchoolYear || schoolYearOptions.find((o) => o.value === period.schoolYearId) || null;
 
     // Columns
     const columns = [
@@ -210,36 +222,115 @@ const GeneralLedgerDataTable = () => {
                 <span className="font-bold text-gray-900">₱{fmt(r.RunningBalance)}</span>
             ),
         },
+        {
+            name: 'View',
+            width: '80px',
+            center: true,
+            cell: (r) =>
+                r.IsOpeningBalance || !r.JournalId ? null : (
+                    <button
+                        onClick={() => handleView(r.JournalId)}
+                        title="View details"
+                        className="p-2 rounded-lg text-green-700 hover:bg-green-100 transition-colors"
+                    >
+                        <Eye size={18} />
+                    </button>
+                ),
+        },
     ];
+
+    const statusClass = (s) =>
+        s === 'POSTED' ? 'bg-green-100 text-green-700' : s === 'CANCELLED' ? 'bg-red-100 text-red-700' : 'bg-yellow-100 text-yellow-700';
+    const fmtDate = (d) => (d ? new Date(d).toLocaleString('en-PH', { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—');
+    const Field = ({ label, children }) => (
+        <div><span className="text-gray-500">{label}</span><div className="font-semibold">{children}</div></div>
+    );
+
+    const detailBody = viewLoading ? (
+        <div className="py-10 flex flex-col items-center">
+            <RefreshCw className="animate-spin text-green-600 mb-2" size={28} />
+            <p className="text-gray-600 text-sm">Loading journal entry...</p>
+        </div>
+    ) : viewError ? (
+        <p className="text-red-600 text-sm py-6">{viewError}</p>
+    ) : viewDetail ? (
+        <div className="text-left text-sm space-y-4">
+            <div className="grid grid-cols-2 gap-x-6 gap-y-3">
+                <Field label="Reference">{viewDetail.Reference}</Field>
+                <Field label="Status">
+                    <span className={`px-2 py-0.5 rounded-full text-xs font-semibold ${statusClass(viewDetail.Status)}`}>{viewDetail.Status}</span>
+                </Field>
+                <Field label={viewDetail.PartyType || 'Name'}>{viewDetail.PartyName || '—'}</Field>
+                <Field label="School Year">{viewDetail.SchoolYear || '—'}</Field>
+                <Field label="Prepared By">{viewDetail.CreatedBy || '—'}</Field>
+                <Field label="Date Created">{fmtDate(viewDetail.DateCreated)}</Field>
+                <Field label={viewDetail.Status === 'CANCELLED' ? 'Cancelled By' : 'Posted By'}>{viewDetail.PostedBy || '—'}</Field>
+                <Field label={viewDetail.Status === 'CANCELLED' ? 'Date Cancelled' : 'Date Posted'}>{fmtDate(viewDetail.DatePosted)}</Field>
+            </div>
+            <div className="border border-gray-200 rounded-lg overflow-hidden">
+                <table className="w-full text-xs">
+                    <thead className="bg-green-600 text-white uppercase">
+                        <tr>
+                            <th className="px-3 py-2 text-left">Account</th>
+                            <th className="px-3 py-2 text-right">Debit</th>
+                            <th className="px-3 py-2 text-right">Credit</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {viewDetail.Lines.map((l, i) => (
+                            <tr key={i} className={`border-t border-gray-100 ${l.IsReversal ? 'bg-red-50' : ''}`}>
+                                <td className="px-3 py-2">
+                                    <span className="font-mono font-bold">{l.AccountCode}</span> {l.AccountTitle}
+                                    {l.IsReversal && <span className="ml-2 text-red-600 font-semibold">(reversal)</span>}
+                                    {l.Remarks && <p className="text-gray-500">{l.Remarks}</p>}
+                                </td>
+                                <td className="px-3 py-2 text-right">{l.Debit ? `₱${fmt(l.Debit)}` : '—'}</td>
+                                <td className="px-3 py-2 text-right">{l.Credit ? `₱${fmt(l.Credit)}` : '—'}</td>
+                            </tr>
+                        ))}
+                    </tbody>
+                    <tfoot className="bg-gray-50 font-bold">
+                        <tr className="border-t border-gray-200">
+                            <td className="px-3 py-2">Total</td>
+                            <td className="px-3 py-2 text-right">₱{fmt(viewDetail.TotalDebit)}</td>
+                            <td className="px-3 py-2 text-right">₱{fmt(viewDetail.TotalCredit)}</td>
+                        </tr>
+                    </tfoot>
+                </table>
+            </div>
+        </div>
+    ) : null;
 
     return (
         <div className="w-full space-y-4">
+            <ModalComponent
+                isOpen={viewOpen}
+                onClose={() => setViewOpen(false)}
+                title="Journal Entry Details"
+                body={detailBody}
+                size="w-full max-w-2xl"
+                maxHeight="85vh"
+                buttons={[{ label: 'Close', type: 'blue', onClick: () => setViewOpen(false) }]}
+            />
+
             {/* Summary Cards */}
             <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-                <motion.div 
+                <div 
                     className="bg-white rounded-xl p-5 border border-gray-200 shadow-sm"
-                    initial={{ opacity: 0, y: 20 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ duration: 0.4, delay: 0.1 }}
-                    whileHover={{ scale: 1.02, y: -4 }}
                 >
                     <div className="flex items-center justify-between">
                         <div>
                             <p className="text-xs text-gray-600 mb-1 uppercase font-semibold">Total Entries</p>
-                            <h3 className="text-2xl font-bold text-gray-900">{totalRecords.toLocaleString()}</h3>
+                            <h3 className="text-2xl font-bold text-gray-900">{entryCount.toLocaleString()}</h3>
                         </div>
                         <div className="bg-blue-100 rounded-full p-3">
                             <Search size={24} className="text-blue-600" />
                         </div>
                     </div>
-                </motion.div>
+                </div>
 
-                <motion.div 
+                <div 
                     className="bg-white rounded-xl p-5 border border-gray-200 shadow-sm"
-                    initial={{ opacity: 0, y: 20 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ duration: 0.4, delay: 0.2 }}
-                    whileHover={{ scale: 1.02, y: -4 }}
                 >
                     <div className="flex items-center justify-between">
                         <div>
@@ -250,14 +341,10 @@ const GeneralLedgerDataTable = () => {
                             <TrendingUp size={24} className="text-blue-600" />
                         </div>
                     </div>
-                </motion.div>
+                </div>
 
-                <motion.div 
+                <div 
                     className="bg-white rounded-xl p-5 border border-gray-200 shadow-sm"
-                    initial={{ opacity: 0, y: 20 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ duration: 0.4, delay: 0.3 }}
-                    whileHover={{ scale: 1.02, y: -4 }}
                 >
                     <div className="flex items-center justify-between">
                         <div>
@@ -268,14 +355,10 @@ const GeneralLedgerDataTable = () => {
                             <TrendingDown size={24} className="text-green-600" />
                         </div>
                     </div>
-                </motion.div>
+                </div>
 
-                <motion.div 
+                <div 
                     className="bg-white rounded-xl p-5 border border-gray-200 shadow-sm"
-                    initial={{ opacity: 0, y: 20 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ duration: 0.4, delay: 0.4 }}
-                    whileHover={{ scale: 1.02, y: -4 }}
                 >
                     <div className="flex items-center justify-between">
                         <div>
@@ -288,15 +371,12 @@ const GeneralLedgerDataTable = () => {
                             <Scale size={24} className="text-purple-600" />
                         </div>
                     </div>
-                </motion.div>
+                </div>
             </div>
 
             {/* Main Content */}
-            <motion.div 
+            <div 
                 className="bg-green-600 text-white rounded-t-2xl p-5"
-                initial={{ opacity: 0, x: -20 }}
-                animate={{ opacity: 1, x: 0 }}
-                transition={{ duration: 0.5, delay: 0.5 }}
             >
                 <h3 className="font-bold text-lg flex items-center gap-2">
                     <Search size={20} />
@@ -305,14 +385,11 @@ const GeneralLedgerDataTable = () => {
                 <p className="text-green-100 text-sm mt-1">
                     Statement of all accounting entries with filters
                 </p>
-            </motion.div>
+            </div>
 
             {/* Search & Filters */}
-            <motion.div 
+            <div 
                 className="bg-white rounded-b-2xl border border-gray-200 shadow-sm p-6 space-y-4"
-                initial={{ opacity: 0, x: -20 }}
-                animate={{ opacity: 1, x: 0 }}
-                transition={{ duration: 0.5, delay: 0.6 }}
             >
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4">
                     {/* Search */}
@@ -336,9 +413,9 @@ const GeneralLedgerDataTable = () => {
                         <label className="block text-xs font-semibold text-gray-700 mb-2">School Year</label>
                         <SearchableSelect
                             options={schoolYearOptions}
-                            value={selectedSchoolYear}
-                            onChange={setSelectedSchoolYear}
-                            placeholder="All School Years"
+                            value={yearValue}
+                            onChange={(o) => { setSelectedSchoolYear(o); setStartDate(''); setEndDate(''); setPage(1); }}
+                            placeholder="School Year"
                         />
                     </div>
 
@@ -359,6 +436,8 @@ const GeneralLedgerDataTable = () => {
                         <input
                             type="date"
                             value={startDate}
+                            min={toInput(period.startDate)}
+                            max={toInput(period.endDate)}
                             onChange={(e) => setStartDate(e.target.value)}
                             className="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-transparent"
                         />
@@ -370,6 +449,8 @@ const GeneralLedgerDataTable = () => {
                         <input
                             type="date"
                             value={endDate}
+                            min={toInput(period.startDate)}
+                            max={toInput(period.endDate)}
                             onChange={(e) => setEndDate(e.target.value)}
                             className="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-transparent"
                         />
@@ -378,46 +459,38 @@ const GeneralLedgerDataTable = () => {
 
                 {/* Action Buttons */}
                 <div className="flex gap-2">
-                    <motion.button
+                    <button
                         onClick={handleSearch}
                         disabled={generalLedgerState.loading}
                         className="flex items-center gap-2 px-4 py-2 bg-green-600 text-white text-sm font-semibold rounded-lg hover:bg-green-700 disabled:bg-gray-400 transition-colors"
-                        whileHover={{ scale: 1.05 }}
-                        whileTap={{ scale: 0.95 }}
                     >
                         <RefreshCw size={16} className={generalLedgerState.loading ? 'animate-spin' : ''} />
                         Search
-                    </motion.button>
-                    <motion.button
+                    </button>
+                    <button
                         onClick={handleReset}
                         className="flex items-center gap-2 px-4 py-2 bg-gray-600 text-white text-sm font-semibold rounded-lg hover:bg-gray-700 transition-colors"
-                        whileHover={{ scale: 1.05 }}
-                        whileTap={{ scale: 0.95 }}
                     >
                         Reset Filters
-                    </motion.button>
-                    <motion.button
+                    </button>
+                    <button
                         onClick={handleExport}
                         className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white text-sm font-semibold rounded-lg hover:bg-blue-700 transition-colors ml-auto"
-                        whileHover={{ scale: 1.05 }}
-                        whileTap={{ scale: 0.95 }}
                     >
                         <Download size={16} />
                         Export to Excel
-                    </motion.button>
+                    </button>
                 </div>
-            </motion.div>
+            </div>
 
             {/* Data Table */}
-            <motion.div 
+            <div 
                 className="bg-white rounded-2xl border border-gray-200 shadow-sm overflow-hidden"
-                initial={{ opacity: 0, y: 20 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.5, delay: 0.7 }}
             >
                 <DataTable
                     columns={columns}
-                    data={dataWithBalance}
+                    data={generalLedgerState.data || []}
+                    conditionalRowStyles={[{ when: (r) => r.IsOpeningBalance, style: { backgroundColor: '#f3f4f6', fontStyle: 'italic', fontWeight: 600 } }]}
                     customStyles={customStyles}
                     progressPending={generalLedgerState.loading}
                     progressComponent={
@@ -447,7 +520,7 @@ const GeneralLedgerDataTable = () => {
                         rangeSeparatorText: 'of',
                     }}
                 />
-            </motion.div>
+            </div>
         </div>
     );
 };

@@ -1,4 +1,4 @@
-﻿import { useState, useEffect } from "react";
+import { useState, useEffect } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import { Printer, Trash2, Receipt, Plus, ChevronDown, ChevronUp, DollarSign, Lock, LogOut } from "lucide-react";
 import ModalComponent from "../ButtonsComponents/ModalComponent";
@@ -18,6 +18,7 @@ import {
 } from "../../states/CashierState/Action";
 import SearchBoxAppNo from "../ButtonsComponents/SearchBoxAppNo";
 import SearchableSelect from "../ButtonsComponents/SearchableSelect";
+import { fetchBankAccounts } from "../../states/AccountingState/Action";
 import {
     isPrinterSupported,
     isPrinterConnected,
@@ -374,6 +375,10 @@ const PaymentComponent = () => {
     const [summaryAmountToPay, setSummaryAmountToPay] = useState("");
     const [summaryPaymentMode, setSummaryPaymentMode] = useState(null);
     const [summaryCheckNumber, setSummaryCheckNumber] = useState("");
+    // Bank transfer / online / GCash SIs post straight to the selected Cash-in-Bank account
+    const [bankOptions, setBankOptions] = useState([]);
+    const [summaryBank, setSummaryBank] = useState(null);
+    const [summaryBankRef, setSummaryBankRef] = useState("");
     const [summaryChange, setSummaryChange] = useState(0);
     const [summaryOverpayment, setSummaryOverpayment] = useState(0);
     const [advanceChoice, setAdvanceChoice] = useState(null); // 'change' | 'advance'
@@ -401,7 +406,19 @@ const PaymentComponent = () => {
     const paymentOptions = [
         { value: "Cash", label: "Cash" },
         { value: "Check", label: "Check" },
+        { value: "Bank Transfer", label: "Bank Transfer" },
+        { value: "Online", label: "Online" },
+        { value: "GCash", label: "GCash" },
     ];
+    const isBankMode = !!summaryPaymentMode && summaryPaymentMode.value !== "Cash" && summaryPaymentMode.value !== "Check";
+
+    useEffect(() => {
+        let alive = true;
+        dispatch(fetchBankAccounts(true)).then((res) => {
+            if (alive && res?.ok) setBankOptions((res.data || []).map((b) => ({ value: b.BankAccountId, label: `${b.BankName} - ${b.AccountNumber}` })));
+        });
+        return () => { alive = false; };
+    }, [dispatch]);
 
     // ── computed ──────────────────────────────────────────────────────────────
     // Calculate misc total - only for display, not included in baseTotal
@@ -521,6 +538,8 @@ const PaymentComponent = () => {
         setSummaryAmountToPay("");
         setSummaryPaymentMode(null);
         setSummaryCheckNumber("");
+      setSummaryBank(null);
+      setSummaryBankRef("");
         setSummaryChange(0);
         setSummaryOverpayment(0);
         setAdvanceChoice(null);
@@ -708,6 +727,11 @@ const PaymentComponent = () => {
                 hasError = true;
             }
 
+            if (isBankMode && (!summaryBank || !summaryBankRef.trim())) {
+                newErrors.mode = true;
+                newErrors.modeMsg = "Select the bank account and enter the reference number.";
+                hasError = true;
+            }
             if (summaryPaymentMode?.value === "Check" && !summaryCheckNumber) {
                 newErrors.check = true;
                 newErrors.checkMsg = "Please enter the check number.";
@@ -741,6 +765,8 @@ const PaymentComponent = () => {
                 MiscId: transactions[0]?.miscBreakdown?.[0]?.MiscId || transactions[0]?.miscBreakdown?.[0]?.FeeChildId || null,
                 ModeOfPayment: summaryPaymentMode.value,
                 CheckNumber: summaryCheckNumber || "",
+                BankAccountId: isBankMode ? summaryBank?.value : null,
+                BankReferenceNo: isBankMode ? summaryBankRef.trim() : null,
                 PaymentFormChildDtos: transactions.map((t) => ({
                     UserId: t.userFormId,
                     ReferenceId: t.userFormId,
@@ -818,6 +844,8 @@ const PaymentComponent = () => {
                 CreatedByUserId: userId,
                 ModeOfPayment: summaryPaymentMode.value,
                 CheckNumber: summaryCheckNumber || "",
+                BankAccountId: isBankMode ? summaryBank?.value : null,
+                BankReferenceNo: isBankMode ? summaryBankRef.trim() : null,
                 AdvanceChoice: advanceChoice || null,
                 AdvanceStudentId: advanceStudentId || null,
                 PaymentFormChildDtos: transactions.map((t) => ({

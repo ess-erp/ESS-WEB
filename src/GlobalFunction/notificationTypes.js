@@ -108,6 +108,11 @@ export const NOTIFICATION_TYPES = {
         toastType: "info",
         routes: { "*": "/ticketing" },
     },
+    // Sent to the user a ticket was assigned to
+    TICKET_ASSIGNED: {
+        toastType: "info",
+        routes: { "*": "/ticketing" },
+    },
 };
 
 // The page a role should open for a notification type, or null when there is none

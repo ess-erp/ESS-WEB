@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useDispatch } from 'react-redux';
 import { fetchLoginData, fetchGoogleLoginData } from '../../states/AuthState/Action';
@@ -6,17 +6,21 @@ import { EyeIcon, EyeSlashIcon } from '@heroicons/react/24/outline';
 import { handleAuthRedirect } from "../../services/authRedirect";
 
 const clientId = import.meta.env.VITE_GOOGLE_CLIENT_ID;
+const REMEMBER_EMAIL_KEY = 'ess_remember_email';
 
 const Login = () => {
-  console.log(clientId);
 
   const dispatch = useDispatch();
   const navigate = useNavigate();
   const [showPassword, setShowPassword] = useState(false);
-  const [email, setEmail] = useState('');
+  // Remember me: the email is kept on this device (never the password) and the session lasts 7 days
+  const [email, setEmail] = useState(() => localStorage.getItem(REMEMBER_EMAIL_KEY) || '');
+  const [rememberMe, setRememberMe] = useState(() => Boolean(localStorage.getItem(REMEMBER_EMAIL_KEY)));
   const [password, setPassword] = useState("");
   const [errors, setErrors] = useState({});
   const [loading, setLoading] = useState(false);
+  const rememberMeRef = useRef(rememberMe);
+  useEffect(() => { rememberMeRef.current = rememberMe; }, [rememberMe]);
 
   useEffect(() => {
     document.title = "Login | ESS";
@@ -49,17 +53,18 @@ const Login = () => {
     }
 
     setErrors({});
-    console.log("Email:", email);
-    console.log("Password:", password);
 
     const formData = {
       Email: email,
-      Password: password
+      Password: password,
+      RememberMe: rememberMe,
     }
     setLoading(true);
     const res = await dispatch(fetchLoginData(formData));
 
     if (res.ok) {
+      if (rememberMe) localStorage.setItem(REMEMBER_EMAIL_KEY, email.trim());
+      else localStorage.removeItem(REMEMBER_EMAIL_KEY);
       handleAuthRedirect(navigate);
     }
     else {
@@ -73,11 +78,11 @@ const Login = () => {
   const handleGoogleResponse = async (response) => {
     const idToken = response.credential;
 
-    console.log(idToken);
 
     const payload = {
       IdToken: idToken,
       Email: email,
+      RememberMe: rememberMeRef.current,
     };
     setLoading(true);
     const res = await dispatch(fetchGoogleLoginData(payload));
@@ -287,6 +292,11 @@ const Login = () => {
                     id="remember_me"
                     name="remember_me"
                     type="checkbox"
+                    checked={rememberMe}
+                    onChange={(e) => {
+                      setRememberMe(e.target.checked);
+                      if (!e.target.checked) localStorage.removeItem(REMEMBER_EMAIL_KEY);
+                    }}
                     className="h-4 w-4 text-blue-600 focus:ring-blue-500 border-gray-300 rounded"
                   />
                   <label htmlFor="remember_me" className="ml-2 block text-sm text-gray-700">

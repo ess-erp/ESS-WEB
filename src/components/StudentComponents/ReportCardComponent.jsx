@@ -123,9 +123,17 @@ const ReportCardComponent = () => {
                 <div className='bg-red-50 border border-red-400 text-red-700 px-4 py-3 rounded-lg text-sm' role='alert'>{error}</div>
             )}
 
-            {notReleased && (
+            {notReleased && (data.HoldReasons || []).length === 0 && (
                 <div className='bg-yellow-50 border border-yellow-400 text-yellow-800 px-4 py-3 rounded-lg text-sm' role='status'>
                     {data.Message || 'Your report card for this grading period has not been released yet.'}
+                </div>
+            )}
+            {(data?.HoldReasons || []).length > 0 && (
+                <div className='bg-red-50 border border-red-300 text-red-800 px-4 py-3 rounded-lg text-sm space-y-1' role='status'>
+                    <p className='font-bold'>Your report card (ARC) is on hold</p>
+                    {data.HoldReasons.map((h, i) => (
+                        <p key={i}><b>{h.Title}:</b> {h.Message}</p>
+                    ))}
                 </div>
             )}
             {arcTerms.length > 0 && (

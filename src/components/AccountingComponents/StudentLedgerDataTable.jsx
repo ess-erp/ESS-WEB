@@ -1,7 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { Search, User, TrendingUp, TrendingDown, Eye, FileText } from 'lucide-react';
-import { motion, AnimatePresence } from 'framer-motion';
 import DataTable from 'react-data-table-component';
 import ModalComponent from '../ButtonsComponents/ModalComponent';
 import { fetchAllStudentLedgers, fetchStudentLedgerByStudentId } from '../../states/AccountingState/Action';
@@ -253,12 +252,9 @@ const StudentLedgerDataTable = () => {
                         iconColor:  'text-red-600',
                         valueColor: 'text-red-600',
                     },
-                ].map((card, i) => (
-                    <motion.div
+                ].map((card) => (
+                    <div
                         key={card.label}
-                        initial={{ opacity: 0, y: 20 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        transition={{ duration: 0.4, delay: 0.1 * (i + 1) }}
                         className="bg-white rounded-2xl shadow-sm border border-gray-100 p-5 hover:shadow-md transition-shadow"
                     >
                         <div className="flex items-center justify-between">
@@ -270,7 +266,7 @@ const StudentLedgerDataTable = () => {
                                 <card.icon size={24} className={card.iconColor} />
                             </div>
                         </div>
-                    </motion.div>
+                    </div>
                 ))}
             </div>
 
@@ -337,7 +333,7 @@ const StudentLedgerDataTable = () => {
             </div>
 
             {/* ── SOA Modal ────────────────────────────────────────────────── */}
-            <AnimatePresence>
+            <>
                 {isModalOpen && (
                     <ModalComponent
                         isOpen={isModalOpen}
@@ -516,7 +512,7 @@ const StudentLedgerDataTable = () => {
                         ]}
                     />
                 )}
-            </AnimatePresence>
+            </>
         </div>
     );
 };

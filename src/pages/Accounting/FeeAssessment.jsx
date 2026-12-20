@@ -1,6 +1,5 @@
 ﻿import { useEffect, useState } from 'react';
 import Breadcrumb from "../../components/SharedComponents/Breadcrumb";
-import { motion, AnimatePresence } from 'framer-motion';
 import TemplateDataTable from '../../components/AccountingComponents/TemplateDataTable';
 
 const FeeAssessment = () => {
@@ -63,17 +62,13 @@ const FeeAssessment = () => {
                         </div>
 
                         <div className="overflow-x-auto">
-                            <AnimatePresence mode="wait">
-                                <motion.div
+                            <>
+                                <div
                                     key={selectedStatus}
-                                    initial={{ opacity: 0, y: 15 }}
-                                    animate={{ opacity: 1, y: 0 }}
-                                    exit={{ opacity: 0, y: -15 }}
-                                    transition={{ duration: 0.3 }}
                                 >
                                     <TemplateDataTable selectedStatus={selectedStatus} />
-                                </motion.div>
-                            </AnimatePresence>
+                                </div>
+                            </>
                         </div>
                     </div>
                 </section>

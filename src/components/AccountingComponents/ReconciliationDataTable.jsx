@@ -1,5 +1,4 @@
 import { useState } from "react";
-import { motion } from "framer-motion";
 import { Search, X, CheckSquare, Square, Calendar, FileText } from "lucide-react";
 import DataTable from "react-data-table-component";
 
@@ -208,18 +207,15 @@ const ReconciliationDataTable = ({
 
     // ── No Data Component ─────────────────────────────────────────────────────
     const noDataComponent = (
-        <motion.div 
+        <div 
             className="flex flex-col items-center justify-center py-16 text-gray-400"
-            initial={{ opacity: 0, scale: 0.9 }}
-            animate={{ opacity: 1, scale: 1 }}
-            transition={{ duration: 0.3 }}
         >
             <FileText className="w-20 h-20 mb-4 text-gray-300" />
             <p className="text-lg font-medium text-gray-500">No transactions found</p>
             <p className="text-sm text-gray-400 mt-1">
                 {search ? "Try adjusting your search criteria" : `No ${type === "bank" ? "bank statement" : "journal entry"} data available`}
             </p>
-        </motion.div>
+        </div>
     );
 
     return (
