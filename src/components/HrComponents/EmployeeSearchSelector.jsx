@@ -1,5 +1,4 @@
 import { useState, useEffect, useRef } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
 import { Search, X, User, Users, Briefcase, MapPin, ChevronDown, CheckCircle } from 'lucide-react';
 
 /**
@@ -285,13 +284,8 @@ const EmployeeSearchSelector = ({
                 </div>
 
                 {/* Dropdown */}
-                <AnimatePresence>
                     {isDropdownOpen && !selectedEmployee && (
-                        <motion.div
-                            initial={{ opacity: 0, y: -10 }}
-                            animate={{ opacity: 1, y: 0 }}
-                            exit={{ opacity: 0, y: -10 }}
-                            transition={{ duration: 0.2 }}
+                        <div
                             className="absolute z-50 w-full mt-2 bg-white rounded-xl shadow-2xl border border-gray-200 overflow-hidden"
                         >
                             {/* Department Filter */}
@@ -329,13 +323,10 @@ const EmployeeSearchSelector = ({
                                 ) : (
                                     <div className="divide-y divide-gray-100">
                                         {filteredEmployees.map((employee, index) => (
-                                            <motion.button
+                                            <button
                                                 key={employee.id}
                                                 onClick={() => handleEmployeeSelect(employee)}
                                                 onMouseEnter={() => setHighlightedIndex(index)}
-                                                initial={{ opacity: 0 }}
-                                                animate={{ opacity: 1 }}
-                                                transition={{ delay: index * 0.03 }}
                                                 className={`w-full px-4 py-3 text-left hover:bg-green-50 transition-colors ${
                                                     highlightedIndex === index ? 'bg-green-50' : ''
                                                 }`}
@@ -384,7 +375,7 @@ const EmployeeSearchSelector = ({
                                                         </div>
                                                     </div>
                                                 </div>
-                                            </motion.button>
+                                            </button>
                                         ))}
                                     </div>
                                 )}
@@ -399,16 +390,13 @@ const EmployeeSearchSelector = ({
                                     </p>
                                 </div>
                             )}
-                        </motion.div>
+                        </div>
                     )}
-                </AnimatePresence>
             </div>
 
             {/* Selected Employee Card */}
             {selectedEmployee && (
-                <motion.div
-                    initial={{ opacity: 0, scale: 0.95 }}
-                    animate={{ opacity: 1, scale: 1 }}
+                <div
                     className="bg-gradient-to-br from-green-50 to-blue-50 rounded-xl p-5 border-2 border-green-200"
                 >
                     <div className="flex items-start justify-between gap-4">
@@ -458,7 +446,7 @@ const EmployeeSearchSelector = ({
                             </div>
                         </div>
                     </div>
-                </motion.div>
+                </div>
             )}
         </div>
     );

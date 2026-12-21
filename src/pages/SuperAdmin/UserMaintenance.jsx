@@ -15,6 +15,7 @@ import {
     toggleUserStatus,
     fetchRoles,
     fetchDepartments,
+    fetchEmployeesForAccounts,
 } from "../../states/SuperAdminState/Action";
 
 const UserMaintenance = () => {
@@ -44,6 +45,8 @@ const UserMaintenance = () => {
     const [filterStatus, setFilterStatus] = useState("");
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [editingUser, setEditingUser] = useState(null);
+    const [employees, setEmployees] = useState([]);
+    const [employeesLoading, setEmployeesLoading] = useState(false);
 
     // Success / warning / error message modal (replaces alert())
     const [statusModal, setStatusModal] = useState({ isOpen: false, type: "success", title: "", message: "" });
@@ -141,6 +144,8 @@ const UserMaintenance = () => {
             email: pick("email", "Email") || "",
             password: "",
             campusId: pick("campusId", "CampusId") ?? null,
+            employeeId: pick("employeeId", "EmployeeId") ?? null,
+            employeeName: pick("employeeName", "EmployeeName") || "",
             roles: normalizeRoles(detailRoles?.length ? detailRoles : rowRoles || []),
             activeStatus: pick("activeStatus", "ActiveStatus") ?? 1,
         };
@@ -169,11 +174,19 @@ const UserMaintenance = () => {
                 email: "",
                 password: "",
                 campusId: null,
+                employeeId: null,
+                employeeName: "",
                 roles: [],
                 activeStatus: 1,
             });
         }
         setIsModalOpen(true);
+        // Fresh employee list each time, so "has an account" is current
+        setEmployeesLoading(true);
+        fetchEmployeesForAccounts().then((res) => {
+            setEmployees(res.data || []);
+            setEmployeesLoading(false);
+        });
     };
 
     const showStatus = (type, title, message) => {
@@ -230,6 +243,7 @@ const UserMaintenance = () => {
                 lname: formData.lname,
                 email: formData.email,
                 campusId: formData.campusId,
+                employeeId: formData.employeeId ?? null,
                 activeStatus: formData.activeStatus ?? 1,
             };
             result = await dispatch(updateUser(userId, payload));
@@ -243,6 +257,7 @@ const UserMaintenance = () => {
                 email: formData.email,
                 password: formData.password,
                 campusId: formData.campusId,
+                employeeId: formData.employeeId ?? null,
                 userRoleIds: roleIds,
                 primaryRoleId,
                 createdByUserId: currentUser?.UserId ?? null,
@@ -414,6 +429,8 @@ const UserMaintenance = () => {
                 setFormData={setFormData}
                 departments={departments}
                 roles={roles}
+                employees={employees}
+                employeesLoading={employeesLoading}
                 loading={createUserState.loading || updateUserState.loading}
             />
 

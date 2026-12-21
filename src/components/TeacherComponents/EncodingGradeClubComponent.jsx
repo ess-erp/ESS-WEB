@@ -109,7 +109,8 @@ const EncodingGradeClubComponent = () => {
     const [attendanceData, setAttendanceData] = useState({}); // For Days Present, Absent, Tardy
     
     const sectionStudentsState = useSelector((state) => state.teacher.sectionStudentsWithSubjectsState || {});
-    const studentsData = sectionStudentsState.data?.data || [];
+    // Memoized: a new [] on every render would re-run the subjects effect below forever (infinite render loop)
+    const studentsData = useMemo(() => sectionStudentsState.data?.data || [], [sectionStudentsState.data]);
     const totalRecords = sectionStudentsState.data?.totalRecords || 0;
     const studentsLoading = sectionStudentsState.loading || false;
     
@@ -134,7 +135,7 @@ const EncodingGradeClubComponent = () => {
     // Extract subjects from first student when data changes
     useEffect(() => {
         if (!studentsData || studentsData.length === 0) {
-            setSubjects([]);
+            setSubjects((prev) => (prev.length === 0 ? prev : []));   // keep the same array when already empty
             return;
         }
         

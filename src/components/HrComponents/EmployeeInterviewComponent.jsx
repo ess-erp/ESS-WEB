@@ -20,6 +20,7 @@ import {
     fetchInsertHiredEmployeeData,
     fetchDepartmentListData,
     fetchNtfCriteriaTableData,
+    hireNtfApplicant,
 } from "../../states/HumanResourcesState/Action";
 import NtfInterviewSection, { NTF_RECOMMENDATIONS } from "./NtfInterviewSection";
 
@@ -547,6 +548,29 @@ const EmployeeInterviewComponent = ({ isEditing, employeeAppId, userId, userRole
 
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [isSuccessModalOpen, setIsSuccessModalOpen] = useState(false);
+
+    // NTF / Staff: once the Department Head has rated (EmployeeAppTable.ActiveStatus "O-COMPLETED") the HR Head hires the
+    // applicant here. Golden rank, division and department are assigned afterwards in Employee Data Management.
+    const applicationStatus = ntfData?.ApplicationStatus;
+    const readyToHire = isNonFaculty && applicationStatus === "O-COMPLETED";
+    const isHired = isNonFaculty && applicationStatus === "Y";
+    const [isHireConfirmOpen, setIsHireConfirmOpen] = useState(false);
+    const [hireResult, setHireResult] = useState(null);   // { EmployeeNumber, Message }
+    const isHiring = useRef(false);
+    const handleHire = async () => {
+        if (isHiring.current) return;
+        isHiring.current = true;
+        const res = await hireNtfApplicant(employeeAppId);
+        isHiring.current = false;
+        setIsHireConfirmOpen(false);
+        if (res.ok) {
+            setHireResult(res.data);
+            dispatch(fetchNtfCriteriaTableData(employeeAppId, selectedDepChildId));
+            dispatch(fetchEmployeeApplicationInfoData(employeeAppId));
+        } else {
+            setErrorModal({ open: true, message: res.message || "Could not hire the applicant. Please try again." });
+        }
+    };
     const [formData, setFormData] = useState(null);
     const [isHiringModalOpen, setIsHiringModalOpen] = useState(false);
 
@@ -1066,7 +1090,24 @@ const EmployeeInterviewComponent = ({ isEditing, employeeAppId, userId, userRole
 
             {/* Submit Button Section */}
             <div className="flex justify-end gap-2">
-                {isEditing && (
+                {/* NTF / Staff rated by the Department Head: "Hired" replaces Submit Interview */}
+                {isEditing && readyToHire && (
+                    <button
+                        type="button"
+                        className="px-6 py-2.5 bg-gradient-to-r from-green-600 to-green-700 hover:from-green-700 hover:to-green-800 text-white font-semibold rounded-lg shadow-md hover:shadow-lg flex items-center gap-2"
+                        onClick={() => setIsHireConfirmOpen(true)}
+                    >
+                        <FaCheckCircle className="text-sm" />
+                        <span>Hired</span>
+                    </button>
+                )}
+                {isHired && (
+                    <span className="px-4 py-2.5 rounded-lg bg-green-50 border border-green-300 text-green-800 font-semibold flex items-center gap-2">
+                        <FaCheckCircle className="text-sm" />
+                        Hired{ntfData?.EmployeeNumber ? ` · Employee No. ${ntfData.EmployeeNumber}` : ""}
+                    </span>
+                )}
+                {isEditing && !readyToHire && !isHired && (
                     <>
                         {/* Show "Proceed to Hiring" button if Department Head or last criteria has data */}
                         {(() => {
@@ -1078,9 +1119,8 @@ const EmployeeInterviewComponent = ({ isEditing, employeeAppId, userId, userRole
                             
                             // Faculty: the last (Principal) criteria has an assigned user.
                             // NTF / Staff: the Department Head has rated. No category: not ready for hiring yet.
-                            const readyForHiring = isNonFaculty
-                                ? (ntfData?.DepartmentHeadCriteria || []).some(c => c.Rating?.Recommendation)
-                                : isFaculty && Boolean(lastCriteria?.UserFullname);
+                            // NTF / Staff use the "Hired" button above once the status is O-COMPLETED.
+                            const readyForHiring = !isNonFaculty && isFaculty && Boolean(lastCriteria?.UserFullname);
                             return readyForHiring && (
                                 <button
                                     type="button"
@@ -1210,6 +1250,34 @@ const EmployeeInterviewComponent = ({ isEditing, employeeAppId, userId, userRole
                 ]}
                 size="w-[800px]"
                 maxHeight="100vh"
+            />
+            <ModalComponent
+                isOpen={isHireConfirmOpen}
+                onClose={() => setIsHireConfirmOpen(false)}
+                title={<span className="font-bold text-lg text-green-700">Hire this applicant?</span>}
+                body={
+                    <div className="space-y-2 text-sm text-gray-700">
+                        <p>The applicant will be marked as <strong>Hired</strong> and given the next employee number.</p>
+                        <p className="text-gray-500">Assign the golden rank, division and department afterwards in Employee Data Management.</p>
+                    </div>
+                }
+                buttons={[
+                    { label: "Cancel", type: "red", onClick: () => setIsHireConfirmOpen(false) },
+                    { label: "Hire", type: "green", onClick: handleHire, closeOnClick: false },
+                ]}
+            />
+            <ModalComponent
+                isOpen={!!hireResult}
+                onClose={() => setHireResult(null)}
+                title={<span className="font-bold text-lg text-green-700">Applicant hired</span>}
+                body={
+                    <div className="flex flex-col items-center gap-2 text-sm text-gray-700">
+                        <FaCheckCircle className="text-green-600 text-4xl" />
+                        <p>Employee No. <strong className="font-mono">{hireResult?.EmployeeNumber}</strong></p>
+                        <p className="text-gray-500">Assign the golden rank, division and department in Employee Data Management.</p>
+                    </div>
+                }
+                buttons={[{ label: "OK", type: "green", onClick: () => setHireResult(null) }]}
             />
         </form>
     );

@@ -4,7 +4,6 @@ import { Calendar, DollarSign, Users, Calculator, CheckCircle, AlertCircle } fro
 import Breadcrumb from "../../components/SharedComponents/Breadcrumb";
 import DataTable from "react-data-table-component";
 import ModalComponent from "../../components/ButtonsComponents/ModalComponent";
-import { motion } from "framer-motion";
 import {
     calculatePayrollForPeriod,
     submitPayrollForApproval,
@@ -182,10 +181,6 @@ const PayrollProcessing = () => {
         { name: 'Other Deductions', ...money('OtherDeductions', '135px') },
         { name: 'Net Pay', selector: row => row.NetPay ?? 0, sortable: true, cell: row => <span className="font-bold text-blue-700">{currency(row.NetPay)}</span>, right: true, width: '125px' },
     ];
-    const cardVariants = {
-        hidden:  { opacity: 0, y: 20 },
-        visible: { opacity: 1, y: 0 }
-    };
 
     // ── Render ────────────────────────────────────────────────────────────────
     return (
@@ -211,8 +206,7 @@ const PayrollProcessing = () => {
                     </div>
 
                     {/* ── Period Selection ─────────────────────────────────── */}
-                    <motion.div
-                        initial="hidden" animate="visible" variants={cardVariants} transition={{ duration: 0.3 }}
+                    <div
                         className="bg-white rounded-xl shadow-sm border border-gray-200 p-6"
                     >
                         <h3 className="text-lg font-bold text-gray-900 mb-4 flex items-center gap-2">
@@ -299,7 +293,7 @@ const PayrollProcessing = () => {
                                 </button>
                             </div>
                         </div>
-                    </motion.div>
+                    </div>
 
                     {/* ── Summary Cards ────────────────────────────────────── */}
                     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -308,11 +302,9 @@ const PayrollProcessing = () => {
                             { label: 'Total Deductions', value: totalDeductions,  color: 'red',    icon: <AlertCircle size={24} className="text-white" /> },
                             { label: 'Total Net Pay',    value: totalNetPay,      color: 'blue',   icon: <CheckCircle size={24} className="text-white" /> },
                             { label: 'Total Employees',  value: null,             color: 'purple', icon: <Users size={24} className="text-white" />, count: employeeCount },
-                        ].map((card, i) => (
-                            <motion.div
+                        ].map((card) => (
+                            <div
                                 key={card.label}
-                                initial="hidden" animate="visible" variants={cardVariants}
-                                transition={{ duration: 0.3, delay: 0.1 * (i + 1) }}
                                 className={`bg-gradient-to-br from-${card.color}-50 to-${card.color}-100 rounded-xl shadow-sm border border-${card.color}-200 p-5`}
                             >
                                 <div className="flex items-center justify-between">
@@ -324,13 +316,12 @@ const PayrollProcessing = () => {
                                     </div>
                                     <div className={`bg-${card.color}-600 p-3 rounded-lg`}>{card.icon}</div>
                                 </div>
-                            </motion.div>
+                            </div>
                         ))}
                     </div>
 
                     {/* ── Statutory Contributions ──────────────────────────── */}
-                    <motion.div
-                        initial="hidden" animate="visible" variants={cardVariants} transition={{ duration: 0.3, delay: 0.5 }}
+                    <div
                         className="bg-white rounded-xl shadow-sm border border-gray-200 p-6"
                     >
                         <h3 className="text-lg font-bold text-gray-900 mb-4">Statutory Contributions Summary</h3>
@@ -347,11 +338,10 @@ const PayrollProcessing = () => {
                                 </div>
                             ))}
                         </div>
-                    </motion.div>
+                    </div>
 
                     {/* ── Employee Payroll Details Table ────────────────────── */}
-                    <motion.div
-                        initial="hidden" animate="visible" variants={cardVariants} transition={{ duration: 0.3, delay: 0.6 }}
+                    <div
                         className="bg-white rounded-xl shadow-sm border border-gray-200 p-6"
                     >
                         <div className="flex items-center justify-between mb-4">
@@ -386,7 +376,7 @@ const PayrollProcessing = () => {
                                 </div>
                             }
                         />
-                    </motion.div>
+                    </div>
 
                 </div>
             </section>

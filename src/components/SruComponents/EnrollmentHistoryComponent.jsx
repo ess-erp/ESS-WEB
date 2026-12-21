@@ -1,11 +1,12 @@
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
-import { Pencil, Eye, Trash2, Plus, } from "lucide-react";
+import { Eye, Download, Loader2 } from "lucide-react";
 import DataTable from "react-data-table-component";
 import ModalComponent from "../ButtonsComponents/ModalComponent";
 import {
     fetchEnrollmentHistoryTableData,
+    fetchArcPdfForTerm,
 } from "../../states/SruState/Action";
 import { getFormatDate } from "../../GlobalFunction/FormatDate";
 import { getFormatToAMPM } from "../../GlobalFunction/FormatToAMPM";
@@ -46,6 +47,7 @@ const EnrollmentHistoryComponent = ({studentId}) => {
                     <button
                         className="p-1 text-blue-600 hover:text-blue-800"
                         onClick={() => openRowModal(row)}
+                        title="View ARC (1st to final term)"
                     >
                         <Eye size={18} />
                     </button>
@@ -56,9 +58,23 @@ const EnrollmentHistoryComponent = ({studentId}) => {
         }
     ];
 
-    const openRowModal = (data) => {
-        console.log(data);
+    // ── ARC viewer: the student's report card of the selected school year, 1st term to the final (4th) term ──
+    const TERMS = [1, 2, 3, 4].map((t) => ({ term: t, label: t === 4 ? "4th Term (Final)" : `${t}${["st", "nd", "rd"][t - 1]} Term` }));
+    const [arc, setArc] = useState(null);           // { row, term, url, loading, error }
+    const urlRef = useRef(null);
+    const freeUrl = () => { if (urlRef.current) { URL.revokeObjectURL(urlRef.current); urlRef.current = null; } };
+    useEffect(() => () => freeUrl(), []);
+    const loadArc = async (row, term) => {
+        freeUrl();
+        setArc({ row, term, url: null, loading: true, error: "" });
+        if (!row?.CalendarId) { setArc({ row, term, url: null, loading: false, error: "This record has no school year, so its ARC cannot be opened." }); return; }
+        const res = await fetchArcPdfForTerm(studentId, row.CalendarId, term);
+        if (!res.ok) { setArc({ row, term, url: null, loading: false, error: res.message }); return; }
+        urlRef.current = URL.createObjectURL(new Blob([res.blob], { type: "application/pdf" }));
+        setArc({ row, term, url: urlRef.current, loading: false, error: "" });
     };
+    const openRowModal = (row) => loadArc(row, 1);
+    const closeArc = () => { freeUrl(); setArc(null); };
 
     return (
         <div className="bg-white rounded-lg shadow border border-gray-200">
@@ -84,6 +100,38 @@ const EnrollmentHistoryComponent = ({studentId}) => {
                 </div>
 
             </div>
+            <ModalComponent
+                isOpen={!!arc}
+                onClose={closeArc}
+                title={`ARC - S.Y. ${arc?.row?.SchoolYear || ""} (${arc?.row?.LevelName || ""}${arc?.row?.SectionName ? ` - ${arc.row.SectionName}` : ""})`}
+                size="w-[960px] max-w-[95vw]"
+                maxHeight="95vh"
+                body={arc && (
+                    <div className="text-left">
+                        <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+                            <div className="flex flex-wrap gap-1">
+                                {TERMS.map((t) => (
+                                    <button key={t.term} type="button" onClick={() => loadArc(arc.row, t.term)} disabled={arc.loading}
+                                        className={`px-3 py-1.5 text-sm font-semibold rounded-lg border ${arc.term === t.term ? "bg-green-600 text-white border-green-600" : "bg-white text-gray-700 border-gray-300 hover:bg-gray-50"}`}>
+                                        {t.label}
+                                    </button>
+                                ))}
+                            </div>
+                            {arc.url && (
+                                <a href={arc.url} download={`ARC-${arc.row.SchoolYear || ""}-Term${arc.term}.pdf`}
+                                    className="flex items-center gap-1 px-3 py-1.5 text-sm font-semibold rounded-lg bg-blue-600 text-white hover:bg-blue-700">
+                                    <Download size={14} /> Download
+                                </a>
+                            )}
+                        </div>
+                        <p className="text-xs text-gray-500 mb-2">Shows the finalized grades of the term. SRU can view every term, released or not.</p>
+                        {arc.loading && <div className="h-[65vh] flex items-center justify-center text-gray-500"><Loader2 className="animate-spin mr-2" /> Generating the ARC...</div>}
+                        {!arc.loading && arc.error && <div className="h-40 flex items-center justify-center text-sm text-red-600 text-center px-4">{arc.error}</div>}
+                        {!arc.loading && arc.url && <iframe title="ARC" src={arc.url} className="w-full h-[65vh] border rounded" />}
+                    </div>
+                )}
+                buttons={[{ label: "Close", type: "red", onClick: closeArc }]}
+            />
             <div className="w-full">
                 <DataTable
                     columns={column}

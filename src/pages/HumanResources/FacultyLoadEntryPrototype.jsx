@@ -1,5 +1,4 @@
 import React, { useState, useMemo } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
 import { Plus, Trash2 } from 'lucide-react';
 import Breadcrumb from '../../components/SharedComponents/Breadcrumb';
 import OutlineBlueBtn from '../../components/ButtonsComponents/OutlineBlueBtn';
@@ -135,13 +134,8 @@ const FacultyLoadEntryPrototype = () => {
       </div>
 
       {/* Main Content */}
-      <AnimatePresence mode="wait">
-        <motion.div
+        <div
           key="faculty-load-prototype"
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          exit={{ opacity: 0, y: -20 }}
-          transition={{ duration: 0.3 }}
         >
           <div className="bg-white rounded-lg shadow-md p-6">
             <h1 className="text-2xl font-bold text-gray-800 mb-6">
@@ -355,8 +349,7 @@ const FacultyLoadEntryPrototype = () => {
               <li>• Ideal for UI/UX testing before backend implementation</li>
             </ul>
           </div>
-        </motion.div>
-      </AnimatePresence>
+        </div>
     </div>
   );
 };

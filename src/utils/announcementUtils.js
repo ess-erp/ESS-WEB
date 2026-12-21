@@ -22,7 +22,7 @@ export const fmtFileSize = (bytes) => {
     return `${(n / (1024 * 1024)).toFixed(1)} MB`;
 };
 
-// "filePath" comes from the API as "/uploads/announcements/x.pdf"; files are served from VITE_FILE_URL
+// The API sends a full 1-hour link (S3 or the signed API link); a relative path is resolved against VITE_FILE_URL
 export const getAttachmentUrl = (filePath) => {
     if (!filePath) return '#';
     if (/^https?:\/\//i.test(filePath)) return filePath;

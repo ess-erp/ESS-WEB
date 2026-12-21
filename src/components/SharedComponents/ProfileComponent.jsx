@@ -1,8 +1,41 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
-import { Mail, Phone, MapPin, Briefcase, Camera, Shield, Calendar, Eye, EyeOff, AlertCircle, Users, GraduationCap } from "lucide-react";
+import { Mail, Phone, MapPin, Briefcase, Camera, Shield, Calendar, Eye, EyeOff, AlertCircle, Users, GraduationCap, CheckCircle2, AlertTriangle } from "lucide-react";
 import ModalComponent from "../ButtonsComponents/ModalComponent";
-import { fetchAccountDetails, changePassword } from "../../states/SharedState/Action";
+import {
+    fetchAccountDetails, changePassword, uploadMyProfilePhoto, deleteMyProfilePhoto, PROFILE_PHOTO_EVENT,
+} from "../../states/SharedState/Action";
+
+const PHOTO_SIZE = 256;                          // saved photo: 256 x 256 JPEG
+const MAX_PHOTO_PICK_BYTES = 10 * 1024 * 1024;   // largest image accepted before resizing
+
+// Center-crops the image to a square and scales it to size x size, as a JPEG blob (about 10-40 KB)
+const resizeToSquareJpeg = (file, size) =>
+    new Promise((resolve, reject) => {
+        const url = URL.createObjectURL(file);
+        const img = new Image();
+        img.onload = () => {
+            try {
+                const side = Math.min(img.naturalWidth, img.naturalHeight);
+                const sx = (img.naturalWidth - side) / 2;
+                const sy = (img.naturalHeight - side) / 2;
+                const canvas = document.createElement("canvas");
+                canvas.width = size;
+                canvas.height = size;
+                const ctx = canvas.getContext("2d");
+                ctx.fillStyle = "#ffffff"; // transparent PNGs get a white background
+                ctx.fillRect(0, 0, size, size);
+                ctx.drawImage(img, sx, sy, side, side, 0, 0, size, size);
+                canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error("resize failed"))), "image/jpeg", 0.85);
+            } catch (err) {
+                reject(err);
+            } finally {
+                URL.revokeObjectURL(url);
+            }
+        };
+        img.onerror = () => { URL.revokeObjectURL(url); reject(new Error("unreadable image")); };
+        img.src = url;
+    });
 
 const MIN_PASSWORD_LENGTH = 6;
 const NOT_SET = "Not set";
@@ -144,6 +177,58 @@ const ProfileComponent = () => {
     }, [dispatch]);
 
     const profile = useMemo(() => buildProfile(accountDetailsState.data, stored), [accountDetailsState.data, stored]);
+
+    // ── Profile photo: picked here, resized to 256 x 256 in the browser, saved by the API ──
+    const photoInputRef = useRef(null);
+    const [photo, setPhoto] = useState(null);       // data URL of the saved photo, null when none
+    const [photoBusy, setPhotoBusy] = useState(false);
+    const [photoNotice, setPhotoNotice] = useState(null); // { type: success | warning, title, message }
+    useEffect(() => { setPhoto(profile.avatar || null); }, [profile.avatar]);
+    useEffect(() => {
+        const onChange = (e) => setPhoto(e.detail || null);
+        window.addEventListener(PROFILE_PHOTO_EVENT, onChange);
+        return () => window.removeEventListener(PROFILE_PHOTO_EVENT, onChange);
+    }, []);
+    const handlePhotoPicked = async (e) => {
+        const file = e.target.files?.[0];
+        e.target.value = ""; // the same file can be picked again
+        if (!file || photoBusy) return;
+        if (!/^image\/(jpeg|png|webp)$/.test(file.type)) {
+            setPhotoNotice({ type: "warning", title: "Photo not saved", message: "Choose a JPG, PNG or WEBP image." });
+            return;
+        }
+        if (file.size > MAX_PHOTO_PICK_BYTES) {
+            setPhotoNotice({ type: "warning", title: "Photo not saved", message: "The image must be 10 MB or smaller." });
+            return;
+        }
+        setPhotoBusy(true);
+        try {
+            const blob = await resizeToSquareJpeg(file, PHOTO_SIZE);
+            const res = await uploadMyProfilePhoto(blob);
+            if (res.ok) {
+                setPhoto(res.data?.photo || null);
+                setPhotoNotice({ type: "success", title: "Photo updated", message: res.message || "Your profile photo was updated." });
+            } else {
+                setPhotoNotice({ type: "warning", title: "Photo not saved", message: res.error || "Could not save the photo. Please try again." });
+            }
+        } catch {
+            setPhotoNotice({ type: "warning", title: "Photo not saved", message: "This image could not be read. Try another photo." });
+        } finally {
+            setPhotoBusy(false);
+        }
+    };
+    const handleRemovePhoto = async () => {
+        if (photoBusy) return;
+        setPhotoBusy(true);
+        const res = await deleteMyProfilePhoto();
+        setPhotoBusy(false);
+        if (res.ok) {
+            setPhoto(null);
+            setPhotoNotice({ type: "success", title: "Photo removed", message: "Your profile photo was removed." });
+        } else {
+            setPhotoNotice({ type: "warning", title: "Photo not removed", message: res.error || "Could not remove the photo. Please try again." });
+        }
+    };
     const isParent = profile.accountType === "Parent";
     const isStudent = profile.accountType === "Student";
     const student = profile.student || {};
@@ -152,7 +237,7 @@ const ProfileComponent = () => {
         ? [student.levelName, student.sectionName && `Section ${student.sectionName}`, student.schoolYear && `S.Y. ${student.schoolYear}`].filter(Boolean).join(" · ")
         : isParent ? `${profile.children.length} linked student${profile.children.length === 1 ? "" : "s"}` : profile.department;
     const avatarUrl =
-        profile.avatar ||
+        photo ||
         `https://ui-avatars.com/api/?name=${encodeURIComponent(profile.fullName)}&background=10b981&color=fff&size=128`;
 
     // ── Change password ──────────────────────────────────────────────────────
@@ -227,15 +312,34 @@ const ProfileComponent = () => {
                                 alt={`${profile.fullName} avatar`}
                                 className="w-full h-full rounded-2xl shadow-md bg-white object-cover ring-2 ring-gray-100"
                             />
-                            {!isParent && !isStudent && (
-                                <button
-                                    type="button"
-                                    className="absolute inset-0 bg-black/40 backdrop-blur-sm rounded-2xl opacity-0 group-hover:opacity-100 transition-all duration-200 flex items-center justify-center"
-                                >
-                                    <Camera className="w-6 h-6 text-white" />
-                                </button>
-                            )}
+                            <button
+                                type="button"
+                                onClick={() => photoInputRef.current?.click()}
+                                disabled={photoBusy}
+                                title="Change profile photo"
+                                className={`absolute inset-0 bg-black/40 backdrop-blur-sm rounded-2xl transition-all duration-200 flex flex-col items-center justify-center gap-1 ${photoBusy ? "opacity-100" : "opacity-0 group-hover:opacity-100"}`}
+                            >
+                                <Camera className={`w-6 h-6 text-white ${photoBusy ? "animate-pulse" : ""}`} />
+                                <span className="text-[11px] font-semibold text-white">{photoBusy ? "Saving..." : "Change photo"}</span>
+                            </button>
+                            <input
+                                ref={photoInputRef}
+                                type="file"
+                                accept="image/jpeg,image/png,image/webp"
+                                className="hidden"
+                                onChange={handlePhotoPicked}
+                            />
                         </div>
+                        {photo && (
+                            <button
+                                type="button"
+                                onClick={handleRemovePhoto}
+                                disabled={photoBusy}
+                                className="block w-full mt-2 text-xs font-medium text-red-600 hover:underline disabled:opacity-50"
+                            >
+                                Remove photo
+                            </button>
+                        )}
                     </div>
 
                     <div className="flex-1 min-w-0 text-center sm:text-left space-y-2">
@@ -450,6 +554,22 @@ const ProfileComponent = () => {
                 title={<span className="text-green-700">Password Changed</span>}
                 body={resultModal.message}
                 buttons={[{ label: "OK", type: "green" }]}
+            />
+
+            {/* Profile photo result */}
+            <ModalComponent
+                isOpen={!!photoNotice}
+                onClose={() => setPhotoNotice(null)}
+                title={photoNotice?.title || ""}
+                body={
+                    <div className="flex flex-col items-center gap-3">
+                        {photoNotice?.type === "success"
+                            ? <CheckCircle2 size={44} className="text-green-600" />
+                            : <AlertTriangle size={44} className="text-yellow-500" />}
+                        <p className="text-sm text-gray-700 text-center">{photoNotice?.message}</p>
+                    </div>
+                }
+                buttons={[{ label: "OK", type: photoNotice?.type === "success" ? "green" : "yellow", onClick: () => setPhotoNotice(null) }]}
             />
         </div>
     );

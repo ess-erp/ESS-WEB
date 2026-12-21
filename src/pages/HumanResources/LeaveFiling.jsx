@@ -1,5 +1,4 @@
 ﻿import { useEffect, useState } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
 import { FileText, CreditCard, Plus } from 'lucide-react';
 import Breadcrumb from '../../components/SharedComponents/Breadcrumb';
 import LeaveFilingDataTable from '../../components/HrComponents/LeaveFilingDataTable';
@@ -60,10 +59,8 @@ const LeaveFiling = () => {
                                     className="relative px-6 py-3 rounded-lg font-medium text-sm transition-all duration-300"
                                 >
                                     {activeTab === tab.id && (
-                                        <motion.div
-                                            layoutId="activeTab"
+                                        <div
                                             className="absolute inset-0 bg-gradient-to-r from-green-600 to-green-500 rounded-lg shadow-md"
-                                            transition={{ type: 'spring', bounce: 0.2, duration: 0.6 }}
                                         />
                                     )}
                                     <span className={`relative z-10 flex items-center gap-2 ${
@@ -79,13 +76,8 @@ const LeaveFiling = () => {
                 </div>
 
                 {/* Tab Content */}
-                <AnimatePresence mode="wait">
-                    <motion.div
+                    <div
                         key={activeTab}
-                        initial={{ opacity: 0, y: 20 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        exit={{ opacity: 0, y: -20 }}
-                        transition={{ duration: 0.3 }}
                     >
                         {activeTab === 'filings' && (
                             <div>
@@ -114,8 +106,7 @@ const LeaveFiling = () => {
                                 <LeaveCreditUpdater />
                             </div>
                         )}
-                    </motion.div>
-                </AnimatePresence>
+                    </div>
             </section>
 
             {/* Manual Leave Filing Modal */}

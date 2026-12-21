@@ -85,7 +85,7 @@ export const fetchStudentInfoData = (studentId) => async (dispatch) => {
         const url = `${baseUrl}/sru/student-data?studentId=${studentId}`;
 
         const response = await fetch(url, {
-            method: 'POST',
+            method: 'GET',
             headers: {
                 'Content-Type': 'application/json',
                 'Authorization': `Bearer ${token}`
@@ -418,7 +418,7 @@ export const fetchEnrollmentHistoryTableData = (studentId, page, pageSize, searc
         const url = `${baseUrl}/sru/get-enrollment-history-table?studentId=${studentId}&page=${page}&pageSize=${pageSize}&search=${search}`;
 
         const response = await fetch(url, {
-            method: 'POST',
+            method: 'GET',
             headers: {
                 'Content-Type': 'application/json',
                 'Authorization': `Bearer ${token}`
@@ -479,7 +479,7 @@ export const fetchGradeReportTemplateData = (page, pageSize, search) => async (d
         const url = `${baseUrl}/sru/get-grade-report-template?page=${page}&pageSize=${pageSize}&search=${search}`;
 
         const response = await fetch(url, {
-            method: 'POST',
+            method: 'GET',
             headers: {
                 'Content-Type': 'application/json',
                 'Authorization': `Bearer ${token}`
@@ -509,7 +509,7 @@ export const fetchRowGradeReportTemplateData = (reportId) => async (dispatch) =>
         const url = `${baseUrl}/sru/get-row-grade-report-template?reportId=${reportId}`;
 
         const response = await fetch(url, {
-            method: 'POST',
+            method: 'GET',
             headers: {
                 'Content-Type': 'application/json',
                 'Authorization': `Bearer ${token}`
@@ -952,16 +952,18 @@ export const uploadStudentDocumentData = (docTempChildId, studentId, userId, fil
             body: formData
         });
 
-        const res = await response.json();
-        
+        const res = await response.json().catch(() => null);
+        if (!response.ok) {
+            const message = res?.message || res?.Message || (typeof res === 'string' ? res : 'Failed to upload the document.');
+            dispatch(uploadStudentDocumentFailure(message));
+            return { ok: false, message };
+        }
         dispatch(uploadStudentDocumentSuccess(res));
-        
-        return { ok: true, data: res };
+        return { ok: true, data: res, message: res?.message || res?.Message };
     }
     catch (error) {
         dispatch(uploadStudentDocumentFailure(error.message));
-        
-        return { ok: false, error };
+        return { ok: false, error, message: error.message };
     }
 };
 
@@ -1197,6 +1199,57 @@ export const downloadStudentMasterTemplate = async () => {
         const disposition = res.headers.get('Content-Disposition') || '';
         const match = /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(disposition);
         return { ok: true, blob: await res.blob(), fileName: match ? decodeURIComponent(match[1]) : 'Student-Master-File-Template.xlsx' };
+    } catch (err) {
+        return { ok: false, message: err.message };
+    }
+};
+
+// ============================================================================
+// Generate Student ID (photo capture, card data, print history)
+// ============================================================================
+const idCardQs = (params = {}) => {
+    const qs = Object.entries(params)
+        .filter(([, v]) => v !== undefined && v !== null && v !== '')
+        .map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(v)}`)
+        .join('&');
+    return qs ? `?${qs}` : '';
+};
+export const ID_CARD_BATCH_MAX = 100;
+export const fetchIdCardFilters = (calendarId) => studentMasterJson(`id-card/filters${idCardQs({ calendarId })}`);
+export const fetchIdCardStudents = (params) => studentMasterJson(`id-card/students${idCardQs(params)}`);
+export const fetchIdCardPhoto = (studentId) => studentMasterJson(`id-card/students/${studentId}/photo`);
+export const saveIdCardPhoto = (studentId, blob, source, calendarId) => {
+    const form = new FormData();
+    form.append('photo', blob, `student-${studentId}.jpg`);
+    form.append('source', source);
+    if (calendarId) form.append('calendarId', calendarId);
+    return studentMasterJson(`id-card/students/${studentId}/photo`, 'POST', form);
+};
+export const fetchIdCards = (body) => studentMasterJson('id-card/cards', 'POST', body);
+export const saveIdCardPrintResult = (batchId, printed, remarks = '') =>
+    studentMasterJson('id-card/print-result', 'POST', { BatchId: batchId, Printed: printed, Remarks: remarks });
+export const fetchIdCardHistory = (studentId) => studentMasterJson(`id-card/students/${studentId}/history`);
+
+// ============================================================================
+// SRU Grade Encoding (any section, any term; saved as final, teachers notified)
+// ============================================================================
+export const fetchGradeEncodingFilters = (calendarId) => studentMasterJson(`grade-encoding/filters${idCardQs({ calendarId })}`);
+export const fetchSruGradeSheet = ({ calendarId, term, divId, levelId, sectionId }) =>
+    studentMasterJson(`grade-encoding/sheet${idCardQs({ calendarId, term, divId, levelId, sectionId })}`);
+export const saveSruGrades = (body) => studentMasterJson('grade-encoding/save', 'POST', body);
+
+// ARC of any school year and term (Student Master File > Enrollment History). -> { ok, blob, message }
+export const fetchArcPdfForTerm = async (studentId, calendarId, term) => {
+    try {
+        const res = await fetch(`${baseUrl}/sru/arc-pdf-term/${studentId}?calendarId=${calendarId}&term=${term}`, {
+            method: 'GET',
+            headers: { Authorization: `Bearer ${getToken()}` },
+        });
+        if (!res.ok) {
+            const data = await res.json().catch(() => null);
+            return { ok: false, message: data?.message || `Could not load the ARC (${res.status}).` };
+        }
+        return { ok: true, blob: await res.blob() };
     } catch (err) {
         return { ok: false, message: err.message };
     }

@@ -1,7 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useSelector, useDispatch } from 'react-redux';
 import DataTable from 'react-data-table-component';
-import { motion, AnimatePresence } from 'framer-motion';
 import BlueBtn from '../ButtonsComponents/BlueBtn';
 import SchoolYearDropdown from '../ButtonsComponents/SchoolYearDropdown';
 import { fetchEmployeeLeaveCredits, fetchDepartmentListData } from '../../states/HumanResourcesState/Action';
@@ -210,13 +209,8 @@ const LeaveCreditDataTable = ({ onEdit, refreshKey = 0 }) => {
         </div>
 
         {/* DataTable with Animation */}
-        <AnimatePresence mode="wait">
-          <motion.div
+          <div
             key={`${selectedCalendarId}-${department}-${filterText}-${currentPage}`}
-            initial={{ opacity: 0, y: 15 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -15 }}
-            transition={{ duration: 0.3 }}
           >
             <DataTable
               columns={columns}
@@ -241,8 +235,7 @@ const LeaveCreditDataTable = ({ onEdit, refreshKey = 0 }) => {
                 </div>
               }
             />
-          </motion.div>
-        </AnimatePresence>
+          </div>
       </div>
     </div>
   );

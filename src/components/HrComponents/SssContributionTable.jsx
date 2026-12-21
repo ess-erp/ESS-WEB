@@ -1,6 +1,5 @@
 import { useState, useEffect } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
-import { motion } from 'framer-motion';
 import { Save, Plus, Trash2, Edit, Shield } from 'lucide-react';
 import DataTable from 'react-data-table-component';
 import { fetchSssTable, updateSssTable } from '../../states/HumanResourcesState/Action';

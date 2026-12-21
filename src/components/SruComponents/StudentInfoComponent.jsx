@@ -24,6 +24,16 @@ import {
     fetchUpdateStudentInfoData,
 } from "../../states/SruState/Action";
 import { getFormatDate } from "../../GlobalFunction/FormatDate";
+import { toTitleCase } from "../../GlobalFunction/TextFormat";
+
+// Text fields shown and saved in word case (GlobalFunction/TextFormat): "mickey" -> "Mickey".
+// Emails, mobile numbers, LRN and dates are not changed.
+const TITLE_CASE_FIELDS = ["Fname", "Mname", "Lname", "Gender", "PlaceOfBirth", "HomeStreet", "FathersFname", "FathersMname", "FathersLname", "FathersOccupation", "MothersFname", "MothersMname", "MothersLname", "MothersOccupation", "ContactPerson", "Relationship"];
+const titleCaseFields = (values) => {
+    const out = { ...values };
+    TITLE_CASE_FIELDS.forEach((key) => { if (typeof out[key] === "string") out[key] = toTitleCase(out[key]); });
+    return out;
+};
 
 const StudentInfoComponent = ({ isEditing, studentId, userId }) => {
     const dispatch = useDispatch();
@@ -36,6 +46,7 @@ const StudentInfoComponent = ({ isEditing, studentId, userId }) => {
     const {
         register,
         handleSubmit,
+        setValue,
         reset,
         control,
         watch,
@@ -104,7 +115,7 @@ const StudentInfoComponent = ({ isEditing, studentId, userId }) => {
     useEffect(() => {
         if (!studentData || !isEditing) return;
 
-        reset({
+        reset(titleCaseFields({
             StudentId: studentData.StudentId ?? "",
             StudentNumber: studentData.StudentNumber ?? "",
             Lrn: studentData.Lrn ?? "",
@@ -141,7 +152,7 @@ const StudentInfoComponent = ({ isEditing, studentId, userId }) => {
             Province: null,
             City: null,
             Barangay: null,
-        });
+        }));
     }, [studentData, isEditing, reset]);
 
     useEffect(() => {
@@ -268,6 +279,13 @@ const StudentInfoComponent = ({ isEditing, studentId, userId }) => {
     const [isSuccessModalOpen, setIsSuccessModalOpen] = useState(false);
     const [formData, setFormData] = useState(null);
 
+    // Leaving a text field shows it in word case
+    const titleCaseRules = (name) => ({
+        onBlur: (e) => {
+            const formatted = toTitleCase(e.target.value);
+            if (formatted !== e.target.value) setValue(name, formatted, { shouldDirty: true });
+        },
+    });
     const onSubmit = (data) => {
         setFormData(data);
         setIsModalOpen(true);
@@ -289,7 +307,7 @@ const StudentInfoComponent = ({ isEditing, studentId, userId }) => {
         } = formData;
 
         const payload = {
-            ...rest,
+            ...titleCaseFields(rest),
             CampusId: formData.Campus?.CampusId,
             CampusName: "",
             DivId: formData.Division?.DivId,
@@ -328,13 +346,13 @@ const StudentInfoComponent = ({ isEditing, studentId, userId }) => {
                 <FormGrid>
                     <InputField name="StudentNumber" label="Student Number" register={register} isEditing={isEditing} displayValue={studentData.StudentNumber} />
                     <InputField name="Lrn" label="LRN" register={register} isEditing={isEditing} displayValue={studentData.Lrn} />
-                    <InputField name="Fname" label="First Name" register={register} isEditing={isEditing} displayValue={studentData.Fname} />
-                    <InputField name="Mname" label="Middle Name" register={register} isEditing={isEditing} displayValue={studentData.Mname} />
-                    <InputField name="Lname" label="Last Name" register={register} isEditing={isEditing} displayValue={studentData.Lname} />
+                    <InputField name="Fname" label="First Name" register={register} isEditing={isEditing} rules={titleCaseRules("Fname")} displayValue={toTitleCase(studentData.Fname)} />
+                    <InputField name="Mname" label="Middle Name" register={register} isEditing={isEditing} rules={titleCaseRules("Mname")} displayValue={toTitleCase(studentData.Mname)} />
+                    <InputField name="Lname" label="Last Name" register={register} isEditing={isEditing} rules={titleCaseRules("Lname")} displayValue={toTitleCase(studentData.Lname)} />
                     <InputField name="Email" label="Student Email" register={register} isEditing={isEditing} displayValue={studentData.Email} />
-                    <InputField name="Gender" label="Gender" register={register} isEditing={isEditing} displayValue={studentData.Gender} />
+                    <InputField name="Gender" label="Gender" register={register} isEditing={isEditing} rules={titleCaseRules("Gender")} displayValue={toTitleCase(studentData.Gender)} />
                     <InputField name="DateOfBirth" label="Date of birth" register={register} isEditing={isEditing} displayValue={isEditing ? toDateInputValue(studentData.DateOfBirth) : formatDate(studentData.DateOfBirth)} {...(isEditing ? { type: "date" } : {})} />
-                    <InputField name="PlaceOfBirth" label="Place of birth" register={register} isEditing={isEditing} displayValue={studentData.PlaceOfBirth} />
+                    <InputField name="PlaceOfBirth" label="Place of birth" register={register} isEditing={isEditing} rules={titleCaseRules("PlaceOfBirth")} displayValue={toTitleCase(studentData.PlaceOfBirth)} />
                     <InputField name="Student Type" label="Student Type" register={register} isEditing={isEditing} displayValue={studentData.StudentType} />
                     <RHFListbox name="Nationality" control={control} list={nationalityList} label="Nationality" labelKey="NationalityName" isEditing={!isEditing} displayValue={studentData.NationalityName} />
                     <RHFListbox name="Religion" control={control} list={religionList} label="Religion" labelKey="ReligionName" isEditing={!isEditing} displayValue={studentData.ReligionName} />
@@ -357,7 +375,7 @@ const StudentInfoComponent = ({ isEditing, studentId, userId }) => {
                     <RHFListbox name="Province" control={control} list={provinceList} label="Province" labelKey="province_name" isEditing={!isEditing} displayValue={studentData.ProvinceName} />
                     <RHFListbox name="City" control={control} list={cityList} label="City/Municipality" labelKey="city_name" isEditing={!isEditing} displayValue={studentData.CityName} />
                     <RHFListbox name="Barangay" control={control} list={brgyList} label="Barangay" labelKey="brgy_name" isEditing={!isEditing} displayValue={studentData.BrgyName} />
-                    <InputField name="HomeStreet" label="Home Street No." register={register} isEditing={isEditing} displayValue={studentData.HomeStreet} />
+                    <InputField name="HomeStreet" label="Home Street No." register={register} isEditing={isEditing} rules={titleCaseRules("HomeStreet")} displayValue={toTitleCase(studentData.HomeStreet)} />
                 </FormGrid>
             </FormSectionCard>
 
@@ -369,12 +387,12 @@ const StudentInfoComponent = ({ isEditing, studentId, userId }) => {
                             <h4 className="text-xs font-semibold text-gray-700">Father's Information</h4>
                         </div>
                         <FormGrid className="pl-7">
-                            <InputField name="FathersFname" label="First Name" register={register} isEditing={isEditing} displayValue={studentData.FathersFname} />
-                            <InputField name="FathersMname" label="Middle Name" register={register} isEditing={isEditing} displayValue={studentData.FathersMname} />
-                            <InputField name="FathersLname" label="Last Name" register={register} isEditing={isEditing} displayValue={studentData.FathersLname} />
+                            <InputField name="FathersFname" label="First Name" register={register} isEditing={isEditing} rules={titleCaseRules("FathersFname")} displayValue={toTitleCase(studentData.FathersFname)} />
+                            <InputField name="FathersMname" label="Middle Name" register={register} isEditing={isEditing} rules={titleCaseRules("FathersMname")} displayValue={toTitleCase(studentData.FathersMname)} />
+                            <InputField name="FathersLname" label="Last Name" register={register} isEditing={isEditing} rules={titleCaseRules("FathersLname")} displayValue={toTitleCase(studentData.FathersLname)} />
                             <InputField name="FathersEmail" label="Email" register={register} isEditing={isEditing} displayValue={studentData.FathersEmail} />
                             <InputField name="FathersMobileNo" label="Mobile Phone No." register={register} isEditing={isEditing} displayValue={studentData.FathersMobileNo} />
-                            <InputField name="FathersOccupation" label="Occupation" register={register} isEditing={isEditing} displayValue={studentData.FathersOccupation} />
+                            <InputField name="FathersOccupation" label="Occupation" register={register} isEditing={isEditing} rules={titleCaseRules("FathersOccupation")} displayValue={toTitleCase(studentData.FathersOccupation)} />
                         </FormGrid>
                     </div>
                     <div className="border-t border-gray-200" />
@@ -384,12 +402,12 @@ const StudentInfoComponent = ({ isEditing, studentId, userId }) => {
                             <h4 className="text-xs font-semibold text-gray-700">Mother's Information</h4>
                         </div>
                         <FormGrid className="pl-7">
-                            <InputField name="MothersFname" label="First Name" register={register} isEditing={isEditing} displayValue={studentData.MothersFname} />
-                            <InputField name="MothersMname" label="Middle Name" register={register} isEditing={isEditing} displayValue={studentData.MothersMname} />
-                            <InputField name="MothersLname" label="Last Name" register={register} isEditing={isEditing} displayValue={studentData.MothersLname} />
+                            <InputField name="MothersFname" label="First Name" register={register} isEditing={isEditing} rules={titleCaseRules("MothersFname")} displayValue={toTitleCase(studentData.MothersFname)} />
+                            <InputField name="MothersMname" label="Middle Name" register={register} isEditing={isEditing} rules={titleCaseRules("MothersMname")} displayValue={toTitleCase(studentData.MothersMname)} />
+                            <InputField name="MothersLname" label="Last Name" register={register} isEditing={isEditing} rules={titleCaseRules("MothersLname")} displayValue={toTitleCase(studentData.MothersLname)} />
                             <InputField name="MothersEmail" label="Email" register={register} isEditing={isEditing} displayValue={studentData.MothersEmail} />
                             <InputField name="MothersMobileNo" label="Mobile Phone No." register={register} isEditing={isEditing} displayValue={studentData.MothersMobileNo} />
-                            <InputField name="MothersOccupation" label="Occupation" register={register} isEditing={isEditing} displayValue={studentData.MothersOccupation} />
+                            <InputField name="MothersOccupation" label="Occupation" register={register} isEditing={isEditing} rules={titleCaseRules("MothersOccupation")} displayValue={toTitleCase(studentData.MothersOccupation)} />
                         </FormGrid>
                     </div>
                 </div>
@@ -397,9 +415,9 @@ const StudentInfoComponent = ({ isEditing, studentId, userId }) => {
 
             <FormSectionCard icon={<FaPhoneAlt />} title="Emergency Contact Person Information" color="orange">
                 <FormGrid>
-                    <InputField name="ContactPerson" label="Fullname" register={register} isEditing={isEditing} displayValue={studentData.ContactPerson} />
+                    <InputField name="ContactPerson" label="Fullname" register={register} isEditing={isEditing} rules={titleCaseRules("ContactPerson")} displayValue={toTitleCase(studentData.ContactPerson)} />
                     <InputField name="ContactEmail" label="Email" register={register} isEditing={isEditing} displayValue={studentData.ContactEmail} />
-                    <InputField name="Relationship" label="Relationship" register={register} isEditing={isEditing} displayValue={studentData.Relationship} />
+                    <InputField name="Relationship" label="Relationship" register={register} isEditing={isEditing} rules={titleCaseRules("Relationship")} displayValue={toTitleCase(studentData.Relationship)} />
                 </FormGrid>
             </FormSectionCard>
 

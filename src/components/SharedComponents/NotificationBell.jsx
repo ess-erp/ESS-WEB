@@ -58,37 +58,28 @@ import { useState, useEffect } from "react";
 import { useSelector, useDispatch } from "react-redux";
 import { fetchNotificationCountData } from "../../states/NotificationState/Action";
 
-const NotificationBell = () => {
-    const [user, setUser] = useState(() => {
+// Sidebar bell. It loads the unread count once; SignalR keeps it live (state.notification.unreadCount).
+// Same look as the Chat item: grey icon, a red dot when the sidebar is collapsed.
+// The red count on the right is drawn by the Sidebar (item.badge).
+const NotificationBell = ({ collapsed = false }) => {
+    const [user] = useState(() => {
         const savedUser = localStorage.getItem("userData");
         return savedUser ? JSON.parse(savedUser) : null;
     });
     const dispatch = useDispatch();
-
-    // 🎯 SELECT THE UNIFIED REAL-TIME COUNT PROPERTY FROM YOUR REDUX ROOT STATE
     const unreadCount = useSelector((state) => state.notification.unreadCount);
 
     useEffect(() => {
-        if (user && user.UserId) {
-            console.log("User logged in, fetching initial count for user ID:", user.UserId);
-            dispatch(fetchNotificationCountData(user.UserId));
-        }
+        if (user && user.UserId) dispatch(fetchNotificationCountData(user.UserId));
     }, [user, dispatch]);
 
     return (
-        <div className="relative cursor-pointer flex items-center justify-center">
-            <Bell className="w-5 h-5 text-blue-600" />
-
-            {/* 🚀 Dynamic badge logic updating instantly via SignalR */}
-            {unreadCount > 0 ? (
-                <span className="absolute -top-1.5 -right-1.5 bg-blue-500 text-white text-[10px] font-bold w-4 h-4 flex items-center justify-center rounded-full shadow-sm animate-pulse">
-                    {unreadCount}
-                </span>
-            ) : (
-                // Little clean dot indicating 0 notifications remaining
-                <span className="absolute top-0 right-0 w-2 h-2 bg-gray-300 rounded-full" />
+        <span className="relative inline-flex">
+            <Bell className="h-5 w-5 text-gray-600" />
+            {collapsed && unreadCount > 0 && (
+                <span className="absolute -top-1 -right-1 h-2.5 w-2.5 rounded-full bg-red-500 ring-2 ring-white" />
             )}
-        </div>
+        </span>
     );
 };
 

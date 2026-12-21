@@ -102,6 +102,8 @@ import TeacherPreSection from "../pages/Teacher/PreSection";
 import TeacherSummarySheet from "../pages/Teacher/SummarySheet";
 import SruPreSection from "../pages/SRU/PreSection";
 import SruStudentRfid from "../pages/SRU/StudentRfid";
+import SruGenerateStudentId from "../pages/SRU/GenerateStudentId";
+import SruGradeEncoding from "../pages/SRU/GradeEncoding";
 import ClinicQueue from "../pages/Clinic/ClinicQueue";
 import ClinicDocuments from "../pages/Clinic/ClinicDocuments";
 import ClinicInventory from "../pages/Clinic/ClinicInventory";
@@ -109,6 +111,7 @@ import LibraryCirculation from "../pages/Library/LibraryCirculation";
 import LibraryBooks from "../pages/Library/LibraryBooks";
 import LibraryCatalog from "../pages/SharedPages/LibraryCatalog";
 import ParentList from "../pages/SharedPages/ParentList";
+import Chat from "../pages/SharedPages/Chat";
 import SuperAdminSchoolCalendarActivity from "../pages/SuperAdmin/SchoolCalendarActivity";
 import SuperAdminUserRoleManagement from "../pages/SuperAdmin/UserRoleManagement";
 import { ROLE_IDS } from "../utils/roleUtils";
@@ -1049,6 +1052,8 @@ const AppRoutes = () => (
         <Route path="/teacher/summary-sheet" element={<ProtectedRoutes allowedRoles={[14, 20]}><TeacherSummarySheet /></ProtectedRoutes>} />
         <Route path="/sru/pre-section" element={<ProtectedRoutes allowedRoles={[5, 22, 20]}><SruPreSection /></ProtectedRoutes>} />
         <Route path="/sru/student-rfid" element={<ProtectedRoutes allowedRoles={[5, 22, 20]}><SruStudentRfid /></ProtectedRoutes>} />
+        <Route path="/sru/generate-student-id" element={<ProtectedRoutes allowedRoles={[5, 22, 20]}><SruGenerateStudentId /></ProtectedRoutes>} />
+        <Route path="/sru/grade-encoding" element={<ProtectedRoutes allowedRoles={[5, 22, 20]}><SruGradeEncoding /></ProtectedRoutes>} />
         {/* School Clinic: Clinic role (26) and Super Admin only. The API enforces the same on every endpoint. */}
         <Route path="/clinic/queue" element={<ProtectedRoutes allowedRoles={[ROLE_IDS.CLINIC, 20]}><ClinicQueue /></ProtectedRoutes>} />
         <Route path="/clinic/documents" element={<ProtectedRoutes allowedRoles={[ROLE_IDS.CLINIC, 20]}><ClinicDocuments /></ProtectedRoutes>} />
@@ -1058,6 +1063,8 @@ const AppRoutes = () => (
         <Route path="/library/books" element={<ProtectedRoutes allowedRoles={[ROLE_IDS.LIBRARIAN, 20]}><LibraryBooks /></ProtectedRoutes>} />
         {/* Read-only library catalog: students (the librarian and Super Admin can open it too) */}
         <Route path="/library-catalog" element={<ProtectedRoutes allowedRoles={[16, ROLE_IDS.LIBRARIAN, 20]}><LibraryCatalog /></ProtectedRoutes>} />
+        {/* Chat: every signed-in account (the API checks that the user is a participant of each conversation) */}
+        <Route path="/chat" element={<ProtectedRoutes allowedRoles={[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, ROLE_IDS.PURCHASING_HEAD, ROLE_IDS.FINANCE_HEAD, ROLE_IDS.TSG_OFFICER, ROLE_IDS.CLINIC, ROLE_IDS.LIBRARIAN]} allowNoRole><Chat /></ProtectedRoutes>} />
         {/* Parent List: Admission Staff 1, SRU Staff 5, SRU Head 22, Clinic Nurse, Super Admin 20 */}
         <Route path="/parent-list" element={<ProtectedRoutes allowedRoles={[1, 5, 22, ROLE_IDS.CLINIC, 20]}><ParentList /></ProtectedRoutes>} />
         {/* Super Admin: create School Calendar activities (the API allows only super-admin) */}

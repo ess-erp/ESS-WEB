@@ -5,10 +5,10 @@ import {
     fetchNotificationListData,
     fetchUpdateNotificationStatusData,
 } from "../../states/NotificationState/Action";
-import { getNotificationRoute, isUnreadStatus, READ_STATUS } from "../../GlobalFunction/notificationTypes";
+import { getNotificationRoute, isUnreadStatus, notificationReferenceId, READ_STATUS } from "../../GlobalFunction/notificationTypes";
 
-// userRole: the user's role ID, used to pick the page a notification opens
-const NotificationPanel = ({ userId, userRole }) => {
+// userRoles: the user's role IDs (primary first), used to pick the page a notification opens
+const NotificationPanel = ({ userId, userRoles }) => {
     const dispatch = useDispatch();
     const navigate = useNavigate();
 
@@ -70,14 +70,9 @@ const NotificationPanel = ({ userId, userRole }) => {
             );
         }
 
-        // StudentOnlineApp: opens one application, the ID is the stored SenderId
-        if (typeOfNotification === "StudentOnlineApp") {
-            navigate(`/admission/studentappform?AppId=${data?.SenderId}`);
-            return;
-        }
-
-        // Registered types (notificationTypes.js): the page depends on the user's role
-        const route = getNotificationRoute(typeOfNotification, userRole);
+        // Registered types (notificationTypes.js): the page of any of the user's roles, opening the record
+        // (ReferenceId; SenderId for the old application types) when the notification has one
+        const route = getNotificationRoute(typeOfNotification, userRoles, notificationReferenceId(data));
         if (route) navigate(route);
     };
 

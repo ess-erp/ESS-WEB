@@ -35,7 +35,9 @@ import {
   ClipboardList,
   HandCoins,
   BookMarked,
+  MessagesSquare,
   Users,
+  Camera,
 } from "lucide-react";
 import { CreditCardIcon } from "@heroicons/react/24/outline";
 import { useNavigate, useLocation } from "react-router-dom";
@@ -49,9 +51,12 @@ import NotificationBell from "./NotificationBell";
 import { logout } from "../../utils/authUtils";
 import { Link } from "react-router-dom";
 import { useSidebar } from "../../context/SidebarContext";
-import { extractUserRoles, getRoleName, hasAnyRole, ROLE_IDS } from "../../utils/roleUtils";
+import { extractUserRoles, getDashboardPath, getRoleName, hasAnyRole, ROLE_IDS } from "../../utils/roleUtils";
 import { useDispatch, useSelector } from "react-redux";
-import { fetchDepartmentHeadStatusData } from "../../states/SharedState/Action";
+import {
+  fetchDepartmentHeadStatusData, fetchMyProfilePhoto, PROFILE_PHOTO_EVENT,
+  fetchChatUnreadCount, CHAT_MESSAGE_EVENT, CHAT_READ_EVENT, CHAT_RESYNC_EVENT, CHAT_CONVERSATION_EVENT,
+} from "../../states/SharedState/Action";
 import { fetchGradeEncodingStatus } from "../../states/TeacherState/Action";
 
 const Sidebar = () => {
@@ -66,6 +71,44 @@ const Sidebar = () => {
 
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
   const dropdownRef = useRef(null);
+  const dashboardPath = getDashboardPath(extractUserRoles(user));
+
+  // Chat unread badge: loaded once, then refreshed on chat events, after a reconnect and every minute
+  const [chatUnread, setChatUnread] = useState(0);
+  // Notification bell count (loaded by NotificationBell, kept live by SignalR)
+  const notificationUnread = useSelector((s) => s.notification.unreadCount) || 0;
+  useEffect(() => {
+    if (!user) return undefined;
+    let active = true;
+    let pending = null;
+    const load = () => {
+      clearTimeout(pending);
+      pending = setTimeout(() => {
+        fetchChatUnreadCount().then((res) => { if (active && res.ok) setChatUnread(Number(res.data?.totalUnread ?? 0)); });
+      }, 400); // several events in a row cause one request
+    };
+    load();
+    const events = [CHAT_MESSAGE_EVENT, CHAT_READ_EVENT, CHAT_RESYNC_EVENT, CHAT_CONVERSATION_EVENT, "chat-unread-refresh"];
+    events.forEach((name) => window.addEventListener(name, load));
+    const timer = setInterval(load, 60000);
+    return () => {
+      active = false;
+      clearTimeout(pending);
+      clearInterval(timer);
+      events.forEach((name) => window.removeEventListener(name, load));
+    };
+  }, [user]);
+
+  // Profile photo (UserProfilePhotoTable). Loaded once; the Profile page announces changes with PROFILE_PHOTO_EVENT.
+  const [profilePhoto, setProfilePhoto] = useState(null);
+  useEffect(() => {
+    if (!user) return undefined;
+    let active = true;
+    fetchMyProfilePhoto().then((res) => { if (active && res.ok) setProfilePhoto(res.data?.photo || null); });
+    const onChange = (e) => setProfilePhoto(e.detail || null);
+    window.addEventListener(PROFILE_PHOTO_EVENT, onChange);
+    return () => { active = false; window.removeEventListener(PROFILE_PHOTO_EVENT, onChange); };
+  }, [user]);
 
   const location = useLocation();
   // RF Approval (final approval) is only for users assigned the Purchasing Head role, or Super Admin
@@ -77,6 +120,14 @@ const Sidebar = () => {
   const isEmployeeAccount = Boolean(user) && ![16, 17].includes(user?.UserRoleId);
   const departmentHeadStatus = useSelector((s) => s.shared.departmentHeadStatusState?.data);
   const isDepartmentHead = Boolean(departmentHeadStatus?.isDepartmentHead);
+  // Applicant Rating and Leave Approval: Purchasing / Finance / HRD Head roles and Super Admin (the API decides)
+  const canSeeDepartmentHeadPages = isEmployeeAccount && isDepartmentHead;
+  // Applicant Rating: Purchasing / Finance / HRD Heads. Leave Approval: the same heads and the Principal.
+  // Super Admin (role 20) always gets both. An older API without the two flags: fall back to isDepartmentHead.
+  const isSuperAdminUser = extractUserRoles(user).includes(20);
+  const headFlag = (flag) => (flag === undefined ? canSeeDepartmentHeadPages : canSeeDepartmentHeadPages && Boolean(flag));
+  const canRateApplicants = isSuperAdminUser || headFlag(departmentHeadStatus?.canRateApplicants);
+  const canApproveLeaves = isSuperAdminUser || headFlag(departmentHeadStatus?.canApproveLeaves);
   useEffect(() => {
     if (isEmployeeAccount) dispatch(fetchDepartmentHeadStatusData());
   }, [dispatch, isEmployeeAccount]);
@@ -140,6 +191,14 @@ const Sidebar = () => {
       name: "Notification",
       icon: Bell,
       path: "/notification",
+      badge: notificationUnread,
+    },
+    // Chat - every account; badge = unread messages (live)
+    {
+      name: "Chat",
+      icon: MessagesSquare,
+      path: "/chat",
+      badge: chatUnread,
     },
 
     // Dynamic Ticket Visibility - hide for Parents
@@ -173,14 +232,18 @@ const Sidebar = () => {
       ]
       : []),
 
-    // Department Head pages - only for users who head a department
-    ...(isEmployeeAccount && isDepartmentHead
+    // Department Head pages - only for users who head a department, and Super Admin
+    ...(canRateApplicants
       ? [
         {
           name: "Applicant Rating",
           icon: ClipboardList,
           path: "/department-head/applicant-rating",
         },
+      ]
+      : []),
+    ...(canApproveLeaves
+      ? [
         {
           name: "Leave Approval",
           icon: ClipboardList,
@@ -313,14 +376,9 @@ const Sidebar = () => {
       path: "/sru/generate-student-id",
     },
     {
-      name: "School Form",
-      icon: FilePlus,
-      path: "/sru/generate-school-form",
-    },
-    {
-      name: "Grade Report Template",
-      icon: Calendar,
-      path: "/sru/gradereporttemplate",
+      name: "Grade Encoding",
+      icon: ClipboardList,
+      path: "/sru/grade-encoding",
     },
 
     ...sharedMenu,
@@ -509,6 +567,8 @@ const Sidebar = () => {
     ...sharedMenu,
   ];
 
+  // Parent and Student portals: the shared links without Tickets
+  const portalSharedMenu = sharedMenu.filter((item) => item.path !== "/ticketing");
   const parentMenu = [
     {
       name: "Dashboard",
@@ -535,7 +595,7 @@ const Sidebar = () => {
       icon: FileText,
       path: "/parent/report-card",
     },
-    ...sharedMenu,
+    ...portalSharedMenu,
   ];
   const studentMenu = [
     {
@@ -559,7 +619,7 @@ const Sidebar = () => {
       icon: BookOpen,
       path: "/library-catalog",
     },
-    ...sharedMenu,
+    ...portalSharedMenu,
   ];
 
   // Teacher menu: role 14 (adviser-teacher) also gets Summary Sheet; role 15 (non-adviser-teacher) does not
@@ -947,8 +1007,8 @@ const Sidebar = () => {
           path: "/sru/generate-student-id",
         },
         {
-          name: "Generate School Form",
-          path: "/sru/generate-school-form",
+          name: "Grade Encoding",
+          path: "/sru/grade-encoding",
         },
       ],
     },
@@ -1186,9 +1246,23 @@ const Sidebar = () => {
       ],
     },
     {
+      // Every teacher page (same order as the teacher's menu). Super Admin always sees Encoding of Grades/Club,
+      // even when no encoding term is open.
       name: "Teacher",
       icon: FileText,
       children: [
+        {
+          name: "List of Section",
+          path: "/teacher/listofsection",
+        },
+        {
+          name: "Encoding of Grades/Club",
+          path: "/teacher/encodingofgradeorclub",
+        },
+        {
+          name: "Summary Sheet",
+          path: "/teacher/summary-sheet",
+        },
         {
           name: "Request Form",
           path: "/teacher/request-form",
@@ -1374,7 +1448,12 @@ const Sidebar = () => {
           } overflow-hidden`}
       >
         {isSidebarOpen && (
-          <div className="flex items-center flex-1 space-x-3">
+          // Logo and school name open the user's dashboard
+          <Link
+            to={dashboardPath}
+            title="Go to dashboard"
+            className="flex items-center flex-1 min-w-0 space-x-3 rounded-sm hover:opacity-80 transition"
+          >
             <img
               className="w-auto h-6 shrink-0"
               src="/assets/img/seton-logo.png"
@@ -1383,7 +1462,7 @@ const Sidebar = () => {
             <span className="text-sm font-semibold truncate text-green-800">
               Elizabeth Seton School
             </span>
-          </div>
+          </Link>
         )}
         <Link
           className="p-1 rounded-sm transition-all duration-300 hover:bg-gray-100"
@@ -1543,13 +1622,24 @@ const Sidebar = () => {
                  ${activeItem === item.name ? "bg-gray-100 font-semibold" : ""}`}
                 >
                   {item.name === "Notification" || item.name.toLowerCase() === "notification" ? (
-                    <NotificationBell />
+                    <NotificationBell collapsed={!isSidebarOpen} />
                   ) : (
-                    <item.icon className="h-5 w-5 text-gray-600" />
+                    <span className="relative inline-flex">
+                      <item.icon className="h-5 w-5 text-gray-600" />
+                      {/* Collapsed sidebar: a dot when there is something new */}
+                      {!isSidebarOpen && item.badge > 0 && (
+                        <span className="absolute -top-1 -right-1 h-2.5 w-2.5 rounded-full bg-red-500 ring-2 ring-white" />
+                      )}
+                    </span>
                   )}
 
                   {isSidebarOpen && (
                     <span className="mx-4 font-medium">{item.name}</span>
+                  )}
+                  {isSidebarOpen && item.badge > 0 && (
+                    <span className="ml-auto min-w-[20px] h-5 px-1.5 rounded-full bg-red-500 text-white text-[11px] font-bold flex items-center justify-center">
+                      {item.badge > 99 ? "99+" : item.badge}
+                    </span>
                   )}
                 </Link>
               )
@@ -1636,7 +1726,7 @@ const Sidebar = () => {
         >
           <img
             className="object-cover rounded-full h-9 w-9"
-            src={user?.avatar || "/assets/img/default_image.png"}
+            src={profilePhoto || "/assets/img/default_image.png"}
             alt="avatar"
           />
           {isSidebarOpen && (

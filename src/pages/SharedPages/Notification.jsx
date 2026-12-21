@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import Breadcrumb from "../../components/SharedComponents/Breadcrumb";
 import NotificationPanel from "../../components/SharedComponents/NotificationPanel";
+import { extractUserRoles } from "../../utils/roleUtils";
 
 const Notification = () => {
     useEffect(() => {
@@ -27,7 +28,7 @@ const Notification = () => {
                         <div className="flex flex-col space-y-4 h-full w-full">
                             <div className="flex justify-center">
                             </div>
-                            <NotificationPanel userId={userId} userRole={user?.UserRoleId} />
+                            <NotificationPanel userId={userId} userRoles={[user?.UserRoleId, ...extractUserRoles(user)].filter((r) => r != null)} />
                         </div>
                     </section></div>);
 };

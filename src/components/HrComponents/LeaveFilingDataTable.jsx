@@ -1,7 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { Search, X, Eye, CheckCircle, XCircle, Filter, ChevronDown, ChevronUp, FileText, Users, Plus } from 'lucide-react';
-import { motion, AnimatePresence } from 'framer-motion';
 import DataTable from 'react-data-table-component';
 import ModalComponent from '../ButtonsComponents/ModalComponent';
 import SearchableSelect from '../ButtonsComponents/SearchableSelect';
@@ -71,16 +70,6 @@ const customStyles = {
     cells: { style: { paddingLeft: '14px', paddingRight: '14px' } },
 };
 
-// ─── Row entrance animation wrapper (used via conditionalRowStyles + custom cell wrapping)
-const AnimatedRow = ({ children, isNew }) => (
-    <motion.div
-        initial={isNew ? { opacity: 0, scale: 0.98, backgroundColor: '#dcfce7' } : false}
-        animate={{ opacity: 1, scale: 1, backgroundColor: '#ffffff' }}
-        transition={{ duration: 0.4 }}
-    >
-        {children}
-    </motion.div>
-);
 
 // ─── Main Component ───────────────────────────────────────────────────────────
 const LeaveFilingDataTable = ({ onAddManualClick }) => {
@@ -320,10 +309,7 @@ const LeaveFilingDataTable = ({ onAddManualClick }) => {
 
     return (
         // ── Page entrance animation ────────────────────────────────────────────
-        <motion.div
-            initial={{ opacity: 0, y: 15 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.3 }}
+        <div
             className="space-y-0"
         >
             <div className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
@@ -384,13 +370,8 @@ const LeaveFilingDataTable = ({ onAddManualClick }) => {
                         )}
                     </div>
 
-                    <AnimatePresence>
                         {showFilters && (
-                            <motion.div
-                                initial={{ opacity: 0, height: 0 }}
-                                animate={{ opacity: 1, height: 'auto' }}
-                                exit={{ opacity: 0, height: 0 }}
-                                transition={{ duration: 0.2 }}
+                            <div
                                 className="mt-4 overflow-hidden"
                             >
                                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -411,18 +392,13 @@ const LeaveFilingDataTable = ({ onAddManualClick }) => {
                                         showSearchIcon={false}
                                     />
                                 </div>
-                            </motion.div>
+                            </div>
                         )}
-                    </AnimatePresence>
                 </div>
 
-                {/* DataTable wrapped in AnimatePresence for row insertion flash */}
-                <AnimatePresence mode="wait">
-                    <motion.div
+                {/* DataTable */}
+                    <div
                         key={`${page}-${search}-${statusFilter?.value}-${leaveType?.value}`}
-                        initial={{ opacity: 0, scale: 0.98 }}
-                        animate={{ opacity: 1, scale: 1 }}
-                        transition={{ duration: 0.25 }}
                     >
                         <DataTable
                             columns={columns}
@@ -447,8 +423,7 @@ const LeaveFilingDataTable = ({ onAddManualClick }) => {
                                 </div>
                             }
                         />
-                    </motion.div>
-                </AnimatePresence>
+                    </div>
             </div>
 
             {/* ── View Details Modal ───────────────────────────────────────── */}
@@ -597,7 +572,7 @@ const LeaveFilingDataTable = ({ onAddManualClick }) => {
                     { label: 'Cancel', type: 'blue', onClick: () => setConfirmModal(false) },
                 ]}
             />
-        </motion.div>
+        </div>
     );
 };
 

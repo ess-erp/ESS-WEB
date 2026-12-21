@@ -4,7 +4,6 @@ import {
     Search, X, AlertTriangle,
     Clock, LogIn, LogOut, Users, Calendar, Plus, RefreshCw,
 } from 'lucide-react';
-import { motion, AnimatePresence } from 'framer-motion';
 import DataTable from 'react-data-table-component';
 import { fetchDtrRecords, postBiometricScan, dtrScanRateLimited, syncAttendanceDevice } from '../../states/HumanResourcesState/Action';
 import { showToast } from '../../states/NotificationState/Action';
@@ -77,13 +76,8 @@ const ScanOverlay = ({ scanStatus }) => {
     if (!scanStatus) return null;
     const isSuccess = scanStatus.type === 'success';
     return (
-        <AnimatePresence>
-            <motion.div
+            <div
                 key={scanStatus.id}
-                initial={{ opacity: 0, scale: 0.8, y: -20 }}
-                animate={{ opacity: 1, scale: 1, y: 0 }}
-                exit={{ opacity: 0, scale: 0.8, y: -20 }}
-                transition={{ duration: 0.3 }}
                 className={`flex items-center gap-3 px-5 py-4 rounded-xl border-2 shadow-lg ${
                     isSuccess
                         ? 'bg-green-50 border-green-400 text-green-800'
@@ -98,8 +92,7 @@ const ScanOverlay = ({ scanStatus }) => {
                     <p className="font-bold text-sm">{isSuccess ? 'Scan Accepted' : 'Scan Rejected'}</p>
                     <p className="text-sm mt-0.5">{scanStatus.message}</p>
                 </div>
-            </motion.div>
-        </AnimatePresence>
+            </div>
     );
 };
 
@@ -134,12 +127,6 @@ const DtrDataTable = ({ onAddManualClick }) => {
     // { [employeeId]: timestamp }
     const lastScanMap = useRef({});
 
-    // ── Rate-limit shake trigger ──────────────────────────────────────────────
-    const [shake, setShake] = useState(false);
-    const triggerShake = () => {
-        setShake(true);
-        setTimeout(() => setShake(false), 600);
-    };
 
     // ── Fetch logs ────────────────────────────────────────────────────────────
     const fetchData = useCallback(() => {
@@ -196,7 +183,6 @@ const DtrDataTable = ({ onAddManualClick }) => {
             dispatch(dtrScanRateLimited({ employeeId, fullName, remaining }));
             dispatch(showToast('error', msg));
             setScanStatus({ type: 'error', message: msg, id: now });
-            triggerShake(); // ← red pulse shake on the status area
             return;
         }
 
@@ -356,20 +342,11 @@ const DtrDataTable = ({ onAddManualClick }) => {
 
     return (
         // ── Page entrance animation ───────────────────────────────────────────
-        <motion.div
-            initial={{ opacity: 0, y: 15 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.3 }}
+        <div
             className="space-y-6"
         >
             {/* ── DTR Log Table ─────────────────────────────────────────────── */}
-            {/* Shake / red-glow on rate-limit rejection */}
-            <motion.div
-                animate={shake ? {
-                    x: [0, -8, 8, -6, 6, -4, 4, 0],
-                    boxShadow: ['0 0 0px #f87171', '0 0 16px #f87171', '0 0 0px #f87171'],
-                } : {}}
-                transition={{ duration: 0.5 }}
+            <div
                 className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden"
             >
                 {/* Header */}
@@ -450,13 +427,9 @@ const DtrDataTable = ({ onAddManualClick }) => {
                     </div>
                 </div>
 
-                {/* DataTable — AnimatePresence triggers re-animation on page/filter change */}
-                <AnimatePresence mode="wait">
-                    <motion.div
+                {/* DataTable */}
+                    <div
                         key={`${page}-${search}-${startDate}-${endDate}`}
-                        initial={{ opacity: 0, scale: 0.98 }}
-                        animate={{ opacity: 1, scale: 1 }}
-                        transition={{ duration: 0.25 }}
                     >
                         <DataTable
                             columns={columns}
@@ -480,9 +453,8 @@ const DtrDataTable = ({ onAddManualClick }) => {
                                 </div>
                             }
                         />
-                    </motion.div>
-                </AnimatePresence>
-            </motion.div>
+                    </div>
+            </div>
 
             {/* Sync Now: Warning confirmation */}
             <ModalComponent
@@ -522,7 +494,7 @@ const DtrDataTable = ({ onAddManualClick }) => {
                     { label: 'OK', type: syncResult.success ? 'green' : 'red', onClick: () => setSyncResult((r) => ({ ...r, open: false })), closeOnClick: false },
                 ]}
             />
-        </motion.div>
+        </div>
     );
 };
 

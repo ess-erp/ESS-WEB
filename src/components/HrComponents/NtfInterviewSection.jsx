@@ -5,7 +5,7 @@ import DataTable from "react-data-table-component";
 import RHFListbox from "../ButtonsComponents/RHFListbox";
 import ModalComponent from "../ButtonsComponents/ModalComponent";
 import SearchableSelect from "../ButtonsComponents/SearchableSelect";
-import { saveNtfDepartmentHeadRatingData, fetchAllEmployees, updateDepartmentTemplateChildData } from "../../states/HumanResourcesState/Action";
+import { saveNtfDepartmentHeadRatingData, fetchAllEmployees, updateDepartmentTemplateChildData, notifyNtfInterviewer } from "../../states/HumanResourcesState/Action";
 
 // Recommendations for NTF / Staff applicants (HR Head and Department Head ratings)
 export const NTF_RECOMMENDATIONS = [
@@ -129,6 +129,8 @@ const NtfInterviewSection = ({
         }
         setAssigning(true);
         const res = await dispatch(updateDepartmentTemplateChildData(depChildId, { DepartmentHeadId: assignee.value }));
+        // The new interviewer gets a notification when the applicant is already waiting for the Department Head
+        if (res.ok && employeeAppId) await notifyNtfInterviewer(Number(employeeAppId));
         setAssigning(false);
         setResult({
             open: true,

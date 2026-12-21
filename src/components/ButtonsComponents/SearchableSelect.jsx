@@ -18,6 +18,7 @@ const SearchableSelect = ({
     errors = false,
     errorMessage = "",
     isClearable = false,   // shows an x to clear the choice (onChange receives null)
+    isOptionDisabled,      // optional (option) => boolean: greys out options that can't be picked
 }) => {
 
     const [showError, setShowError] = useState(false);
@@ -80,6 +81,7 @@ const SearchableSelect = ({
                     isDisabled={isDisabled}
                     isLoading={isLoading}
                     isClearable={isClearable}
+                    {...(isOptionDisabled ? { isOptionDisabled } : {})}
                     {...(noOptionsMessage ? { noOptionsMessage: () => noOptionsMessage } : {})}
                     placeholder={placeholder}
                     classNamePrefix="react-select"

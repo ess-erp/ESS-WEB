@@ -23,9 +23,10 @@ import {
     updateEmployeeData,
     fetchEmployeeResume,
     fetchDepartmentTemplateData,
-    fetchPositionTemplateData,
+    fetchGoldenRankTemplateData,
 } from "../../states/HumanResourcesState/Action";
 import { getFormatDate, getDateInputValue } from "../../GlobalFunction/FormatDate";
+import { toTitleCase } from "../../GlobalFunction/TextFormat";
 
 // Searchable dropdown bound to react-hook-form. The form keeps the whole picked object (e.g. the department row),
 // so the payload code reads its fields directly.
@@ -60,6 +61,17 @@ const EMPTY_EMPLOYEE = {};
 // Sets a dropdown field to the list row whose `key` equals the saved id (compared as text: 7 and "7" match).
 // Leaves the field alone when there is no saved id or the list has no such row.
 // `record` is the loaded employee: a reload re-applies the value after the form reset cleared it.
+// Text fields shown and saved in word case (toTitleCase). Email, mobile no., ages, dates and license no. are not changed.
+const TITLE_CASE_FIELDS = [
+    "Fname", "Mname", "Lname", "Nickname", "Gender", "PlaceOfBirth", "DesiredPosition", "HomeStreet", "CivilStatus",
+    "NameOfSpouse", "SpouseOccupation", "FathersFullname", "FathersOccupation", "MothersFullname", "MothersOccupation",
+    "SchoolName", "Degree",
+];
+const titleCaseFields = (values) => {
+    const out = { ...values };
+    TITLE_CASE_FIELDS.forEach((key) => { if (typeof out[key] === "string") out[key] = toTitleCase(out[key]); });
+    return out;
+};
 const usePrefill = (setValue, name, list, key, id, record) => {
     useEffect(() => {
         if (id === null || id === undefined || id === "" || !Array.isArray(list) || list.length === 0) return;
@@ -104,8 +116,8 @@ const EmployeeDataManagementComponent = () => {
             // Organizational Assignment
             DepartmentId: "",
             DepartmentName: "",
-            PositionId: "",
-            PositionName: "",
+            GoldenRankChildId: "",
+            GoldenRankName: "",
             DivisionId: "",
             DivisionName: "",
             // Personal Information
@@ -155,7 +167,7 @@ const EmployeeDataManagementComponent = () => {
             City: null,
             Barangay: null,
             Department: null,
-            Position: null,
+            GoldenRank: null,
             Division: null,
         }
     });
@@ -173,7 +185,8 @@ const EmployeeDataManagementComponent = () => {
     const cityList = useSelector(state => state.online.cityState?.data || []);
     const brgyList = useSelector(state => state.online.barangayState?.data || []);
     const departmentList = useSelector(state => state.hr.departmentState?.data || []);
-    const positionList = useSelector(state => state.hr.positionState?.data || []);
+    // Golden Rank (HR Templates): saved as EmployeePositionsTable.GoldenRankChildId; it drives the basic salary
+    const goldenRankList = useSelector(state => state.hr.goldenRankState?.data || []);
 
     // ─── Modal State ──────────────────────────────────────────────────────────
     const [isConfirmModalOpen, setIsConfirmModalOpen] = useState(false);
@@ -189,7 +202,7 @@ const EmployeeDataManagementComponent = () => {
             dispatch(fetchReligionData());
             dispatch(fetchProvinceData());
             dispatch(fetchDepartmentTemplateData());
-            dispatch(fetchPositionTemplateData());
+            dispatch(fetchGoldenRankTemplateData());
             dispatch(fetchDivisionData());
         }
     }, [employeeId, dispatch]);
@@ -198,7 +211,7 @@ const EmployeeDataManagementComponent = () => {
     useEffect(() => {
         if (!employeeData || !employeeId) return;
 
-        reset({
+        reset(titleCaseFields({
             EmployeeId: employeeData.EmployeeId ?? "",
             EmployeeNumber: employeeData.EmployeeNumber ?? "",
             EmployeeAppId: employeeData.EmployeeAppId ?? "",
@@ -213,8 +226,8 @@ const EmployeeDataManagementComponent = () => {
             // Organizational Assignment
             DepartmentId: employeeData.DepartmentId ?? "",
             DepartmentName: employeeData.DepartmentName ?? "",
-            PositionId: employeeData.PositionId ?? "",
-            PositionName: employeeData.PositionName ?? "",
+            GoldenRankChildId: employeeData.GoldenRankChildId ?? "",
+            GoldenRankName: employeeData.GoldenRankName ?? "",
             DivisionId: employeeData.DivisionId ?? "",
             DivisionName: employeeData.DivisionName ?? "",
             // Personal Information
@@ -264,10 +277,19 @@ const EmployeeDataManagementComponent = () => {
             City: null,
             Barangay: null,
             Department: null,
-            Position: null,
+            GoldenRank: null,
             Division: null,
-        });
+        }));
     }, [employeeData, employeeId, reset]); // eslint-disable-line react-hooks/exhaustive-deps
+
+    // ─── Word case (GlobalFunction/TextFormat): "arkite" -> "Arkite" ─────────
+    // Applied when the record loads, when the user leaves the field, and again on save.
+    const titleCaseRules = (name) => ({
+        onBlur: (e) => {
+            const formatted = toTitleCase(e.target.value);
+            if (formatted !== e.target.value) setValue(name, formatted, { shouldDirty: true });
+        },
+    });
 
     // ─── Pre-fill the dropdowns from the saved IDs / codes ───────────────────
     // Matched by ID or code (names can differ in spelling or case). Runs after the form reset above,
@@ -278,7 +300,7 @@ const EmployeeDataManagementComponent = () => {
     usePrefill(setValue, "City", cityList, "city_code", employeeData.CityCode, employeeData);
     usePrefill(setValue, "Barangay", brgyList, "brgy_code", employeeData.BrgyCode, employeeData);
     usePrefill(setValue, "Department", departmentList, "DepChildId", employeeData.DepChildId, employeeData);
-    usePrefill(setValue, "Position", positionList, "PosChildId", employeeData.PosChildId, employeeData);
+    usePrefill(setValue, "GoldenRank", goldenRankList, "GoldenRankChildId", employeeData.GoldenRankChildId, employeeData);
     usePrefill(setValue, "Division", divisionList, "DivId", employeeData.DivId, employeeData);
 
     // ─── Watch Form Fields ────────────────────────────────────────────────────
@@ -314,6 +336,11 @@ const EmployeeDataManagementComponent = () => {
     };
 
     // ─── Handle Form Submit ───────────────────────────────────────────────────
+    // A field failed validation (e.g. an invalid email): say why instead of doing nothing
+    const onInvalid = (fieldErrors) => {
+        const messages = Object.values(fieldErrors || {}).map((err) => err?.message).filter(Boolean);
+        setSaveError(messages.length ? `Please fix the form: ${[...new Set(messages)].join(", ")}.` : "Please check the form for errors.");
+    };
     const onSubmit = (data) => {
         setFormData(data);
         setIsConfirmModalOpen(true);
@@ -324,7 +351,7 @@ const EmployeeDataManagementComponent = () => {
     const handleConfirmSubmit = async () => {
         if (!formData || saving) return;
         const date = (value) => (value ? value : null);
-        const payload = {
+        const payload = titleCaseFields({
             EmployeeId: Number(employeeData.EmployeeId || employeeId),
             Fname: formData.Fname,
             Mname: formData.Mname,
@@ -339,7 +366,9 @@ const EmployeeDataManagementComponent = () => {
             NationalityId: formData.Nationality?.NationalityId ?? null,
             DesiredPosition: formData.DesiredPosition,
             DepChildId: formData.Department?.DepChildId ?? null,
-            PosChildId: formData.Position?.PosChildId ?? null,
+            // Position is no longer edited here: send the saved one back unchanged (work schedules use it)
+            PosChildId: employeeData.PosChildId ?? null,
+            GoldenRankChildId: formData.GoldenRank?.GoldenRankChildId ?? null,
             DivId: formData.Division?.DivId ?? null,
             ProvinceCode: formData.Province?.province_code ?? null,
             ProvinceName: formData.Province?.province_name ?? null,
@@ -372,7 +401,7 @@ const EmployeeDataManagementComponent = () => {
             From: date(formData.From),
             To: date(formData.To),
             Degree: formData.Degree,
-        };
+        });
 
         const res = await dispatch(updateEmployeeData(payload));
         setIsConfirmModalOpen(false);
@@ -476,7 +505,7 @@ const EmployeeDataManagementComponent = () => {
                     <div>
                         {/* Main Content Area */}
                         <div className="flex-1">
-                        <form onSubmit={handleSubmit(onSubmit)} className="space-y-3">
+                        <form onSubmit={handleSubmit(onSubmit, onInvalid)} className="space-y-3">
                                 {/* Personal Information Card */}
                                 <div className="bg-white rounded-lg shadow border border-gray-200">
                                     <div className="bg-gradient-to-r from-blue-50 to-green-50 px-3 py-2 border-b border-gray-200">
@@ -489,18 +518,18 @@ const EmployeeDataManagementComponent = () => {
                                     </div>
                                     <div className="p-3">
                                         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3">
-                                            <InputField name="Fname" label="First Name" register={register} isEditing={true} />
-                                            <InputField name="Mname" label="Middle Name" register={register} isEditing={true} />
-                                            <InputField name="Lname" label="Last Name" register={register} isEditing={true} />
-                                            <InputField name="Nickname" label="Nickname" register={register} isEditing={true} />
-                                            <InputField name="Gender" label="Gender" register={register} isEditing={true} />
+                                            <InputField name="Fname" label="First Name" register={register} rules={titleCaseRules("Fname")} isEditing={true} />
+                                            <InputField name="Mname" label="Middle Name" register={register} rules={titleCaseRules("Mname")} isEditing={true} />
+                                            <InputField name="Lname" label="Last Name" register={register} rules={titleCaseRules("Lname")} isEditing={true} />
+                                            <InputField name="Nickname" label="Nickname" register={register} rules={titleCaseRules("Nickname")} isEditing={true} />
+                                            <InputField name="Gender" label="Gender" register={register} rules={titleCaseRules("Gender")} isEditing={true} />
                                             <InputField name="DateOfBirth" label="Date of Birth" register={register} isEditing={true} type="date" />
-                                            <InputField name="PlaceOfBirth" label="Place of Birth" register={register} isEditing={true} />
+                                            <InputField name="PlaceOfBirth" label="Place of Birth" register={register} rules={titleCaseRules("PlaceOfBirth")} isEditing={true} />
                                             <InputField name="TempEmail" label="Email Address" register={register} isEditing={true} type="email" />
                                             <InputField name="MobilePhoneNo" label="Mobile Phone No." register={register} isEditing={true} />
                                             <FormSearchSelect name="Nationality" control={control} list={nationalityList} label="Nationality" labelKey="NationalityName" valueKey="NationalityId" />
                                             <FormSearchSelect name="Religion" control={control} list={religionList} label="Religion" labelKey="ReligionName" valueKey="ReligionId" />
-                                            <InputField name="DesiredPosition" label="Desired Position" register={register} isEditing={true} />
+                                            <InputField name="DesiredPosition" label="Desired Position" register={register} rules={titleCaseRules("DesiredPosition")} isEditing={true} />
                                         </div>
                                     </div>
                                 </div>
@@ -526,12 +555,12 @@ const EmployeeDataManagementComponent = () => {
                                                 valueKey="DepChildId"
                                             />
                                             <FormSearchSelect
-                                                name="Position"
+                                                name="GoldenRank"
                                                 control={control}
-                                                list={positionList}
-                                                label="Position"
-                                                labelKey="PositionName"
-                                                valueKey="PosChildId"
+                                                list={goldenRankList}
+                                                label="Golden Rank"
+                                                labelKey="GoldenRankName"
+                                                valueKey="GoldenRankChildId"
                                             />
                                             <FormSearchSelect
                                                 name="Division"
@@ -577,7 +606,7 @@ const EmployeeDataManagementComponent = () => {
                                             />
                                             <FormSearchSelect name="Barangay" control={control} list={brgyList} label="Barangay" labelKey="brgy_name" valueKey="brgy_code" />
                                             <div className="md:col-span-2 lg:col-span-4">
-                                                <InputField name="HomeStreet" label="House No. / Street" register={register} isEditing={true} />
+                                                <InputField name="HomeStreet" label="House No. / Street" register={register} rules={titleCaseRules("HomeStreet")} isEditing={true} />
                                             </div>
                                         </div>
                                     </div>
@@ -585,7 +614,7 @@ const EmployeeDataManagementComponent = () => {
 
                                 {/* Civil Status Field */}
                                 <div className="bg-white rounded-lg shadow border border-gray-200 p-3">
-                                    <InputField name="CivilStatus" label="Civil Status" register={register} isEditing={true} />
+                                    <InputField name="CivilStatus" label="Civil Status" register={register} rules={titleCaseRules("CivilStatus")} isEditing={true} />
                                 </div>
 
                                 {/* Spouse Information Card - Conditional */}
@@ -601,8 +630,8 @@ const EmployeeDataManagementComponent = () => {
                                         </div>
                                         <div className="p-3">
                                             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3">
-                                                <InputField name="NameOfSpouse" label="Full Name" register={register} isEditing={true} />
-                                                <InputField name="SpouseOccupation" label="Occupation" register={register} isEditing={true} />
+                                                <InputField name="NameOfSpouse" label="Full Name" register={register} rules={titleCaseRules("NameOfSpouse")} isEditing={true} />
+                                                <InputField name="SpouseOccupation" label="Occupation" register={register} rules={titleCaseRules("SpouseOccupation")} isEditing={true} />
                                                 <InputField name="NoOfyearsMarried" label="Years Married" register={register} isEditing={true} />
                                                 <InputField name="NoOfChildren" label="Number of Children" register={register} isEditing={true} />
                                                 <InputField name="AgeEldestChild" label="Age of Eldest Child" register={register} isEditing={true} />
@@ -633,9 +662,9 @@ const EmployeeDataManagementComponent = () => {
                                                 <h4 className="text-xs font-semibold text-gray-700">Father's Information</h4>
                                             </div>
                                             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3 pl-7">
-                                                <InputField name="FathersFullname" label="Full Name" register={register} isEditing={true} />
+                                                <InputField name="FathersFullname" label="Full Name" register={register} rules={titleCaseRules("FathersFullname")} isEditing={true} />
                                                 <InputField name="FathersAge" label="Age" register={register} isEditing={true} />
-                                                <InputField name="FathersOccupation" label="Occupation" register={register} isEditing={true} />
+                                                <InputField name="FathersOccupation" label="Occupation" register={register} rules={titleCaseRules("FathersOccupation")} isEditing={true} />
                                             </div>
                                         </div>
 
@@ -650,9 +679,9 @@ const EmployeeDataManagementComponent = () => {
                                                 <h4 className="text-xs font-semibold text-gray-700">Mother's Information</h4>
                                             </div>
                                             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3 pl-7">
-                                                <InputField name="MothersFullname" label="Full Name" register={register} isEditing={true} />
+                                                <InputField name="MothersFullname" label="Full Name" register={register} rules={titleCaseRules("MothersFullname")} isEditing={true} />
                                                 <InputField name="MothersAge" label="Age" register={register} isEditing={true} />
-                                                <InputField name="MothersOccupation" label="Occupation" register={register} isEditing={true} />
+                                                <InputField name="MothersOccupation" label="Occupation" register={register} rules={titleCaseRules("MothersOccupation")} isEditing={true} />
                                                 <InputField name="NoOfSiblings" label="Number of Siblings" register={register} isEditing={true} />
                                             </div>
                                         </div>
@@ -672,12 +701,12 @@ const EmployeeDataManagementComponent = () => {
                                     <div className="p-3">
                                         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3">
                                             <div className="lg:col-span-2">
-                                                <InputField name="SchoolName" label="School Name" register={register} isEditing={true} />
+                                                <InputField name="SchoolName" label="School Name" register={register} rules={titleCaseRules("SchoolName")} isEditing={true} />
                                             </div>
                                             <InputField name="From" label="From (Year)" register={register} isEditing={true} type="date" />
                                             <InputField name="To" label="To (Year)" register={register} isEditing={true} type="date" />
                                             <div className="lg:col-span-4">
-                                                <InputField name="Degree" label="Degree/Course" register={register} isEditing={true} />
+                                                <InputField name="Degree" label="Degree/Course" register={register} rules={titleCaseRules("Degree")} isEditing={true} />
                                             </div>
                                         </div>
                                     </div>

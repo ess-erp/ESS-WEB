@@ -1,6 +1,5 @@
 ﻿import { useEffect, useState } from 'react';
 import Breadcrumb from "../../components/SharedComponents/Breadcrumb";
-import { motion, AnimatePresence } from 'framer-motion';
 import TemplatesModalComponent from '../../components/HrComponents/TemplatesModalComponent';
 import WorkScheduleComponent from '../../components/HrComponents/WorkScheduleComponent';
 
@@ -96,18 +95,12 @@ const Templates = () => {
 
 
                             <div>
-                                <AnimatePresence mode="wait">
 
-                                    <motion.div
-                                        key={selectedStatus} // re-render animation on toggle
-                                        initial={{ opacity: 0, y: 15 }}
-                                        animate={{ opacity: 1, y: 0 }}
-                                        exit={{ opacity: 0, y: -15 }}
-                                        transition={{ duration: 0.3 }}
+                                    <div
+                                        key={selectedStatus}
                                     >
                                         <TemplatesModalComponent selectedStatus={selectedStatus} />
-                                    </motion.div>
-                                </AnimatePresence>
+                                    </div>
                             </div>
                             </>
                             )}

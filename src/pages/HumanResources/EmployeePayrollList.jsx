@@ -1,6 +1,5 @@
 ﻿import { useState, useEffect } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
-import { motion } from 'framer-motion';
 import DataTable from 'react-data-table-component';
 import {
   Search,
@@ -301,10 +300,7 @@ const EmployeePayrollList = () => {
 
               {/* Summary Cards */}
               <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-6">
-                <motion.div
-                  initial={{ opacity: 0, scale: 0.9 }}
-                  animate={{ opacity: 1, scale: 1 }}
-                  transition={{ delay: 0.1 }}
+                <div
                   className="bg-white rounded-lg shadow-md p-5 border-l-4 border-blue-500"
                 >
                   <div className="flex items-center justify-between">
@@ -316,12 +312,9 @@ const EmployeePayrollList = () => {
                       <Users className="text-blue-600" size={24} />
                     </div>
                   </div>
-                </motion.div>
+                </div>
 
-                <motion.div
-                  initial={{ opacity: 0, scale: 0.9 }}
-                  animate={{ opacity: 1, scale: 1 }}
-                  transition={{ delay: 0.2 }}
+                <div
                   className="bg-white rounded-lg shadow-md p-5 border-l-4 border-green-500"
                 >
                   <div className="flex items-center justify-between">
@@ -333,12 +326,9 @@ const EmployeePayrollList = () => {
                       <TrendingUp className="text-green-600" size={24} />
                     </div>
                   </div>
-                </motion.div>
+                </div>
 
-                <motion.div
-                  initial={{ opacity: 0, scale: 0.9 }}
-                  animate={{ opacity: 1, scale: 1 }}
-                  transition={{ delay: 0.3 }}
+                <div
                   className="bg-white rounded-lg shadow-md p-5 border-l-4 border-purple-500"
                 >
                   <div className="flex items-center justify-between">
@@ -350,12 +340,9 @@ const EmployeePayrollList = () => {
                       <DollarSign className="text-purple-600" size={24} />
                     </div>
                   </div>
-                </motion.div>
+                </div>
 
-                <motion.div
-                  initial={{ opacity: 0, scale: 0.9 }}
-                  animate={{ opacity: 1, scale: 1 }}
-                  transition={{ delay: 0.4 }}
+                <div
                   className="bg-white rounded-lg shadow-md p-5 border-l-4 border-red-500"
                 >
                   <div className="flex items-center justify-between">
@@ -367,14 +354,11 @@ const EmployeePayrollList = () => {
                       <FileText className="text-red-600" size={24} />
                     </div>
                   </div>
-                </motion.div>
+                </div>
               </div>
 
               {/* Search and Filters */}
-              <motion.div
-                initial={{ opacity: 0, y: 20 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: 0.3 }}
+              <div
                 className="bg-white rounded-lg shadow-md p-6 mb-6"
               >
                 <div className="flex flex-col md:flex-row gap-4">
@@ -409,13 +393,10 @@ const EmployeePayrollList = () => {
                     </div>
                   </div>
                 </div>
-              </motion.div>
+              </div>
 
               {/* Data Table */}
-              <motion.div
-                initial={{ opacity: 0, y: 20 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: 0.4 }}
+              <div
                 className="bg-white rounded-lg shadow-md overflow-hidden"
               >
                 <DataTable
@@ -433,27 +414,22 @@ const EmployeePayrollList = () => {
                   highlightOnHover
                   customStyles={customStyles}
                   noDataComponent={
-                    <motion.div
-                      initial={{ opacity: 0, y: 20 }}
-                      animate={{ opacity: 1, y: 0 }}
+                    <div
                       className="text-center py-12"
                     >
-                      <motion.div
-                        initial={{ scale: 0 }}
-                        animate={{ scale: 1 }}
-                        transition={{ type: 'spring', stiffness: 200, damping: 15 }}
+                      <div
                       >
                         <FileText size={64} className="mx-auto text-gray-300 mb-4" />
-                      </motion.div>
+                      </div>
                       <p className="text-gray-500 text-lg">
                         {employeePayrollListState?.error 
                           ? `Error: ${employeePayrollListState.error}` 
                           : 'No employee payroll records found'}
                       </p>
-                    </motion.div>
+                    </div>
                   }
                 />
-              </motion.div>
+              </div>
 
               {/* Payslip Preview Modal */}
               {showPayslipModal && selectedEmployee && (

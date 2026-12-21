@@ -7,9 +7,9 @@ import {
     fetchDocumentTableData,
     fetchInsertDocumentData,
 } from "../../states/AdmissionState/Action";
+import { getAttachmentUrl } from "../../utils/announcementUtils";
 
 const ListOfDocsTableComponent = ({ appId }) => {
-    const baseUrl = import.meta.env.VITE_FILE_URL;
 
     const [user, setUser] = useState(() => {
         const savedUser = localStorage.getItem("userData");
@@ -48,7 +48,7 @@ const ListOfDocsTableComponent = ({ appId }) => {
     const openModal = (doc) => {
         setSelectedDoc({
             name: doc.TempDocName,
-            image: doc?.DocFilePath ? baseUrl + doc.DocFilePath : null,
+            image: doc?.DocFilePath ? getAttachmentUrl(doc.DocFilePath) : null,   // the API sends a 1-hour link
         });
         setIsModalOpen(true);
     };

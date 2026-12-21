@@ -1,5 +1,7 @@
-import { X } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Eye, EyeOff, X } from "lucide-react";
 import ModalComponent from "../ButtonsComponents/ModalComponent";
+import SearchableSelect from "../ButtonsComponents/SearchableSelect";
 import { isUserActive } from "../../utils/userStatusUtils";
 
 const UserFormModalComponent = ({
@@ -11,8 +13,45 @@ const UserFormModalComponent = ({
     setFormData,
     departments = [],
     roles = [],
+    employees = [],          // GET super-admin/employees
+    employeesLoading = false,
     loading = false,
 }) => {
+    const [showPassword, setShowPassword] = useState(false);
+    // Hide the password again whenever the form is opened
+    useEffect(() => { if (isOpen) setShowPassword(false); }, [isOpen]);
+    const editingUserId = editingUser ? (editingUser.userId || editingUser.id) : null;
+    // One account per employee: an employee already linked to another account can't be picked
+    const employeeOptions = employees.map((e) => {
+        const takenByOther = e.linkedUserId != null && e.linkedUserId !== editingUserId;
+        return {
+            value: e.employeeId,
+            label: `${e.fullName || "(no name)"}${e.employeeNumber ? ` — #${e.employeeNumber}` : ""}${takenByOther ? ` (has an account: ${e.linkedUserEmail || "linked"})` : ""}`,
+            employee: e,
+            disabled: takenByOther,
+        };
+    });
+    const selectedEmployee = formData.employeeId
+        ? employeeOptions.find((o) => o.value === formData.employeeId)
+            || { value: formData.employeeId, label: formData.employeeName || `Employee #${formData.employeeId}` }
+        : null;
+    const pickEmployee = (option) => {
+        if (!option) {
+            setFormData((prev) => ({ ...prev, employeeId: null, employeeName: "" }));
+            return;
+        }
+        const e = option.employee || {};
+        // Fill in the names and campus from the employee record when those fields are still empty
+        setFormData((prev) => ({
+            ...prev,
+            employeeId: option.value,
+            employeeName: e.fullName || option.label,
+            fname: prev.fname || e.fname || "",
+            mname: prev.mname || e.mname || "",
+            lname: prev.lname || e.lname || "",
+            campusId: prev.campusId || e.campusId || null,
+        }));
+    };
     const handleToggleRole = (roleId, roleName) => {
         setFormData((prev) => {
             const selectedRoles = prev.roles || [];
@@ -44,6 +83,24 @@ const UserFormModalComponent = ({
             title={editingUser ? "Edit User" : "Create New User"}
             body={
                 <div className="space-y-4 mt-4">
+                    {/* Employee: saved as UsersTable.EmployeeId */}
+                    <div className="text-left">
+                        <SearchableSelect
+                            label="Employee"
+                            options={employeeOptions}
+                            value={selectedEmployee}
+                            onChange={pickEmployee}
+                            placeholder="Search employee by name or employee no. (optional)"
+                            isClearable
+                            isLoading={employeesLoading}
+                            isOptionDisabled={(o) => o.disabled}
+                            noOptionsMessage="No employee found"
+                        />
+                        <p className="text-xs text-gray-500 mt-1">
+                            Links this account to the employee record. Leave empty for accounts that are not employees.
+                        </p>
+                    </div>
+
                     {/* First Name */}
                     <div>
                         <label className="block text-sm font-medium text-gray-700 mb-2">
@@ -94,6 +151,7 @@ const UserFormModalComponent = ({
                             type="email"
                             className="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
                             placeholder="user@setonedu.ph"
+                            autoComplete="off"
                             value={formData.email || ""}
                             onChange={(e) => setFormData({ ...formData, email: e.target.value })}
                         />
@@ -104,13 +162,26 @@ const UserFormModalComponent = ({
                             <label className="block text-sm font-medium text-gray-700 mb-2">
                                 Password <span className="text-red-500">*</span>
                             </label>
-                            <input
-                                type="password"
-                                className="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-                                placeholder="Enter password"
-                                value={formData.password || ""}
-                                onChange={(e) => setFormData({ ...formData, password: e.target.value })}
-                            />
+                            <div className="relative">
+                                <input
+                                    type={showPassword ? "text" : "password"}
+                                    className="w-full px-4 py-2.5 pr-11 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                                    placeholder="Enter password"
+                                    autoComplete="new-password"
+                                    value={formData.password || ""}
+                                    onChange={(e) => setFormData({ ...formData, password: e.target.value })}
+                                />
+                                <button
+                                    type="button"
+                                    onClick={() => setShowPassword((v) => !v)}
+                                    className="absolute inset-y-0 right-0 px-3 flex items-center text-gray-400 hover:text-gray-600"
+                                    aria-label={showPassword ? "Hide password" : "Show password"}
+                                    title={showPassword ? "Hide password" : "Show password"}
+                                    tabIndex={-1}
+                                >
+                                    {showPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
+                                </button>
+                            </div>
                             <p className="text-xs text-gray-500 mt-1">
                                 Password must be at least 6 characters
                             </p>

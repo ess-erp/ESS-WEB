@@ -68,7 +68,11 @@ const InputField = ({
               value &&
               (type === "email" || name.toLowerCase().includes("email"))
             ) {
-              return isValidEmail(value) || "Invalid email format";
+              // Pages that don't pass isValidEmail get a basic check (before, validation crashed and the form never submitted)
+              const check = typeof isValidEmail === "function"
+                ? isValidEmail
+                : (v) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(v).trim());
+              return check(value) || "Invalid email format";
             }
             return true;
           },

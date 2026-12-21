@@ -3,7 +3,6 @@ import { useSelector, useDispatch } from 'react-redux';
 import { useNavigate } from "react-router-dom";
 import { FaClock, FaCheckCircle } from "react-icons/fa";
 import DataTable from 'react-data-table-component';
-import { motion, AnimatePresence } from 'framer-motion';
 import OutlineBlueBtn from '../ButtonsComponents/OutlineBlueBtn';
 import BlueBtn from '../ButtonsComponents/BlueBtn';
 import ModalComponent from '../ButtonsComponents/ModalComponent';
@@ -145,13 +144,8 @@ const EmployeeOnlineDataTable = () => {
             </div>
           </div>
 
-          <AnimatePresence mode="wait">
-            <motion.div
+            <div
               key={selectedStatus + currentPage + filterText}
-              initial={{ opacity: 0, y: 15 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -15 }}
-              transition={{ duration: 0.3 }}
             >
               <DataTable
                 columns={columns}
@@ -169,8 +163,7 @@ const EmployeeOnlineDataTable = () => {
                 highlightOnHover
                 responsive
               />
-            </motion.div>
-          </AnimatePresence>
+            </div>
         </div>
       </div>
 

@@ -19,6 +19,7 @@ const initialState = {
     unreadCount: 0,
 
     toastData: [],
+    toastSeq: 0, // +1 for every new toast: the pop-up is re-created, so the old one closes and the latest shows
 
     notificationState: {
         loading: false,
@@ -80,12 +81,14 @@ const notificationReducer = (state = initialState, action) => {
             return {
                 ...state,
                 toastData: action.payload,
+                toastSeq: (state.toastSeq || 0) + 1,
             };
 
         case CLEAR_TOAST_MESSAGE:
             return {
                 ...state,
                 toastData: [],
+    toastSeq: 0, // +1 for every new toast: the pop-up is re-created, so the old one closes and the latest shows
             };
 
         // =========================

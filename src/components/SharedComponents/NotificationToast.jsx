@@ -8,12 +8,9 @@ import {
 } from "../../states/NotificationState/Action";
 import { NOTIFICATION_TYPES } from "../../GlobalFunction/notificationTypes";
 
-// Types that are always clickable (no ID needed). Types registered in NOTIFICATION_TYPES are
-// clickable only when the toast carries a page for this role (action.url).
-const CLICKABLE_TYPES = ['CANCELLATION_APPROVED', 'CANCELLATION_DECLINED', 'CANCELLATION_REQUEST'];
+// Every registered type gets its link (action.url) from SignalRListener, built from notificationTypes.js.
 
 const NotificationToast = ({ toastData }) => {
-  console.log(toastData);
   const dispatch = useDispatch();
   const navigate = useNavigate();
 
@@ -22,55 +19,32 @@ const NotificationToast = ({ toastData }) => {
     : toastData?.Message || toastData?.message || "New notification received";
 
   const appId = toastData?.AppId || toastData?.appId;
-  const journalId = toastData?.JournalId || toastData?.journalId;
-  const orNumber = toastData?.OrNumber || toastData?.orNumber;
 
   const typeOfNotification = toastData?.TypeOfNotification || toastData?.typeOfNotification;
 
   // New types (see notificationTypes.js): the page for this user's role, built by SignalRListener
   const notificationId = toastData?.NotificationId ?? toastData?.notificationId;
   const actionUrl = toastData?.action?.url;
-  const hasActionLink = Boolean(NOTIFICATION_TYPES[typeOfNotification] && actionUrl);
+  // Chat messages: show the sender and open the conversation (the message text is not shown)
+  const isChat = toastData?.kind === "CHAT" || String(actionUrl || "").startsWith("/chat");
+  const senderName = toastData?.senderName || toastData?.title || "Someone";
+  const initials = senderName.split(/\s+/).filter(Boolean).map((w) => w[0]).filter((c) => /[A-Za-z]/.test(c)).slice(0, 2).join("").toUpperCase() || "?";
+  const hasActionLink = Boolean((NOTIFICATION_TYPES[typeOfNotification] || isChat) && actionUrl);
 
   const handleToastClick = () => {
     // Registered types: mark read, then open the page
     if (hasActionLink) {
       if (notificationId) dispatch(fetchUpdateNotificationStatusData(notificationId));
+      dispatch(hideToast());
       navigate(actionUrl);
       return;
     }
 
-    // Handle different notification types with their respective IDs or clickable types
-    if (!appId && !journalId && !orNumber && !CLICKABLE_TYPES.includes(typeOfNotification)) return;
-
-    switch (typeOfNotification) {
-      case "StudentOnlineApp":
-        dispatch(fetchUpdateNotificationStatusData(toastData?.notificationId));
-        navigate(`/admission/studentappform?AppId=${appId}`);
-        break;
-
-      case "NEW_JOURNAL_ENTRY":
-        if (journalId) {
-          dispatch(fetchUpdateNotificationStatusData(toastData?.notificationId));
-          navigate(`/accounting/journal-entry?journalId=${journalId}`);
-        }
-        break;
-
-      case "CANCELLATION_APPROVED":
-      case "CANCELLATION_DECLINED":
-        dispatch(fetchUpdateNotificationStatusData(toastData?.notificationId));
-        navigate(`/cashier/transactionhistory`);
-        break;
-
-      case "CANCELLATION_REQUEST":
-        // Navigate to journal entry page to review cancellation request
-        dispatch(fetchUpdateNotificationStatusData(toastData?.notificationId));
-        navigate(`/accounting/journal-entry`);
-        break;
-
-      default:
-        return;
-    };
+    // Old toasts without a link: an online application opens its form (the AppId came with the toast)
+    if (typeOfNotification === "StudentOnlineApp" && appId) {
+      if (notificationId) dispatch(fetchUpdateNotificationStatusData(notificationId));
+      navigate(`/admission/studentappform?AppId=${appId}`);
+    }
 
   };
 
@@ -82,7 +56,7 @@ const NotificationToast = ({ toastData }) => {
   };
 
   // Determine if notification is clickable
-  const isClickable = appId || journalId || orNumber || CLICKABLE_TYPES.includes(typeOfNotification) || hasActionLink;
+  const isClickable = hasActionLink || (typeOfNotification === "StudentOnlineApp" && Boolean(appId));
 
   return (
     <div className="fixed top-4 right-4 z-[9999] pointer-events-none">
@@ -97,16 +71,26 @@ const NotificationToast = ({ toastData }) => {
       >
 
         {/* Visual Icon Alert Accent */}
-        <div className="flex items-center justify-center bg-blue-50 text-blue-600 rounded-lg p-2 shrink-0">
-          <BellRing className="w-5 h-5 animate-bounce" style={{ animationDuration: '2s' }} />
-        </div>
+        {isChat ? (
+          <div className="flex items-center justify-center w-10 h-10 rounded-full bg-green-600 text-white text-sm font-semibold shrink-0">
+            {initials}
+          </div>
+        ) : (
+          <div className="flex items-center justify-center bg-blue-50 text-blue-600 rounded-lg p-2 shrink-0">
+            <BellRing className="w-5 h-5 animate-bounce" style={{ animationDuration: '2s' }} />
+          </div>
+        )}
 
         {/* Main Notification Content */}
         <div className="flex flex-col flex-1">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-semibold text-gray-400 uppercase tracking-wider">
-              System Notice
-            </span>
+            {isChat ? (
+              <span className="text-sm font-semibold text-gray-800 truncate">{senderName}</span>
+            ) : (
+              <span className="text-xs font-semibold text-gray-400 uppercase tracking-wider">
+                System Notice
+              </span>
+            )}
             <div className="flex items-center gap-1.5">
               {/* Little helper tag to clue the user in */}
               {isClickable && (
@@ -125,7 +109,7 @@ const NotificationToast = ({ toastData }) => {
               </button>
             </div>
           </div>
-          <p className="text-sm font-medium text-gray-800 mt-0.5 line-clamp-2">
+          <p className={`text-sm mt-0.5 line-clamp-2 ${isChat ? "text-gray-500" : "font-medium text-gray-800"}`}>
             {plainText}
           </p>
         </div>

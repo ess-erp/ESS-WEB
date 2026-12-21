@@ -2,7 +2,6 @@ import { useState, useEffect, useCallback } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { useNavigate } from 'react-router-dom';
 import { Search, X, Eye, Edit, Filter, ChevronDown, ChevronUp, Users, UserPlus } from 'lucide-react';
-import { motion, AnimatePresence } from 'framer-motion';
 import DataTable from 'react-data-table-component';
 import SearchableSelect from '../ButtonsComponents/SearchableSelect';
 import { fetchEmployeeList, fetchDepartmentTemplateData } from '../../states/HumanResourcesState/Action';
@@ -205,10 +204,7 @@ const EmployeeListDataTable = () => {
 
     return (
         // ── Page entrance animation ────────────────────────────────────────────
-        <motion.div
-            initial={{ opacity: 0, y: 15 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.3 }}
+        <div
             className="space-y-0"
         >
             <div className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
@@ -287,13 +283,8 @@ const EmployeeListDataTable = () => {
                         )}
                     </div>
 
-                    <AnimatePresence>
                         {showFilters && (
-                            <motion.div
-                                initial={{ opacity: 0, height: 0 }}
-                                animate={{ opacity: 1, height: 'auto' }}
-                                exit={{ opacity: 0, height: 0 }}
-                                transition={{ duration: 0.2 }}
+                            <div
                                 className="mt-4 overflow-hidden"
                             >
                                 <div className="grid grid-cols-1 gap-4">
@@ -306,18 +297,13 @@ const EmployeeListDataTable = () => {
                                         showSearchIcon={false}
                                     />
                                 </div>
-                            </motion.div>
+                            </div>
                         )}
-                    </AnimatePresence>
                 </div>
 
                 {/* DataTable */}
-                <AnimatePresence mode="wait">
-                    <motion.div
+                    <div
                         key={`${page}-${search}-${department?.value}`}
-                        initial={{ opacity: 0, scale: 0.98 }}
-                        animate={{ opacity: 1, scale: 1 }}
-                        transition={{ duration: 0.25 }}
                     >
                         <DataTable
                             columns={columns}
@@ -346,10 +332,9 @@ const EmployeeListDataTable = () => {
                                 </div>
                             }
                         />
-                    </motion.div>
-                </AnimatePresence>
+                    </div>
             </div>
-        </motion.div>
+        </div>
     );
 };
 

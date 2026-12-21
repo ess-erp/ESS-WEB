@@ -1,131 +1,171 @@
-// TypeOfNotification values sent by ESS-API (event "ReceiveNotification"), and the page each role
-// opens when it clicks one. "*" = any role. A role that is not listed has no page: the toast and the
-// panel row still show, but they are not clickable.
+// TypeOfNotification values sent by ESS-API (event "ReceiveNotification" and the notification list), and the
+// page each role opens when it clicks one. The toast (NotificationToast), the panel (NotificationPanel) and
+// SignalRListener all read this map.
 //
-// To add a type: add it here. The toast (NotificationToast) and the panel (NotificationPanel) both
-// read this map, and SignalRListener builds the toast link from it.
+// routes: { roleId: route } and "*" = any role. A route is either
+//   "/path"                              always opens that page, or
+//   ["/path?x={id}", "/list-path"]       opens the record when the notification has a ReferenceId
+//                                        (NotificationTable.ReferenceId), otherwise the list page.
+// A role that is not listed has no page: the toast and the panel row still show, but are not clickable.
+// To add a type: add it here.
+const appForm = ["/admission/studentappform?AppId={id}", "/admission/onlineapplication"];
+const ticketing = { "*": "/ticketing" };
+const purchasingRf = "/purchasing/requestform";
+
 export const NOTIFICATION_TYPES = {
-    // New employee online application (sent to HR Talent Management and HR Head)
+    // ── HR ──
+    // New employee online application (HR Talent Management and HR Head): opens the applicant's form
     EMPLOYEE_APPLICATION: {
         toastType: "info",
-        routes: { 7: "/hrd/onlineapplication", 10: "/hrd/onlineapplication", 20: "/hrd/onlineapplication" },
+        routes: {
+            7: ["/hrd/employeeappform?employeeAppId={id}", "/hrd/onlineapplication"],
+            10: ["/hrd/employeeappform?employeeAppId={id}", "/hrd/onlineapplication"],
+            20: ["/hrd/employeeappform?employeeAppId={id}", "/hrd/onlineapplication"],
+        },
     },
-    // New leave application (sent to the Department Head of the filer's department, whatever their role)
+    // HR Head forwarded an NTF / Staff applicant to the Department Head (any role): opens the rating
+    APPLICANT_FOR_RATING: {
+        toastType: "info",
+        routes: { "*": ["/department-head/applicant-rating?employeeAppId={id}", "/department-head/applicant-rating"] },
+    },
+    // New leave application (Department Head of the filer's department, whatever their role)
     LEAVE_APPLICATION: {
         toastType: "info",
         routes: { "*": "/department-head/leave-approval" },
     },
-    // Requisition Form (RF) flow, sent by PurchasingServices
-    // Requester: submitted / approved / validated / rejected / PO generated, on every step
-    RF_STATUS: {
+    // Payroll saved by HR, waiting for approval (HR Head, Finance Admin)
+    PAYROLL_FOR_APPROVAL: {
+        toastType: "info",
+        routes: { 10: "/hrd/payroll-approval", 4: "/finance/payroll-batches", 20: "/hrd/payroll-approval" },
+    },
+    // Finance Head approved the payroll: every employee in it can see the payslip
+    PAYSLIP_AVAILABLE: {
+        toastType: "success",
+        routes: { "*": "/employee/payroll" },
+    },
+
+    // ── Admission / CFW / Cashier / Parent ──
+    // Parent portal application (Admission); older rows keep the AppId in SenderId
+    ParentPortalApp: { toastType: "info", routes: { 1: appForm, 20: appForm }, senderIsReference: true },
+    // Online student application (old rows only; the AppId is the SenderId)
+    StudentOnlineApp: { toastType: "info", routes: { 1: appForm, 20: appForm }, senderIsReference: true },
+    TEST_PERMIT: {
         toastType: "info",
         routes: {
-            14: "/teacher/request-form", 15: "/teacher/request-form",
-            19: "/purchasing/requestform", 23: "/purchasing/requestform", 20: "/purchasing/requestform",
+            1: appForm,
+            2: ["/cfw/studentappform?AppId={id}", "/cfw/onlineapplication"],
+            3: "/cashier/cashierpayment",
+            17: ["/parent/pendingliststudentform?AppId={id}", "/parent/listofstudent"],
         },
     },
-    // The RF reached an approval step (SAC, Principal, Purchasing Head / Finance Head)
+    RAW_SCORE_ENCODED: { toastType: "success", routes: { 1: appForm, 20: appForm } },
+    ADMISSION_LETTER: {
+        toastType: "info",
+        routes: { 3: "/cashier/cashierpayment", 17: ["/parent/pendingliststudentform?AppId={id}", "/parent/listofstudent"] },
+    },
+
+    // ── SRU / Academic / Teachers / Students ──
+    // Assessment plan paid = officially enrolled (SRU): opens the student's master file
+    ASSESSMENT_PLAN_PAID: {
+        toastType: "success",
+        routes: {
+            5: ["/sru/StudentMasterFile?StudentId={id}", "/sru/studentlist"],
+            20: ["/sru/StudentMasterFile?StudentId={id}", "/sru/studentlist"],
+        },
+    },
+    // Academic created a section (SRU)
+    SECTION_CREATED: { toastType: "info", routes: { 5: "/sru/sectionandhouseentry", 20: "/sru/sectionandhouseentry" } },
+    CALENDAR_EVENT: {
+        toastType: "info",
+        routes: { 5: "/sru/schoolcalendar", 20: "/sru/schoolcalendar", 18: "/accounting/school-calendar", 21: "/accounting/school-calendar", "*": "/home" },
+    },
+    GRADE_ENCODING: { toastType: "info", routes: { 14: "/teacher/encodingofgradeorclub", 15: "/teacher/encodingofgradeorclub" } },
+    // SRU saved final grades of a section (the subject teachers and the adviser)
+    GRADES_UPDATED_BY_SRU: { toastType: "info", routes: { 14: "/teacher/encodingofgradeorclub", 15: "/teacher/encodingofgradeorclub", 5: "/sru/grade-encoding", 20: "/sru/grade-encoding" } },
+    ARC_RELEASED: { toastType: "success", routes: { 16: "/student/report-card", 17: "/parent/report-card" } },
+    ARC_ON_HOLD: { toastType: "warning", routes: { 16: "/student/report-card", 17: "/parent/report-card" } },
+    LIBRARY_OVERDUE: { toastType: "warning", routes: { 16: "/library-catalog" } },
+    ANNOUNCEMENT: { toastType: "info", routes: { "*": "/home" } },
+
+    // ── Tickets ──
+    TICKET_CREATED: { toastType: "info", routes: ticketing },
+    TICKET_STATUS_CHANGED: { toastType: "info", routes: ticketing },
+    TICKET_ASSIGNED: { toastType: "info", routes: ticketing },
+
+    // ── Accounting / Cashier / Finance ──
+    CANCELLATION_REQUEST: { toastType: "warning", routes: { 18: "/accounting/journalentry", 21: "/accounting/journalentry", 20: "/accounting/journalentry" } },
+    CANCELLATION_APPROVED: { toastType: "success", routes: { 3: "/cashier/transactionhistory" } },
+    CANCELLATION_DECLINED: { toastType: "warning", routes: { 3: "/cashier/transactionhistory" } },
+    NEW_JOURNAL_ENTRY: { toastType: "info", routes: { 18: "/accounting/journalentry", 21: "/accounting/journalentry", 20: "/accounting/journalentry" } },
+    BANK_RECON_REVIEW: { toastType: "info", routes: { 20: "/accounting/cash-bank" } },   // Finance Head (24) has no cash-bank page yet
+    CV_FOR_APPROVAL: { toastType: "info", routes: { 24: "/finance-head/check-vouchers", 20: "/finance-head/check-vouchers" } },
+    CV_DECISION: { toastType: "info", routes: { 18: "/accounting/accounts-payable", 21: "/accounting/accounts-payable", 20: "/accounting/accounts-payable" } },
+
+    // ── Purchasing (Requisition Form, Purchase Order, MMR) ──
+    RF_STATUS: {
+        toastType: "info",
+        routes: { 14: "/teacher/request-form", 15: "/teacher/request-form", 19: purchasingRf, 23: purchasingRf, 20: purchasingRf },
+    },
     RF_FOR_APPROVAL: {
         toastType: "info",
         routes: {
-            11: "/sac/requisition-approval",
-            13: "/principal/requisition-approval",
-            23: "/purchasing/rf-approval",
-            24: "/finance-head/requisition-approval",
-            20: "/purchasing/rf-approval",
+            11: "/sac/requisition-approval", 13: "/principal/requisition-approval", 23: "/purchasing/rf-approval",
+            24: "/finance-head/requisition-approval", 20: "/purchasing/rf-approval",
         },
     },
-    // The RF is waiting for the Purchasing office to validate it
     RF_FOR_VALIDATION: {
         toastType: "info",
-        routes: { 19: "/purchasing/rf-validation", 23: "/purchasing/rf-validation", 20: "/purchasing/rf-validation" },
+        routes: { 19: "/purchasing/rf-validation", 23: "/purchasing/rf-validation", 24: "/finance-head/rf-validation", 20: "/purchasing/rf-validation" },
     },
-    // The final approval generated the Purchase Order
-    PO_GENERATED: {
-        toastType: "success",
-        routes: { 19: "/purchasing/purchaseorder", 23: "/purchasing/purchaseorder", 20: "/purchasing/purchaseorder" },
-    },
-    // A Purchase Order waits for approval (Purchasing Head / Finance Head)
-    PO_FOR_APPROVAL: {
-        toastType: "info",
-        routes: { 23: "/purchasing/purchaseorder", 24: "/finance-head/po-approval", 20: "/finance-head/po-approval" },
-    },
-    // The Purchase Order was approved (MMR generated) or rejected
-    PO_DECISION: {
-        toastType: "info",
-        routes: { 19: "/purchasing/purchaseorder", 23: "/purchasing/purchaseorder", 20: "/purchasing/purchaseorder" },
-    },
-    // An MMR waits for the Purchasing office to validate it
-    MMR_FOR_VALIDATION: {
-        toastType: "info",
-        routes: { 19: "/purchasing/mmr", 23: "/purchasing/mmr", 20: "/purchasing/mmr" },
-    },
-    // A validated MMR waits for the Finance Head
-    MMR_FOR_APPROVAL: {
-        toastType: "info",
-        routes: { 24: "/finance-head/mmr-approval", 20: "/finance-head/mmr-approval" },
-    },
-    // The Finance Head approved or returned the MMR
-    MMR_DECISION: {
-        toastType: "info",
-        routes: { 19: "/purchasing/mmr", 23: "/purchasing/mmr", 20: "/purchasing/mmr" },
-    },
-    // An MMR number series was assigned to the user
-    MMR_SERIES_ASSIGNED: {
-        toastType: "success",
-        routes: { 19: "/purchasing/mmr-number-series", 23: "/purchasing/mmr-number-series", 20: "/purchasing/mmr-number-series" },
-    },
-    // SRU released the Academic Report Card (ARC) of a student (sent to the student and the parent)
-    ARC_RELEASED: {
-        toastType: "success",
-        routes: { 16: "/student/report-card", 17: "/parent/report-card" },
-    },
-    TEST_PERMIT: {
-        toastType: "info",
-        routes: { 1: "/admission/onlineapplication", 2: "/cfw/onlineapplication", 3: "/cashier/cashierpayment" },
-    },
-    RAW_SCORE_ENCODED: {
-        toastType: "success",
-        routes: { 1: "/admission/onlineapplication" },
-    },
-    ADMISSION_LETTER: {
-        toastType: "info",
-        routes: { 3: "/cashier/cashierpayment" }, // Parent (17): no page, toast only
-    },
-    ASSESSMENT_PLAN_PAID: {
-        toastType: "success",
-        routes: { 5: "/sru/studentlist" },
-    },
-    CALENDAR_EVENT: {
-        toastType: "info",
-        routes: { 5: "/sru/schoolcalendar" }, // add other roles' calendar pages here if they get one
-    },
-    TICKET_CREATED: {
-        toastType: "info",
-        routes: { "*": "/ticketing" },
-    },
-    TICKET_STATUS_CHANGED: {
-        toastType: "info",
-        routes: { "*": "/ticketing" },
-    },
-    // Sent to the user a ticket was assigned to
-    TICKET_ASSIGNED: {
-        toastType: "info",
-        routes: { "*": "/ticketing" },
-    },
+    RF_SERIES_ASSIGNED: { toastType: "success", routes: { 19: "/purchasing/rf-number-series", 23: "/purchasing/rf-number-series", 20: "/purchasing/rf-number-series" } },
+    PO_GENERATED: { toastType: "success", routes: { 19: "/purchasing/purchaseorder", 23: "/purchasing/purchaseorder", 20: "/purchasing/purchaseorder" } },
+    PO_FOR_APPROVAL: { toastType: "info", routes: { 23: "/purchasing/purchaseorder", 24: "/finance-head/po-approval", 20: "/finance-head/po-approval" } },
+    PO_DECISION: { toastType: "info", routes: { 19: "/purchasing/purchaseorder", 23: "/purchasing/purchaseorder", 20: "/purchasing/purchaseorder" } },
+    MMR_FOR_VALIDATION: { toastType: "info", routes: { 19: "/purchasing/mmr", 23: "/purchasing/mmr", 20: "/purchasing/mmr" } },
+    MMR_FOR_APPROVAL: { toastType: "info", routes: { 24: "/finance-head/mmr-approval", 20: "/finance-head/mmr-approval" } },
+    MMR_DECISION: { toastType: "info", routes: { 19: "/purchasing/mmr", 23: "/purchasing/mmr", 20: "/purchasing/mmr" } },
+    MMR_SERIES_ASSIGNED: { toastType: "success", routes: { 19: "/purchasing/mmr-number-series", 23: "/purchasing/mmr-number-series", 20: "/purchasing/mmr-number-series" } },
 };
 
-// The page a role should open for a notification type, or null when there is none
-export const getNotificationRoute = (type, userRole) => {
+// The user's role IDs, primary role first (userRoles: a role ID, an array of role IDs, or the userData object)
+const roleList = (userRoles) => {
+    if (userRoles == null) return [];
+    if (Array.isArray(userRoles)) return userRoles.map(Number).filter((r) => !Number.isNaN(r));
+    if (typeof userRoles === "object") {
+        const primary = Number(userRoles.UserRoleId);
+        const all = (userRoles.roles || userRoles.Roles || []).map((r) => Number(typeof r === "object" ? r.UserRoleId ?? r.userRoleId : r));
+        return [primary, ...all].filter((r, i, a) => !Number.isNaN(r) && a.indexOf(r) === i);
+    }
+    return [Number(userRoles)];
+};
+
+/**
+ * The page to open for a notification, or null when the user's roles have none.
+ * referenceId: NotificationTable.ReferenceId (the record), when the notification has one.
+ */
+export const getNotificationRoute = (type, userRoles, referenceId = null) => {
     const config = NOTIFICATION_TYPES[type];
     if (!config) return null;
-    return config.routes[userRole] ?? config.routes["*"] ?? null;
+    const roles = roleList(userRoles);
+    const route = roles.map((r) => config.routes[r]).find(Boolean) ?? config.routes["*"] ?? null;
+    if (!route) return null;
+    const [withId, list] = Array.isArray(route) ? route : [route, route];
+    const id = referenceId != null && referenceId !== "" && Number(referenceId) > 0 ? encodeURIComponent(referenceId) : null;
+    if (!withId.includes("{id}")) return withId;
+    return id ? withId.replace("{id}", id) : list;
+};
+
+/** The record ID of a notification row or push: ReferenceId, or the SenderId for the old application types. */
+export const notificationReferenceId = (data) => {
+    const ref = data?.ReferenceId ?? data?.referenceId;
+    if (ref != null) return ref;
+    const type = data?.TypeOfNotification ?? data?.typeOfNotification;
+    return NOTIFICATION_TYPES[type]?.senderIsReference ? (data?.SenderId ?? data?.senderId ?? null) : null;
 };
 
 // ActiveStatus of a stored notification: "P" = unread. Older Test Permit rows were saved as "Unread"
 // by the backend, so both count as unread until that data is fixed.
 const UNREAD_STATUSES = ["P", "Unread"];
 export const isUnreadStatus = (status) => UNREAD_STATUSES.includes(status);
-
 // What the panel sets locally once a notification is opened (the backend stores "Y" for read)
 export const READ_STATUS = "Y";

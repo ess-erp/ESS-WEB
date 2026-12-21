@@ -330,3 +330,18 @@ export const fetchRolesForAdmin = ({ status = 'active', search = '', page = 1, p
 export const createRole = (body) => roleCall('user-roles', 'POST', body);
 export const updateRole = (userRoleId, body) => roleCall(`user-roles/${userRoleId}`, 'POST', body);
 export const setRoleStatus = (userRoleId, active) => roleCall(`user-roles/${userRoleId}/status?active=${active}`, 'POST');
+// GET super-admin/employees -> [{ employeeId, employeeNumber, fname, mname, lname, fullName, campusId, activeStatus, linkedUserId, linkedUserEmail }]
+// Employee dropdown of Create / Edit User. Plain helper, not a Redux action.
+export const fetchEmployeesForAccounts = async () => {
+    try {
+        const response = await fetch(`${baseUrl}/super-admin/employees`, {
+            method: 'GET',
+            headers: { Authorization: `Bearer ${getToken()}` }
+        });
+        const res = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(res.message || `HTTP error! status: ${response.status}`);
+        return { ok: true, data: res.data || [] };
+    } catch (error) {
+        return { ok: false, error: error.message, data: [] };
+    }
+};

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
+import { useSearchParams } from "react-router-dom";
 import DataTable from "react-data-table-component";
 import { FaClock, FaCheckCircle, FaTable, FaUserTie } from "react-icons/fa";
 import Breadcrumb from "../../components/SharedComponents/Breadcrumb";
@@ -117,6 +118,16 @@ const DepartmentHeadApplicantRating = () => {
         setRemarks("");
         dispatch(fetchDepartmentHeadApplicantRatingData(row.employeeAppId));
     };
+    // Opened from a notification: /department-head/applicant-rating?employeeAppId=4 opens that applicant once
+    const [searchParams, setSearchParams] = useSearchParams();
+    const linkedAppId = Number(searchParams.get("employeeAppId")) || null;
+    useEffect(() => {
+        if (!linkedAppId || !listState?.data) return;
+        const row = (listState.data || []).find((r) => Number(r.employeeAppId) === linkedAppId);
+        openRating(row || { employeeAppId: linkedAppId, fullname: "Applicant" });
+        setSearchParams({}, { replace: true });
+    }, [linkedAppId, listState?.data]); // eslint-disable-line react-hooks/exhaustive-deps
+
     const closeRating = () => {
         if (saveState?.loading) return;
         setSelected(null);

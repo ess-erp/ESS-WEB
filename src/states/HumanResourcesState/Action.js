@@ -827,12 +827,14 @@ export const fetchPositionTemplateData = () => async (dispatch) => {
         const url = `${baseUrl}/hr/get-position-template`;
 
         const response = await fetch(url, {
-            method: 'POST',
+            method: 'GET',
             headers: {
                 'Content-Type': 'application/json',
                 'Authorization': `Bearer ${token}`
             },
         });
+
+        if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
 
         const res = await response.json();
         dispatch(fetchPositionTemplateSuccess(res));
@@ -855,12 +857,14 @@ export const fetchGoldenRankTemplateData = () => async (dispatch) => {
         const url = `${baseUrl}/hr/get-golden-rank-template`;
 
         const response = await fetch(url, {
-            method: 'POST',
+            method: 'GET',
             headers: {
                 'Content-Type': 'application/json',
                 'Authorization': `Bearer ${token}`
             },
         });
+
+        if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
 
         const res = await response.json();
         dispatch(fetchGoldenRankTemplateSuccess(res));
@@ -1816,6 +1820,39 @@ export const fetchInsertHiredEmployeeData = (formData) => async (dispatch) => {
     catch (error) {
         dispatch(fetchInsertHiredEmployeeFailure(error.message));
         return ({ ok: false, error })
+    }
+};
+
+// POST hr/hire-ntf-applicant { EmployeeAppId } (HR Head / Super Admin): hires an NTF / Staff applicant after the
+// Department Head's rating (status O-COMPLETED). -> { ok, data: { EmployeeId, EmployeeNumber, DateHired, Message }, message }
+// POST hr/notify-ntf-interviewer { EmployeeAppId }: tells the newly assigned Department Head that the applicant waits
+// for their rating (only while the status is O-HEAD-DEP). -> { ok, notified }
+export const notifyNtfInterviewer = async (employeeAppId) => {
+    try {
+        const response = await fetch(`${baseUrl}/hr/notify-ntf-interviewer`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${getToken()}` },
+            body: JSON.stringify({ EmployeeAppId: employeeAppId }),
+        });
+        const data = await response.json().catch(() => null);
+        return { ok: response.ok, notified: data?.notified ?? 0 };
+    } catch {
+        return { ok: false, notified: 0 };
+    }
+};
+
+export const hireNtfApplicant = async (employeeAppId) => {
+    try {
+        const response = await fetch(`${baseUrl}/hr/hire-ntf-applicant`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${getToken()}` },
+            body: JSON.stringify({ EmployeeAppId: employeeAppId }),
+        });
+        const data = await response.json().catch(() => null);
+        if (!response.ok) return { ok: false, data, message: data?.message || data?.Message || `Request failed (${response.status})` };
+        return { ok: true, data, message: data?.Message || data?.message || '' };
+    } catch (error) {
+        return { ok: false, data: null, message: error.message };
     }
 };
 

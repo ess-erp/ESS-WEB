@@ -851,3 +851,99 @@ export const linkStudentToParent = (payload) => parentCall('parent-link-student'
 export const unlinkStudentFromParent = (payload) => parentCall('parent-unlink-student', { method: 'POST', body: payload });
 // GET shared/parent-link-logs?parentId=&studentId=
 export const fetchParentLinkLogs = (params) => parentCall('parent-link-logs', { params });
+// ── Profile photo (own account). The photo is a data URL ("data:image/jpeg;base64,...") or null. ──
+// After a change, PROFILE_PHOTO_EVENT is fired on window with the new photo, so the sidebar updates at once.
+export const PROFILE_PHOTO_EVENT = 'profile-photo-changed';
+const announcePhoto = (photo) => window.dispatchEvent(new CustomEvent(PROFILE_PHOTO_EVENT, { detail: photo ?? null }));
+// GET shared/profile-photo
+export const fetchMyProfilePhoto = () => parentCall('profile-photo');
+// POST shared/profile-photo (multipart "photo"): send the resized JPEG/PNG blob
+export const uploadMyProfilePhoto = async (blob, fileName = 'profile.jpg') => {
+    try {
+        const body = new FormData();
+        body.append('photo', blob, fileName);
+        const response = await fetch(`${baseUrl}/shared/profile-photo`, {
+            method: 'POST',
+            headers: { Authorization: `Bearer ${getToken()}` }, // no Content-Type: the browser sets the multipart boundary
+            body,
+        });
+        const res = await sharedJson(response);
+        announcePhoto(res.data?.photo);
+        return { ok: true, data: res.data, message: res.message };
+    } catch (error) {
+        return { ok: false, error: error.message };
+    }
+};
+// DELETE shared/profile-photo
+export const deleteMyProfilePhoto = async () => {
+    const res = await parentCall('profile-photo', { method: 'DELETE' });
+    if (res.ok) announcePhoto(null);
+    return res;
+};
+// ── Real-time chat (api/shared/chat/...). Plain helpers returning { ok, data, error }. ──
+// Live updates arrive over the shared SignalR connection (GlobalFunction/SignalRListener.jsx), which re-fires them
+// on window as these events so any page can listen:
+//   CHAT_MESSAGE_EVENT  detail = ChatMessageDto        (a message was sent in one of my conversations)
+//   CHAT_READ_EVENT     detail = { conversationId, userId, lastReadMessageId }
+//   CHAT_RESYNC_EVENT   the connection came back: reload what is on screen
+export const CHAT_MESSAGE_EVENT = 'chat-message';
+export const CHAT_READ_EVENT = 'chat-read';
+export const CHAT_RESYNC_EVENT = 'chat-resync';
+// detail = { conversationId }: members, name or mute changed (reload the list; I may have been removed)
+export const CHAT_CONVERSATION_EVENT = 'chat-conversation-updated';
+// GET chat/users?search=&page=&pageSize=  -> { users: [ChatUserDto], hasMore }
+export const searchChatUsers = (search, page = 1, pageSize = 20) => parentCall('chat/users', { params: { search, page, pageSize } });
+// GET chat/conversations -> [ChatConversationDto] newest first
+export const fetchChatConversations = () => parentCall('chat/conversations');
+// POST chat/conversations/direct { targetUserId } -> ChatConversationDto (existing DM or a new one)
+export const openDirectConversation = (targetUserId) => parentCall('chat/conversations/direct', { method: 'POST', body: { targetUserId } });
+// GET chat/conversations/{id}/messages?beforeMessageId=&pageSize= -> { messages (oldest first), hasMore, otherLastReadMessageId }
+export const fetchChatMessages = (conversationId, beforeMessageId, pageSize = 30) =>
+    parentCall(`chat/conversations/${conversationId}/messages`, { params: { beforeMessageId, pageSize } });
+// POST chat/conversations/{id}/messages { body, clientMessageId } -> ChatMessageDto
+export const sendChatMessage = (conversationId, body, clientMessageId) =>
+    parentCall(`chat/conversations/${conversationId}/messages`, { method: 'POST', body: { body, clientMessageId } });
+// POST chat/conversations/{id}/read { lastMessageId } -> { conversationId, lastReadMessageId, totalUnread }
+export const markChatRead = (conversationId, lastMessageId) =>
+    parentCall(`chat/conversations/${conversationId}/read`, { method: 'POST', body: { lastMessageId: lastMessageId ?? null } });
+// GET chat/unread-count -> { totalUnread }
+export const fetchChatUnreadCount = () => parentCall('chat/unread-count');
+// GET chat/photos?userIds=1,2 -> { "1": "data:image/jpeg;base64,..." }
+export const fetchChatPhotos = (userIds) => parentCall('chat/photos', { params: { userIds: (userIds || []).join(',') } });
+// ── Chat attachments and groups ──
+export const CHAT_MAX_FILE_BYTES = 10 * 1024 * 1024;
+export const CHAT_FILE_EXTENSIONS = ['jpg', 'jpeg', 'png', 'gif', 'webp', 'pdf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'txt', 'csv'];
+// POST chat/conversations/{id}/attachments (multipart: file, caption, clientMessageId) -> ChatMessageDto
+export const sendChatAttachment = async (conversationId, file, caption, clientMessageId) => {
+    try {
+        const body = new FormData();
+        body.append('file', file, file.name);
+        if (caption) body.append('caption', caption);
+        if (clientMessageId) body.append('clientMessageId', clientMessageId);
+        const response = await fetch(`${baseUrl}/shared/chat/conversations/${conversationId}/attachments`, {
+            method: 'POST',
+            headers: { Authorization: `Bearer ${getToken()}` }, // the browser sets the multipart boundary
+            body,
+        });
+        const res = await sharedJson(response);
+        return { ok: true, data: res.data };
+    } catch (error) {
+        return { ok: false, error: error.message };
+    }
+};
+// POST chat/conversations/group { title, memberUserIds } -> ChatConversationDto
+export const createChatGroup = (title, memberUserIds) => parentCall('chat/conversations/group', { method: 'POST', body: { title, memberUserIds } });
+// GET chat/conversations/{id}/members -> [ChatMemberDto]
+export const fetchChatMembers = (conversationId) => parentCall(`chat/conversations/${conversationId}/members`);
+// PUT chat/conversations/{id}/title { title } -> ChatConversationDto (group admin)
+export const renameChatGroup = (conversationId, title) => parentCall(`chat/conversations/${conversationId}/title`, { method: 'PUT', body: { title } });
+// POST chat/conversations/{id}/members { userIds } -> [ChatMemberDto] (group admin)
+export const addChatGroupMembers = (conversationId, userIds) => parentCall(`chat/conversations/${conversationId}/members`, { method: 'POST', body: { userIds } });
+// DELETE chat/conversations/{id}/members/{userId} -> [ChatMemberDto] (group admin)
+export const removeChatGroupMember = (conversationId, userId) => parentCall(`chat/conversations/${conversationId}/members/${userId}`, { method: 'DELETE' });
+// POST chat/conversations/{id}/members/{userId}/admin { isAdmin } -> [ChatMemberDto] (group admin)
+export const setChatGroupAdmin = (conversationId, userId, isAdmin) => parentCall(`chat/conversations/${conversationId}/members/${userId}/admin`, { method: 'POST', body: { isAdmin } });
+// POST chat/conversations/{id}/leave
+export const leaveChatGroup = (conversationId) => parentCall(`chat/conversations/${conversationId}/leave`, { method: 'POST', body: {} });
+// POST chat/conversations/{id}/mute { muted } -> ChatConversationDto
+export const setChatMute = (conversationId, muted) => parentCall(`chat/conversations/${conversationId}/mute`, { method: 'POST', body: { muted } });

@@ -38,9 +38,24 @@ import {
 } from "../states/NotificationState/Action";
 import { updateEnrollmentCountRealtime } from "../states/AdmissionState/Action";
 import { updateCfwEnrollmentCountRealtime } from "../states/CfwState/Action";
-import { NOTIFICATION_TYPES, getNotificationRoute } from "./notificationTypes";
+import { NOTIFICATION_TYPES, getNotificationRoute, notificationReferenceId } from "./notificationTypes";
+import { extractUserRoles } from "../utils/roleUtils";
+// The signed-in user's roles, primary first (notifications open the page of any role the user has)
+const currentUserRoles = (primaryRole) => {
+    let user = null;
+    try { user = JSON.parse(localStorage.getItem("userData") || "null"); } catch { user = null; }
+    return [primaryRole, ...extractUserRoles(user)].filter((r) => r != null);
+};
+import { CHAT_CONVERSATION_EVENT, CHAT_MESSAGE_EVENT, CHAT_READ_EVENT, CHAT_RESYNC_EVENT } from "../states/SharedState/Action";
 
 let connection = null;
+// Dev hot reload: stop the old connection, otherwise its old handlers keep showing old-style pop-ups
+if (import.meta.hot) {
+    import.meta.hot.dispose(() => {
+        if (connection) connection.stop();
+        connection = null;
+    });
+}
 
 // Role-based event configuration
 // Define which events each role should listen to
@@ -102,6 +117,39 @@ const SignalRListener = ({ userId, userRole }) => {
                 .withAutomaticReconnect()
                 .build();
 
+            // ========== CHAT (every role) ==========
+            // Re-fired on window so the Chat page and the sidebar badge can listen (see SharedState/Action.js)
+            connection.on("ChatMessage", (message) => {
+                window.dispatchEvent(new CustomEvent(CHAT_MESSAGE_EVENT, { detail: message }));
+                // The API sets notify = false for the sender, muted members and system messages
+                const notify = message?.notify ?? message?.Notify;
+                const conversationId = message?.conversationId ?? message?.ConversationId;
+                const fromSomeoneElse = String(message?.senderUserId ?? message?.SenderUserId) !== String(userId);
+                // No pop-up while that conversation is open on screen
+                const params = new URLSearchParams(window.location.search);
+                const viewingIt = window.location.pathname.startsWith("/chat") && params.get("c") === String(conversationId) && document.visibilityState === "visible";
+                if (notify !== false && fromSomeoneElse && !viewingIt) {
+                    const sender = message?.senderName ?? message?.SenderName ?? "Someone";
+                    const groupTitle = (message?.conversationType ?? message?.ConversationType) === "GROUP" ? (message?.conversationTitle ?? message?.ConversationTitle) : null;
+                    // The pop-up shows who sent it, not the message itself
+                    dispatch(showToast({
+                        kind: "CHAT",
+                        senderName: sender,
+                        title: sender,
+                        message: groupTitle ? `Sent a message in ${groupTitle}` : "Sent you a message",
+                        type: "info",
+                        action: { label: "Open", url: `/chat?c=${conversationId}` },
+                    }));
+                }
+            });
+            connection.on("ChatRead", (read) => {
+                window.dispatchEvent(new CustomEvent(CHAT_READ_EVENT, { detail: read }));
+            });
+            connection.on("ChatConversationUpdated", (info) => {
+                window.dispatchEvent(new CustomEvent(CHAT_CONVERSATION_EVENT, { detail: info }));
+            });
+            connection.onreconnected(() => window.dispatchEvent(new CustomEvent(CHAT_RESYNC_EVENT)));
+
             // ========== ROLE-BASED EVENT SUBSCRIPTIONS ==========
 
             // ReceiveNotification - Available to all roles
@@ -115,141 +163,11 @@ const SignalRListener = ({ userId, userRole }) => {
                     // Handle different notification types with custom formatting
                     const notificationType = data.TypeOfNotification || data.typeOfNotification;
 
-                    // Special handling for TEST_PERMIT notifications
-                    if (notificationType === 'TEST_PERMIT') {
-                        // For Parent role, show notification about their child's test permit
-                        if (userRole === 17) {
-                            dispatch(showToast({
-                                title: data.Title || data.title || "Test Permit Issued",
-                                message: data.Message || data.message,
-                                type: "info"
-                            }));
-                        } 
-                        // For Cashier role, show with payment action
-                        else if (userRole === 3) {
-                            // Extract app number from message if available
-                            const appNumberMatch = (data.Message || data.message || '').match(/Application Number: (\w+)/);
-                            const appNumber = appNumberMatch ? appNumberMatch[1] : '';
-
-                            dispatch(showToast({
-                                ...data,
-                                title: data.Title || data.title || "New Test Permit",
-                                message: data.Message || data.message,
-                                type: "info",
-                                // /cashier/paymentform does not exist; the cashier payment page is /cashier/cashierpayment
-                                action: appNumber ? {
-                                    label: "View Payment",
-                                    url: getNotificationRoute('TEST_PERMIT', userRole)
-                                } : undefined
-                            }));
-                        }
-                        // For Admission role, show with action
-                        else if (userRole === 1) {
-                            dispatch(showToast({
-                                title: data.Title || data.title || "Test Permit Issued",
-                                message: data.Message || data.message,
-                                type: "success"
-                            }));
-                        }
-                        // For CFW Psychometrician role, the student is ready for assessment.
-                        // ...data keeps TypeOfNotification + NotificationId, which the toast needs to be clickable.
-                        else if (userRole === 2) {
-                            dispatch(showToast({
-                                ...data,
-                                title: data.Title || data.title || "New Test Permit Issued",
-                                message: data.Message || data.message,
-                                type: "info",
-                                action: { label: "View Applications", url: getNotificationRoute('TEST_PERMIT', userRole) }
-                            }));
-                        }
-                        else {
-                            // Default toast for other roles
-                            dispatch(showToast(data));
-                        }
-                    } 
-                    // Special handling for CANCELLATION_REQUEST notifications
-                    else if (notificationType === 'CANCELLATION_REQUEST') {
-                        // For Accounting roles (4, 18), show with action to review
-                        if (userRole === 18) {
-                            // Extract OR Number from message if available
-                            const orNumberMatch = (data.Message || data.message || '').match(/SI Number: (\w+)/);
-                            const orNumber = orNumberMatch ? orNumberMatch[1] : '';
-
-                            dispatch(showToast({
-                                title: data.Title || data.title || "SI Cancellation Request",
-                                message: data.Message || data.message,
-                                type: "warning",
-                                action: orNumber ? {
-                                    label: "Review Request",
-                                    url: `/accounting/journal-entry`
-                                } : undefined
-                            }));
-                        } else {
-                            // Default toast for other roles
-                            dispatch(showToast(data));
-                        }
-                    }
-                    // Special handling for NEW_JOURNAL_ENTRY notifications
-                    else if (notificationType === 'NEW_JOURNAL_ENTRY') {
-                        // For Accounting roles (4, 18), show with action to view
-                        if (userRole === 4 || userRole === 18) {
-                            const journalId = data.JournalId || data.journalId;
-
-                            dispatch(showToast({
-                                title: data.Title || data.title || "New Journal Entry",
-                                message: data.Message || data.message,
-                                type: "info",
-                                action: journalId ? {
-                                    label: "View Entry",
-                                    url: `/accounting/journal-entry?journalId=${journalId}`
-                                } : undefined
-                            }));
-                        } else {
-                            // Default toast for other roles
-                            dispatch(showToast(data));
-                        }
-                    }
-                    // Special handling for CANCELLATION_APPROVED notifications
-                    else if (notificationType === 'CANCELLATION_APPROVED') {
-                        // For Cashier role (3), show success notification
-                        if (userRole === 3) {
-                            dispatch(showToast({
-                                title: data.Title || data.title || "Cancellation Approved",
-                                message: data.Message || data.message,
-                                type: "success",
-                                action: {
-                                    label: "View Transactions",
-                                    url: `/cashier/transactionhistory`
-                                }
-                            }));
-                        } else {
-                            // Default toast for other roles
-                            dispatch(showToast(data));
-                        }
-                    }
-                    // Special handling for CANCELLATION_DECLINED notifications
-                    else if (notificationType === 'CANCELLATION_DECLINED') {
-                        // For Cashier role (3), show warning notification
-                        if (userRole === 3) {
-                            dispatch(showToast({
-                                title: data.Title || data.title || "Cancellation Declined",
-                                message: data.Message || data.message,
-                                type: "warning",
-                                action: {
-                                    label: "View Transactions",
-                                    url: `/cashier/transactionhistory`
-                                }
-                            }));
-                        } else {
-                            // Default toast for other roles
-                            dispatch(showToast(data));
-                        }
-                    }
-                    // RAW_SCORE_ENCODED, ADMISSION_LETTER, ASSESSMENT_PLAN_PAID, CALENDAR_EVENT,
-                    // TICKET_CREATED, TICKET_STATUS_CHANGED, TICKET_ASSIGNED (see notificationTypes.js).
-                    // ...data keeps TypeOfNotification + NotificationId so the toast can open the page.
-                    else if (NOTIFICATION_TYPES[notificationType]) {
-                        const route = getNotificationRoute(notificationType, userRole);
+                    // Every registered type (notificationTypes.js): the page for any of the user's roles, opening the
+                    // record (ReferenceId) when there is one. ...data keeps TypeOfNotification + NotificationId so the
+                    // toast can mark it read. Unregistered types: a plain toast.
+                    if (NOTIFICATION_TYPES[notificationType]) {
+                        const route = getNotificationRoute(notificationType, currentUserRoles(userRole), notificationReferenceId(data));
                         dispatch(showToast({
                             ...data,
                             title: data.Title || data.title,
@@ -257,9 +175,7 @@ const SignalRListener = ({ userId, userRole }) => {
                             type: NOTIFICATION_TYPES[notificationType].toastType,
                             action: route ? { label: "View", url: route } : undefined
                         }));
-                    }
-                    else {
-                        // Default notification handling for other types
+                    } else {
                         dispatch(showToast(data));
                     }
                 });
@@ -354,14 +270,14 @@ const SignalRListener = ({ userId, userRole }) => {
                     console.log(`📒 [Role ${userRole}] New Journal Entry:`, data);
                     
                     dispatch(receiveSignalRNotification(data));
+                    // The journal entry page is /accounting/journalentry (it lists the entries; it does not read an id)
                     dispatch(showToast({
+                        ...data,
+                        TypeOfNotification: "NEW_JOURNAL_ENTRY",
                         title: data.Title || data.title || "New Journal Entry",
                         message: data.Message || data.message,
                         type: "info",
-                        action: data.JournalId ? {
-                            label: "View Entry",
-                            url: `/accounting/journal-entry?journalId=${data.JournalId}`
-                        } : undefined
+                        action: { label: "View Entry", url: "/accounting/journalentry" }
                     }));
                 });
             }
