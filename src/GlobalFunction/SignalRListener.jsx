@@ -111,8 +111,12 @@ const SignalRListener = ({ userId, userRole }) => {
         if (!connection) {
             connection = new signalR.HubConnectionBuilder()
                 .withUrl(import.meta.env.VITE_REALTIME_URL, {
-                    // Sends the HttpOnly login cookie on negotiate and on the WebSocket handshake
+                    // Sends the HttpOnly login cookie on the WebSocket handshake
                     withCredentials: true,
+                    // WebSocket only, no negotiate request: production has two API tasks behind the load balancer, and a
+                    // negotiate answered by one task followed by a connect to the other failed with "No Connection with that ID" (404)
+                    transport: signalR.HttpTransportType.WebSockets,
+                    skipNegotiation: true,
                 })
                 .withAutomaticReconnect()
                 .build();

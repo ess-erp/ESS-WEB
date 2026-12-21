@@ -894,7 +894,8 @@ export const CHAT_CONVERSATION_EVENT = 'chat-conversation-updated';
 // GET chat/users?search=&page=&pageSize=  -> { users: [ChatUserDto], hasMore }
 export const searchChatUsers = (search, page = 1, pageSize = 20) => parentCall('chat/users', { params: { search, page, pageSize } });
 // GET chat/conversations -> [ChatConversationDto] newest first
-export const fetchChatConversations = () => parentCall('chat/conversations');
+// GET chat/conversations?skip=&take= -> ChatConversationDto[] newest first (paged; fewer than take = no more pages)
+export const fetchChatConversations = (skip = 0, take = 20) => parentCall('chat/conversations', { params: { skip, take } });
 // POST chat/conversations/direct { targetUserId } -> ChatConversationDto (existing DM or a new one)
 export const openDirectConversation = (targetUserId) => parentCall('chat/conversations/direct', { method: 'POST', body: { targetUserId } });
 // GET chat/conversations/{id}/messages?beforeMessageId=&pageSize= -> { messages (oldest first), hasMore, otherLastReadMessageId }

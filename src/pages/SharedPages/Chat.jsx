@@ -20,6 +20,7 @@ import {
 
 const MAX_BODY = 4000;
 const RESYNC_MS = 15000;
+const CONV_PAGE = 20;   // conversations per page in the list (more load when you scroll to the bottom)
 const GROUP_MAX = 50;
 const CHAT_UNREAD_REFRESH = "chat-unread-refresh"; // tells the sidebar badge to reload
 
@@ -216,6 +217,8 @@ const Chat = () => {
     const [conversations, setConversations] = useState([]);
     const [convLoading, setConvLoading] = useState(true);
     const [listError, setListError] = useState("");
+    const [convHasMore, setConvHasMore] = useState(false);
+    const [convMoreLoading, setConvMoreLoading] = useState(false);
     const [filter, setFilter] = useState("");
     const [activeId, setActiveId] = useState(() => Number(new URLSearchParams(location.search).get("c")) || null);
     const [messages, setMessages] = useState([]);
@@ -259,16 +262,32 @@ const Chat = () => {
         if (res.ok) setPhotos((p) => ({ ...p, ...Object.fromEntries(ids.map((id) => [id, res.data?.[id] ?? res.data?.[String(id)] ?? null])) }));
     }, []);
 
+    // Refresh: reloads as many conversations as are already shown (at least one page), newest first
     const loadConversations = useCallback(async () => {
-        const res = await fetchChatConversations();
+        const take = Math.max(CONV_PAGE, conversationsRef.current.length);
+        const res = await fetchChatConversations(0, take);
         setConvLoading(false);
         if (!res.ok) { setListError(res.error || "Could not load your conversations."); return null; }
         setListError("");
         const list = res.data || [];
         setConversations(list);
+        setConvHasMore(list.length >= take);
         loadPhotos(list.map((c) => pick(c, "otherUser", "OtherUser")).filter(Boolean));
         return list;
     }, [loadPhotos]);
+
+    // Next page of older conversations
+    const loadMoreConversations = useCallback(async () => {
+        if (convMoreLoading || !convHasMore) return;
+        setConvMoreLoading(true);
+        const res = await fetchChatConversations(conversationsRef.current.length, CONV_PAGE);
+        setConvMoreLoading(false);
+        if (!res.ok) { setListError(res.error || "Could not load more conversations."); return; }
+        const more = res.data || [];
+        setConversations((list) => [...list, ...more.filter((c) => !list.some((x) => convId(x) === convId(c)))]);
+        setConvHasMore(more.length >= CONV_PAGE);
+        loadPhotos(more.map((c) => pick(c, "otherUser", "OtherUser")).filter(Boolean));
+    }, [convMoreLoading, convHasMore, loadPhotos]);
 
     const markRead = useCallback(async (conversationId, lastMessageId) => {
         if (!conversationId) return;
@@ -586,7 +605,8 @@ const Chat = () => {
                                 className="w-full pl-9 pr-3 py-2 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-transparent" />
                         </div>
                     </div>
-                    <div className="flex-1 overflow-y-auto">
+                    <div className="flex-1 overflow-y-auto"
+                        onScroll={(e) => { const el = e.currentTarget; if (el.scrollHeight - el.scrollTop - el.clientHeight < 80) loadMoreConversations(); }}>
                         {convLoading && <p className="p-4 text-sm text-gray-500 flex items-center gap-2"><Loader2 size={16} className="animate-spin" /> Loading conversations...</p>}
                         {listError && <p className="p-4 text-sm text-red-600">{listError}</p>}
                         {!convLoading && !listError && visibleConversations.length === 0 && (
@@ -636,6 +656,12 @@ const Chat = () => {
                                 </button>
                             );
                         })}
+                        {convHasMore && !convLoading && !listError && (
+                            <button type="button" onClick={loadMoreConversations} disabled={convMoreLoading}
+                                className="w-full py-3 text-sm text-green-700 font-semibold hover:underline flex items-center justify-center gap-2 disabled:opacity-60">
+                                {convMoreLoading ? <><Loader2 size={14} className="animate-spin" /> Loading...</> : "Show more conversations"}
+                            </button>
+                        )}
                     </div>
                 </aside>
 
