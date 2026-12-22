@@ -41,7 +41,7 @@ const SETTING_LABELS = {
     AP_TRADE_PAYABLE: "Accounts Payable - Trade (direct bills)",
     AP_EWT_PAYABLE: "Expanded Withholding Tax (EWT) Payable",
     ONLINE_PAYMENT_CLEARING: "Online Payment Clearing (debit of parent online payments)",
-    MISC_FEE_REVENUE: "Miscellaneous Fee Revenue (credit of miscellaneous fees)",
+    MISC_FEE_REVENUE: "Not used: each miscellaneous fee has its own account (Accounting > Templates > Miscellaneous > Accounts)",
     ONLINE_CONVENIENCE_FEE: "Online Convenience Fee (credit, when a convenience fee is charged)",
 };
 

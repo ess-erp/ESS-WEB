@@ -1,5 +1,7 @@
 import { Plus, Trash2 } from "lucide-react";
+import { useSelector } from "react-redux";
 import useTemplateStore from "../../zustands/AccountingZustands/useTemplateStore";
+import SearchableSelect from "../ButtonsComponents/SearchableSelect";
 
 const MiscellaneousTemplateForm = () => {
     const {
@@ -11,6 +13,9 @@ const MiscellaneousTemplateForm = () => {
         updateMiscAmount,
         errors,
     } = useTemplateStore();
+    // Revenue account of each fee (Chart of Accounts, loaded by TemplateDataTable)
+    const coaFlatState = useSelector((state) => state.accounting.coaFlatState || {});
+    const coaOptions = (coaFlatState.data || []).map((c) => ({ value: c.CoaChildId, label: `${c.AccountCode} - ${c.AccountName}` }));
 
     // Grade levels matching your image
     const gradeLevels = [
@@ -119,6 +124,9 @@ const MiscellaneousTemplateForm = () => {
                                 <th className="px-4 py-3 text-left text-xs font-bold text-gray-700 uppercase tracking-wider border-r border-gray-200 bg-gray-100 sticky left-0 z-20 min-w-[250px]">
                                     Fee Name
                                 </th>
+                                <th className="px-4 py-3 text-left text-xs font-bold text-gray-700 uppercase tracking-wider min-w-[280px]">
+                                    Revenue Account <span className="text-red-500">*</span>
+                                </th>
                                 {gradeLevels.map((level) => (
                                     <th
                                         key={level}
@@ -136,7 +144,7 @@ const MiscellaneousTemplateForm = () => {
                             {miscForm.rows.length === 0 ? (
                                 <tr>
                                     <td
-                                        colSpan={gradeLevels.length + 2}
+                                        colSpan={gradeLevels.length + 3}
                                         className="px-6 py-12 text-center"
                                     >
                                         <div className="flex flex-col items-center justify-center text-gray-400">
@@ -178,6 +186,21 @@ const MiscellaneousTemplateForm = () => {
                                             {errors[`miscFeeName-${rowIndex}`] && (
                                                 <p className="text-xs text-red-500 mt-1">
                                                     Required
+                                                </p>
+                                            )}
+                                        </td>
+                                        {/* Revenue account (journal entry credit of this fee) */}
+                                        <td className="px-4 py-3">
+                                            <SearchableSelect
+                                                options={coaOptions}
+                                                value={row.creditCoa || null}
+                                                isLoading={coaFlatState.loading}
+                                                placeholder="Select account..."
+                                                onChange={(opt) => updateMiscRow(rowIndex, "creditCoa", opt)}
+                                            />
+                                            {errors[`miscCoa-${rowIndex}`] && (
+                                                <p className="text-xs text-red-500 mt-1">
+                                                    {errors[`miscCoa-${rowIndex}`]}
                                                 </p>
                                             )}
                                         </td>

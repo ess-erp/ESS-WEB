@@ -888,7 +888,15 @@ export const fetchInsertMiscellaneousData = (formData) => async (dispatch) => {
             headers: authHeaders(token),
             body: JSON.stringify(formData),
         });
-        const data = await res.json();
+        // A rejected template (400/500) comes back as text with the reason
+        const text = await res.text();
+        let data = null;
+        try { data = text ? JSON.parse(text) : null; } catch { data = null; }
+        if (!res.ok) {
+            const message = (data && (data.message || data.Message)) || text || `Could not save the template (status ${res.status}).`;
+            dispatch(fetchInsertMiscellaneousDataFailure(message));
+            return { ok: false, error: message };
+        }
         dispatch(fetchInsertMiscellaneousDataSuccess(data));
         return { ok: true, data };
     } catch (err) {
@@ -1456,6 +1464,42 @@ export const fetchSaveCheckVoucher = (body) => async () => bankReconCall('save-c
 export const fetchCheckVoucherAction = (action, cvId, body = {}) => async () => bankReconCall(`${action}-check-voucher/${cvId}`, 'POST', body);
 
 // GET /accounting/school-years -> [{ CalendarId, SchoolYear, IsActive }] from the School Calendar, newest first
+// GET accounting/miscellaneous/{miscId}/lines -> [{ MiscChildId, FeeName, CreditCoaChildId, AccountCode, AccountName }]
+export const fetchMiscellaneousLines = async (miscId) => {
+    try {
+        const token = getToken();
+        const response = await fetch(`${baseUrl}/accounting/miscellaneous/${miscId}/lines`, {
+            method: 'GET',
+            headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+        });
+        if (!response.ok) {
+            const text = await response.text().catch(() => "");
+            return { ok: false, error: text || `Could not load the fee lines (status ${response.status}).`, data: [] };
+        }
+        const data = await response.json();
+        return { ok: true, data: Array.isArray(data) ? data : [] };
+    } catch (error) {
+        return { ok: false, error: error.message, data: [] };
+    }
+};
+// POST accounting/miscellaneous/{miscId}/accounts { lines: [{ miscChildId, creditCoaChildId }] } (every line needs an account)
+export const saveMiscellaneousAccounts = async (miscId, lines) => {
+    try {
+        const token = getToken();
+        const response = await fetch(`${baseUrl}/accounting/miscellaneous/${miscId}/accounts`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+            body: JSON.stringify({ lines }),
+        });
+        if (!response.ok) {
+            const text = await response.text().catch(() => "");
+            return { ok: false, error: text || `Could not save the accounts (status ${response.status}).` };
+        }
+        return { ok: true };
+    } catch (error) {
+        return { ok: false, error: error.message };
+    }
+};
 export const fetchAccountingSchoolYears = async () => {
     try {
         const token = getToken();

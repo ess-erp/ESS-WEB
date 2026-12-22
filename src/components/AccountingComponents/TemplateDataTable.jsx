@@ -3,14 +3,18 @@ import { useDispatch, useSelector } from "react-redux";
 import DataTable from "react-data-table-component";
 import ModalComponent from "../ButtonsComponents/ModalComponent";
 import OutlineBlueBtn from "../ButtonsComponents/OutlineBlueBtn";
-import { Pencil, Eye, Trash2, Plus } from "lucide-react";
+import { Pencil, Eye, Trash2, Plus, Landmark } from "lucide-react";
 import RowToggleComponent from "../ButtonsComponents/RowToggleComponent";
+import SearchableSelect from "../ButtonsComponents/SearchableSelect";
 import {
     fetchTemplateTableData,
     fetchListOfUserData,
     fetchInsertTuitionFeeData,
     fetchInsertMiscellaneousData,
     fetchUpdateTemplateData,
+    fetchGetCoaFlatData,
+    fetchMiscellaneousLines,
+    saveMiscellaneousAccounts,
 } from "../../states/AccountingState/Action";
 import {
     fetchLevelData,
@@ -45,7 +49,35 @@ const TemplateDataTable = ({ selectedStatus }) => {
     useEffect(() => {
         dispatch(fetchListOfUserData());
         dispatch(fetchLevelData());
+        dispatch(fetchGetCoaFlatData());
     }, [dispatch]);
+
+    // Chart of Accounts for the miscellaneous fee revenue accounts
+    const coaFlatState = useSelector((state) => state.accounting.coaFlatState || {});
+    const coaOptions = (coaFlatState.data || []).map((c) => ({ value: c.CoaChildId, label: `${c.AccountCode} - ${c.AccountName}` }));
+
+    // Revenue account of each fee line of a miscellaneous template (Accounts action)
+    const [miscAccounts, setMiscAccounts] = useState(null); // { template, lines: [{ MiscChildId, FeeName, coa }], loading, saving, error, saved }
+    const openMiscAccounts = async (row) => {
+        setMiscAccounts({ template: row, lines: [], loading: true, saving: false, error: "", saved: false });
+        const res = await fetchMiscellaneousLines(row.TemplateId);
+        setMiscAccounts((s) => s && ({
+            ...s, loading: false, error: res.ok ? "" : res.error,
+            lines: (res.data || []).map((l) => ({
+                MiscChildId: l.MiscChildId, FeeName: l.FeeName,
+                coa: l.CreditCoaChildId ? { value: l.CreditCoaChildId, label: l.AccountCode ? `${l.AccountCode} - ${l.AccountName}` : `#${l.CreditCoaChildId}` } : null,
+            })),
+        }));
+    };
+    const saveMiscAccounts = async () => {
+        if (!miscAccounts || miscAccounts.saving) return;
+        const missing = miscAccounts.lines.filter((l) => !l.coa?.value).map((l) => l.FeeName || "(no name)");
+        if (missing.length) { setMiscAccounts((s) => ({ ...s, error: `Choose the revenue account of: ${missing.join(", ")}.` })); return; }
+        setMiscAccounts((s) => ({ ...s, saving: true, error: "" }));
+        const res = await saveMiscellaneousAccounts(miscAccounts.template.TemplateId,
+            miscAccounts.lines.map((l) => ({ miscChildId: l.MiscChildId, creditCoaChildId: l.coa.value })));
+        setMiscAccounts((s) => s && ({ ...s, saving: false, saved: res.ok, error: res.ok ? "" : res.error }));
+    };
 
     // keep your dropdown controlled by Redux data
     useEffect(() => {
@@ -156,6 +188,16 @@ const TemplateDataTable = ({ selectedStatus }) => {
                     >
                         <Pencil size={18} />
                     </button>
+
+                    {row.TempType === "MISCELLANEOUS" && (
+                        <button
+                            className="p-1 text-green-700 hover:text-green-900"
+                            title="Revenue accounts of the fees"
+                            onClick={() => openMiscAccounts(row)}
+                        >
+                            <Landmark size={18} />
+                        </button>
+                    )}
 
                     <RowToggleComponent
                         row={row}
@@ -322,6 +364,9 @@ const TemplateDataTable = ({ selectedStatus }) => {
                 miscForm.rows.forEach((row, i) => {
                     if (!row.feeName?.trim())
                         newErrors[`miscFeeName-${i}`] = "Fee name is required";
+                    // Each fee is credited to its own revenue account in the journal entry
+                    if (!row.creditCoa?.value)
+                        newErrors[`miscCoa-${i}`] = "Choose the revenue account";
                 });
                 break;
             case "tuitionfee":
@@ -506,6 +551,7 @@ const TemplateDataTable = ({ selectedStatus }) => {
                         Grade10Amount: String(row.amounts?.["Grade 10"] || ""),
                         Grade11Amount: String(row.amounts?.["Grade 11"] || ""),
                         Grade12Amount: String(row.amounts?.["Grade 12"] || ""),
+                        CreditCoaChildId: row.creditCoa?.value || null,
                     })),
                 };
                 res = await dispatch(fetchInsertMiscellaneousData(payload));
@@ -518,6 +564,7 @@ const TemplateDataTable = ({ selectedStatus }) => {
                     }
                 } else {
                     setIsLoadingModalOpen(false);
+                    setModalBody(res.error || "");
                     setIsErrorModalOpen(true);
                 }
                 break;
@@ -527,6 +574,51 @@ const TemplateDataTable = ({ selectedStatus }) => {
 
     return (
         <div className="bg-white shadow rounded-lg p-4">
+            {/* Revenue account of each miscellaneous fee (journal entry credit when the Cashier collects it) */}
+            {miscAccounts && (
+                <ModalComponent
+                    isOpen
+                    onClose={() => { if (!miscAccounts.saving) setMiscAccounts(null); }}
+                    size="w-full max-w-2xl"
+                    title={`Fee Accounts — ${miscAccounts.template?.TempTitle || "Miscellaneous"}`}
+                    body={
+                        <div className="text-left space-y-3">
+                            <p className="text-xs text-gray-600">
+                                Each fee is credited to its own revenue account when the Cashier or the Parent Portal collects an Assessment Plan.
+                                Every fee needs an account before it can be collected.
+                            </p>
+                            {miscAccounts.loading && <p className="text-sm text-gray-500">Loading the fees...</p>}
+                            {!miscAccounts.loading && miscAccounts.lines.length === 0 && !miscAccounts.error && (
+                                <p className="text-sm text-gray-500">This template has no fees.</p>
+                            )}
+                            {miscAccounts.lines.map((l, i) => (
+                                <div key={l.MiscChildId} className="grid grid-cols-1 sm:grid-cols-3 gap-2 items-center">
+                                    <span className="text-sm font-semibold text-gray-800">{l.FeeName || "(no name)"}</span>
+                                    <div className="sm:col-span-2">
+                                        <SearchableSelect
+                                            options={coaOptions}
+                                            value={l.coa}
+                                            isLoading={coaFlatState.loading}
+                                            placeholder="Select the revenue account..."
+                                            onChange={(opt) => setMiscAccounts((s) => ({
+                                                ...s, saved: false, error: "",
+                                                lines: s.lines.map((x, j) => (j === i ? { ...x, coa: opt } : x)),
+                                            }))}
+                                        />
+                                    </div>
+                                </div>
+                            ))}
+                            {miscAccounts.error && <p className="text-sm text-red-600">{miscAccounts.error}</p>}
+                            {miscAccounts.saved && <p className="text-sm text-green-700 font-semibold">The accounts were saved.</p>}
+                        </div>
+                    }
+                    buttons={[
+                        { label: miscAccounts.saving ? "Saving..." : "Save", type: "green", onClick: saveMiscAccounts, closeOnClick: false, disabled: miscAccounts.saving || miscAccounts.loading || miscAccounts.lines.length === 0 },
+                        { label: "Close", type: "red", onClick: () => setMiscAccounts(null), disabled: miscAccounts.saving },
+                    ]}
+                />
+            )}
+
             {/* top bar with title + search + add button */}
             <div className="flex justify-between items-center mb-4">
                 <span className="font-bold text-lg text-green-700">
@@ -707,7 +799,7 @@ const TemplateDataTable = ({ selectedStatus }) => {
                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" />
                             </svg>
                         </div>
-                        <p className="text-gray-700 font-medium">Failed to save template. Please try again.</p>
+                        <p className="text-gray-700 font-medium">{modalBody || "Failed to save template. Please try again."}</p>
                     </div>
                 }
                 buttons={[
