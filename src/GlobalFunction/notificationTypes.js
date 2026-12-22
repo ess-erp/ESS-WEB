@@ -51,6 +51,7 @@ export const NOTIFICATION_TYPES = {
     StudentOnlineApp: { toastType: "info", routes: { 1: appForm, 20: appForm }, senderIsReference: true },
     TEST_PERMIT: {
         toastType: "info",
+        directRole: 17,   // staff copies are sent per role; the one without a role is the parent's
         routes: {
             1: appForm,
             2: ["/cfw/studentappform?AppId={id}", "/cfw/onlineapplication"],
@@ -61,6 +62,7 @@ export const NOTIFICATION_TYPES = {
     RAW_SCORE_ENCODED: { toastType: "success", routes: { 1: appForm, 20: appForm } },
     ADMISSION_LETTER: {
         toastType: "info",
+        directRole: 17,
         routes: { 3: "/cashier/cashierpayment", 17: ["/parent/pendingliststudentform?AppId={id}", "/parent/listofstudent"] },
     },
 
@@ -143,10 +145,15 @@ const roleList = (userRoles) => {
  * The page to open for a notification, or null when the user's roles have none.
  * referenceId: NotificationTable.ReferenceId (the record), when the notification has one.
  */
-export const getNotificationRoute = (type, userRoles, referenceId = null) => {
+export const getNotificationRoute = (type, userRoles, referenceId = null, receiverRoleId = null) => {
     const config = NOTIFICATION_TYPES[type];
     if (!config) return null;
-    const roles = roleList(userRoles);
+    // The role the notification was sent to comes first: a parent who is also staff opens the Parent page
+    // for a parent notification, not their staff page
+    // (only when the user holds that role)
+    const receiver = Number(receiverRoleId);
+    const held = roleList(userRoles);
+    const roles = held.includes(receiver) ? [receiver, ...held.filter((r) => r !== receiver)] : held;
     const route = roles.map((r) => config.routes[r]).find(Boolean) ?? config.routes["*"] ?? null;
     if (!route) return null;
     const [withId, list] = Array.isArray(route) ? route : [route, route];
@@ -155,6 +162,16 @@ export const getNotificationRoute = (type, userRoles, referenceId = null) => {
     return id ? withId.replace("{id}", id) : list;
 };
 
+/**
+ * The role a notification row or push was sent to (NotificationTable.ReceiverUserRoleId).
+ * Rows saved without one (sent to one user directly) use the type's directRole, e.g. Test Permit -> 17 Parent.
+ */
+export const notificationReceiverRole = (data) => {
+    const role = data?.ReceiverUserRoleId ?? data?.receiverUserRoleId;
+    if (role != null) return role;
+    const type = data?.TypeOfNotification ?? data?.typeOfNotification;
+    return NOTIFICATION_TYPES[type]?.directRole ?? null;
+};
 /** The record ID of a notification row or push: ReferenceId, or the SenderId for the old application types. */
 export const notificationReferenceId = (data) => {
     const ref = data?.ReferenceId ?? data?.referenceId;

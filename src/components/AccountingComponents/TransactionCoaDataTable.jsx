@@ -11,7 +11,8 @@ import {
     fetchGetCoaFlatData,
     fetchGetTransactionTypes,
     fetchCreateTransactionTypes,
-    fetchUpdateTransactionTypes
+    fetchUpdateTransactionTypes,
+    fetchAccountingSchoolYears,
  } from "../../states/AccountingState/Action";
 import { fetchCampusData } from "../../states/OnlineApplicationState/Action";
 
@@ -22,7 +23,10 @@ const TransactionCoaDataTable = () => {
     const [editingId, setEditingId] = useState(null);
 
     // Form state - multi-row transactions
-    const [selectedSY, setSelectedSY] = useState("2024-2025");
+    const [selectedSY, setSelectedSY] = useState("");
+    // School years of the School Calendar; the active one is selected first
+    const [schoolYears, setSchoolYears] = useState([]);
+    const activeSY = schoolYears.find((y) => y.IsActive)?.SchoolYear || schoolYears[0]?.SchoolYear || "";
     const [selectedCampus, setSelectedCampus] = useState(null);
     const [requireAmount, setRequireAmount] = useState(false); // New state for amount requirement
     const [formRows, setFormRows] = useState([
@@ -47,7 +51,18 @@ const TransactionCoaDataTable = () => {
     // Pagination state
     const [currentPage, setCurrentPage] = useState(1);
     const [perPage, setPerPage] = useState(10);
-    const [filterSY, setFilterSY] = useState("2024-2025");
+    const [filterSY, setFilterSY] = useState("");
+    useEffect(() => {
+        let alive = true;
+        fetchAccountingSchoolYears().then((res) => {
+            if (!alive) return;
+            setSchoolYears(res.data || []);
+            const active = (res.data || []).find((y) => y.IsActive)?.SchoolYear || res.data?.[0]?.SchoolYear || "";
+            setFilterSY((current) => current || active);
+            setSelectedSY((current) => current || active);
+        });
+        return () => { alive = false; };
+    }, []);
     const [filterCampus, setFilterCampus] = useState(null);
 
     // Get COA list from Redux
@@ -89,6 +104,7 @@ const TransactionCoaDataTable = () => {
     
     useEffect(() => {
         // Fetch transaction types when filters change
+        if (!filterSY) return;   // wait for the School Calendar school years
         dispatch(fetchGetTransactionTypes(currentPage, perPage, filterSY, filterCampus?.value || null));
     }, [dispatch, currentPage, perPage, filterSY, filterCampus]);
 
@@ -164,7 +180,7 @@ const TransactionCoaDataTable = () => {
 
     const handleAddNew = () => {
         setEditingId(null);
-        setSelectedSY("2024-2025");
+        setSelectedSY(filterSY || activeSY);
         setSelectedCampus(null);
         setRequireAmount(false); // Reset checkbox
         setFormRows([
@@ -360,13 +376,12 @@ const TransactionCoaDataTable = () => {
                         }}
                         className="px-3 py-2 text-sm border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
                     >
-                        <option value="2023-2024">2023-2024</option>
-                        <option value="2024-2025">2024-2025</option>
-                        <option value="2025-2026">2025-2026</option>
-                        <option value="2026-2027">2026-2027</option>
+                        {schoolYears.length === 0 && <option value="">No school year in the School Calendar</option>}
+                        {schoolYears.map((y) => (
+                            <option key={y.CalendarId} value={y.SchoolYear}>{y.SchoolYear}{y.IsActive ? " (active)" : ""}</option>
+                        ))}
                     </select>
                 </div>
-
                 <div className="flex items-center gap-2 flex-1 max-w-xs">
                     <label className="text-sm font-medium text-gray-700 whitespace-nowrap">
                         Campus:
@@ -442,10 +457,10 @@ const TransactionCoaDataTable = () => {
                                         onChange={(e) => setSelectedSY(e.target.value)}
                                         className="flex-1 px-2 py-1 text-sm border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
                                     >
-                                        <option value="2023-2024">2023-2024</option>
-                                        <option value="2024-2025">2024-2025</option>
-                                        <option value="2025-2026">2025-2026</option>
-                                        <option value="2026-2027">2026-2027</option>
+                                        {schoolYears.length === 0 && <option value="">No school year in the School Calendar</option>}
+                                        {schoolYears.map((y) => (
+                                            <option key={y.CalendarId} value={y.SchoolYear}>{y.SchoolYear}{y.IsActive ? " (active)" : ""}</option>
+                                        ))}
                                     </select>
                                 </div>
 

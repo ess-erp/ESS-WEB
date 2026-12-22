@@ -15,6 +15,7 @@ import {
     fetchStudentAppAssessmentData,
     fetchGetCashierMiscBreakdownData,
     fetchCashierPendingTransactionData,
+    fetchCashierAssessmentDue,
 } from "../../states/CashierState/Action";
 import SearchBoxAppNo from "../ButtonsComponents/SearchBoxAppNo";
 import SearchableSelect from "../ButtonsComponents/SearchableSelect";
@@ -358,6 +359,9 @@ const PaymentComponent = () => {
     const [selectedPlan, setSelectedPlan] = useState(null);
     const [installmentRows, setInstallmentRows] = useState([]);
     const [numInstallmentsToPay, setNumInstallmentsToPay] = useState(1); // Number of installments to pay
+    // Assessment Plan total computed by the API (first N installments + miscellaneous); the API rejects any other amount
+    const [assessmentDue, setAssessmentDue] = useState(null);
+    const [assessmentDueError, setAssessmentDueError] = useState("");
     const [advancePaymentAmount, setAdvancePaymentAmount] = useState(0); // Total for advance payments
     const [overpaymentCredit, setOverpaymentCredit] = useState(0); // Credit from overpayment
     const [amountToPay, setAmountToPay] = useState(0);
@@ -420,22 +424,43 @@ const PaymentComponent = () => {
         return () => { alive = false; };
     }, [dispatch]);
 
+    // Server total for the selected plan and number of installments (same calculation as the Parent Portal)
+    useEffect(() => {
+        if (transType !== "Assessment Plan" || !studentId || !tuitionChildId) {
+            setAssessmentDue(null);
+            setAssessmentDueError("");
+            return;
+        }
+        let alive = true;
+        setAssessmentDue(null);
+        setAssessmentDueError("");
+        fetchCashierAssessmentDue(studentId, tuitionChildId, numInstallmentsToPay || 1).then((res) => {
+            if (!alive) return;
+            if (res.ok) setAssessmentDue(res.data);
+            else setAssessmentDueError(res.error || "Could not compute the Assessment Plan total.");
+        });
+        return () => { alive = false; };
+    }, [transType, studentId, tuitionChildId, numInstallmentsToPay]);
+
     // ── computed ──────────────────────────────────────────────────────────────
-    // Calculate misc total - only for display, not included in baseTotal
-    const miscTotal = Array.isArray(miscBreakdown)
-        ? miscBreakdown.reduce((s, r) => s + Number(r.Amount || 0), 0)
-        : 0;
+    const due = transType === "Assessment Plan" ? assessmentDue : null;
+    // Miscellaneous fees: the server's lines once a plan is chosen
+    const miscRows = due ? (due.MiscLines || []) : (Array.isArray(miscBreakdown) ? miscBreakdown : []);
+    const miscTotal = due
+        ? Number(due.MiscTotal || 0)
+        : miscRows.reduce((s, r) => s + Number(r.Amount || 0), 0);
 
     // For Assessment Plan: calculate advance payment amount based on number of installments
     const unpaidInstallments = installmentRows.filter(row => row.Status !== "Paid");
     const maxInstallmentsCanPay = Math.min(numInstallmentsToPay, unpaidInstallments.length);
-    const calculatedAdvanceAmount = unpaidInstallments
+    const localInstallmentAmount = unpaidInstallments
         .slice(0, maxInstallmentsCanPay)
         .reduce((sum, row) => sum + Number(row.Amount || 0), 0);
+    const calculatedAdvanceAmount = due ? Number(due.InstallmentTotal || 0) : localInstallmentAmount;
 
-    // Price calculation
+    // Price calculation (Assessment Plan: the server's grand total = installments + miscellaneous)
     const priceToUse = transType === "Assessment Plan"
-        ? calculatedAdvanceAmount || Number(planAmount || 0)
+        ? (due ? Number(due.GrandTotal || 0) : calculatedAdvanceAmount || Number(planAmount || 0))
         : Number(amountValue || 0);
 
     // Total for current form - Assessment Plan uses only installment amount (misc not included until added)
@@ -667,6 +692,13 @@ const PaymentComponent = () => {
             return;
         }
 
+        // The Assessment Plan amount must be the server's total
+        if (transType === "Assessment Plan" && selectedPlan && !assessmentDue) {
+            setErrors(true);
+            setErrorMessage(assessmentDueError || "The Assessment Plan total is still being computed. Please wait a moment.");
+            return;
+        }
+
         // NEW: Validation for Assessment Plan with misc fees but no plan selected
         if (transType === "Assessment Plan" && miscTotal > 0 && !selectedPlan) {
             setErrors(true);
@@ -696,7 +728,7 @@ const PaymentComponent = () => {
             orChildId: orNumberData.OrChildId,
             orNumberUsed: orNumberData.LatestOrAvailable,
             planName: selectedPlan?.label ?? assessmentData[0]?.PlanName ?? "",
-            miscBreakdown: Array.isArray(miscBreakdown) ? miscBreakdown : [],
+            miscBreakdown: miscRows,
             numInstallmentsPaid: numInstallmentsToPay || 1,
             advancePaymentAmount: calculatedAdvanceAmount || 0,
             studentStatus: selectedStudent?.Status || "", // Store student status for audit trail
@@ -1237,7 +1269,7 @@ const PaymentComponent = () => {
                                                         <div key={i} className="h-6 bg-gray-100 animate-pulse rounded" />
                                                     ))}
                                                 </div>
-                                            ) : Array.isArray(miscBreakdown) && miscBreakdown.length > 0 ? (
+                                            ) : miscRows.length > 0 ? (
                                                 <table className="w-full text-xs">
                                                     <thead className="bg-gray-50">
                                                         <tr>
@@ -1246,7 +1278,7 @@ const PaymentComponent = () => {
                                                         </tr>
                                                     </thead>
                                                     <tbody>
-                                                        {miscBreakdown.map((row, i) => (
+                                                        {miscRows.map((row, i) => (
                                                             <tr key={i} className={i % 2 === 0 ? "bg-white" : "bg-gray-50/60"}>
                                                                 <td className="px-3 py-2 text-gray-700">{row.FeeName || "—"}</td>
                                                                 <td className="px-3 py-2 text-right font-medium text-gray-800">₱{fmt(row.Amount)}</td>
@@ -1257,7 +1289,7 @@ const PaymentComponent = () => {
                                                         <tr>
                                                             <td className="px-3 py-2 text-right font-bold text-blue-700 text-xs">Misc Total</td>
                                                             <td className="px-3 py-2 text-right font-bold text-blue-700 text-xs">
-                                                                ₱{fmt(miscBreakdown.reduce((s, r) => s + Number(r.Amount || 0), 0))}
+                                                                ₱{fmt(miscTotal)}
                                                             </td>
                                                         </tr>
                                                     </tfoot>
@@ -1302,6 +1334,12 @@ const PaymentComponent = () => {
                                                         <span className="text-purple-900">Total Amount Due:</span>
                                                         <span className="text-purple-700">₱{fmt(calculatedAdvanceAmount + miscTotal)}</span>
                                                     </div>
+                                                    {assessmentDueError && (
+                                                        <p className="mt-2 text-xs text-red-600">{assessmentDueError}</p>
+                                                    )}
+                                                    {!assessmentDue && !assessmentDueError && (
+                                                        <p className="mt-2 text-xs text-gray-500">Computing the total...</p>
+                                                    )}
                                                 </div>
                                             </div>
                                         )}

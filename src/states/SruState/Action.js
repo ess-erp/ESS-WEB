@@ -1254,3 +1254,47 @@ export const fetchArcPdfForTerm = async (studentId, calendarId, term) => {
         return { ok: false, message: err.message };
     }
 };
+
+// ============================================================================
+// Enrollment window (School Calendar "Enrollment" activity, per campus): Finance, Finance Head, Accounting, Super Admin
+// While a window is open for a campus, parents can choose an Assessment Plan online. -> { ok, data, error }
+// ============================================================================
+const enrollmentError = async (response, fallback) => {
+    const text = await response.text().catch(() => '');
+    try { const json = JSON.parse(text); if (json?.message) return json.message; } catch { /* plain text */ }
+    return text || `${fallback} (status ${response.status}).`;
+};
+// GET /sru/enrollment-activity?calendarId= (0 = active school year)
+export const fetchEnrollmentActivities = async (calendarId = 0) => {
+    try {
+        const response = await fetch(`${baseUrl}/sru/enrollment-activity?calendarId=${encodeURIComponent(calendarId || 0)}`, { method: 'GET' });
+        if (!response.ok) throw new Error(await enrollmentError(response, 'Could not load the enrollment windows'));
+        return { ok: true, data: await response.json() };
+    } catch (error) {
+        return { ok: false, error: error.message };
+    }
+};
+// POST /sru/enrollment-activity { CalendarChildId?, CalendarId, CampusId?, StartDate, EndDate, Remarks }
+export const saveEnrollmentActivity = async (payload) => {
+    try {
+        const response = await fetch(`${baseUrl}/sru/enrollment-activity`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload),
+        });
+        if (!response.ok) throw new Error(await enrollmentError(response, 'Could not save the enrollment window'));
+        return { ok: true, data: await response.json() };
+    } catch (error) {
+        return { ok: false, error: error.message };
+    }
+};
+// DELETE /sru/enrollment-activity/{calendarChildId}
+export const deleteEnrollmentActivity = async (calendarChildId) => {
+    try {
+        const response = await fetch(`${baseUrl}/sru/enrollment-activity/${encodeURIComponent(calendarChildId)}`, { method: 'DELETE' });
+        if (!response.ok) throw new Error(await enrollmentError(response, 'Could not remove the enrollment window'));
+        return { ok: true, data: await response.json() };
+    } catch (error) {
+        return { ok: false, error: error.message };
+    }
+};

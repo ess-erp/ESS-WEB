@@ -8,7 +8,11 @@ import {
     fetchExaminationSchedulerData,
     fetchExamSchedTemplateData,
     fetchInsertExamScheduleData,
+    fetchExamSlotAvailability,
 } from "../../states/AdmissionState/Action";
+
+const toDateInput = (d) => (d ? new Date(d).toISOString().split("T")[0] : "");
+const showDate = (d) => (d ? new Date(d).toLocaleDateString("en-PH", { month: "short", day: "numeric", year: "numeric" }) : "");
 
 const ExamSchedulerComponent = ({ appId, levelId }) => {
     const [user, setUser] = useState(() => {
@@ -64,6 +68,22 @@ const ExamSchedulerComponent = ({ appId, levelId }) => {
         }
     }, [examSchedData]);
 
+    // Slots are counted per exam day: NoOfSlot of the schedule is the capacity of each date in its range
+    const [slots, setSlots] = useState(null);       // { NoOfSlot, Taken, Available, BookedDays, StartDate, EndDate }
+    const [slotError, setSlotError] = useState("");
+    const schedId = selectedExam?.SchedId || 0;
+    useEffect(() => {
+        if (!schedId) { setSlots(null); return; }
+        let alive = true;
+        setSlotError("");
+        fetchExamSlotAvailability(schedId, formData.examDate, appId).then((res) => {
+            if (!alive) return;
+            if (res.ok) setSlots(res.data); else { setSlots(null); setSlotError(res.error); }
+        });
+        return () => { alive = false; };
+    }, [schedId, formData.examDate, appId, insertExamScheduleState.data]);
+    const noSlotsLeft = !!(slots && formData.examDate && slots.NoOfSlot > 0 && slots.Available <= 0);
+
     const handleChange = (e) => {
         const { name, value } = e.target;
         setFormData((prev) => ({ ...prev, [name]: value }));
@@ -98,10 +118,9 @@ const ExamSchedulerComponent = ({ appId, levelId }) => {
         // console.log(selectedExam);
         // console.log(form);
         const res = await dispatch(fetchInsertExamScheduleData(form));
-        if(res.ok){
-            if(isSuccessModalOpen == false) {
-                setTimeout(() => window.location.reload(), 3000);
-            }
+        if (res.ok) {
+            setIsEditable(false);
+            dispatch(fetchExaminationSchedulerData(appId));
         }
     };
 
@@ -176,8 +195,36 @@ const ExamSchedulerComponent = ({ appId, levelId }) => {
                             <strong>Exam End Time:</strong> {selectedExam?.EndTime || ""}
                         </li>
                         <li>
-                            <strong>Number of slot:</strong> {selectedExam?.NoOfSlot || ""}
+                            <strong>Slots per day:</strong> {slots ? slots.NoOfSlot : (selectedExam?.NoOfSlot || "")}
                         </li>
+                        <li>
+                            <strong>Slots on {formData.examDate ? showDate(formData.examDate) : "the exam date"}:</strong>{" "}
+                            {slots && formData.examDate
+                                ? <span className={slots.Available > 0 ? "text-green-700 font-semibold" : "text-red-600 font-semibold"}>
+                                    {slots.Available} of {slots.NoOfSlot} available ({slots.Taken} taken)
+                                  </span>
+                                : <span className="text-gray-500">choose a date</span>}
+                        </li>
+                        {slotError && <li className="text-red-600">{slotError}</li>}
+                        {slots?.BookedDays?.length > 0 && (
+                            <li>
+                                <strong>Days with applicants:</strong>
+                                <div className="mt-1 max-h-32 overflow-y-auto rounded border border-yellow-200 bg-white">
+                                    <table className="w-full text-xs">
+                                        <thead className="bg-yellow-100 text-left"><tr><th className="px-2 py-1">Date</th><th className="px-2 py-1">Taken</th><th className="px-2 py-1">Available</th></tr></thead>
+                                        <tbody>
+                                            {slots.BookedDays.map((d) => (
+                                                <tr key={d.Date} className="border-t border-yellow-100">
+                                                    <td className="px-2 py-1">{showDate(d.Date)}</td>
+                                                    <td className="px-2 py-1">{d.Taken}</td>
+                                                    <td className={`px-2 py-1 ${d.Available > 0 ? "" : "text-red-600 font-semibold"}`}>{d.Available}</td>
+                                                </tr>
+                                            ))}
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </li>
+                        )}
                     </ul>
                 </div>
 
@@ -229,6 +276,8 @@ const ExamSchedulerComponent = ({ appId, levelId }) => {
                                 name="examDate"
                                 value={formData.examDate}
                                 onChange={handleChange}
+                                min={toDateInput(selectedExam?.StartDate) || undefined}
+                                max={toDateInput(selectedExam?.EndDate) || undefined}
                                 className="w-full border rounded-lg p-2 focus:ring-2 focus:ring-green-500 disabled:bg-gray-100"
                                 required
                                 disabled={isScheduled && !isEditable}
@@ -245,6 +294,7 @@ const ExamSchedulerComponent = ({ appId, levelId }) => {
                                 name="examResultDate"
                                 value={formData.examResultDate}
                                 onChange={handleChange}
+                                min={formData.examDate || undefined}
                                 className="w-full border rounded-lg p-2 focus:ring-2 focus:ring-green-500 disabled:bg-gray-100"
                                 required
                                 disabled={isScheduled && !isEditable}
@@ -252,9 +302,12 @@ const ExamSchedulerComponent = ({ appId, levelId }) => {
                         </div>
 
                         {/* Submit */}
+                        {isEditable && noSlotsLeft && (
+                            <p className="text-sm text-red-600">No slots left on this day. Choose another date or room.</p>
+                        )}
                         {isEditable && (
                             <div className="flex justify-end mt-4">
-                                <GreenBtn label="Save" onClick={handleOpenModal} />
+                                <GreenBtn label="Save" onClick={() => { if (!noSlotsLeft) handleOpenModal(); }} />
                             </div>
                         )}
                     </form>

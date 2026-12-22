@@ -851,6 +851,15 @@ export const linkStudentToParent = (payload) => parentCall('parent-link-student'
 export const unlinkStudentFromParent = (payload) => parentCall('parent-unlink-student', { method: 'POST', body: payload });
 // GET shared/parent-link-logs?parentId=&studentId=
 export const fetchParentLinkLogs = (params) => parentCall('parent-link-logs', { params });
+// Employee accounts linked as parents (the employee's own login gets the ParentId). Unlink archives the parent record as DR.
+// GET shared/parent-linkable-employees?search= -> [{ employeeId, userId, fullName, employeeNumber, email, mobileNo, linkedParentId }]
+export const searchLinkableEmployees = (search) => parentCall('parent-linkable-employees', { params: { search } });
+// POST shared/parent-link-employee { employeeId }
+export const linkEmployeeAsParent = (employeeId) => parentCall('parent-link-employee', { method: 'POST', body: { employeeId } });
+// POST shared/parent-unlink-employee { parentId, remarks }  (staff)
+export const unlinkEmployeeParent = (parentId, remarks) => parentCall('parent-unlink-employee', { method: 'POST', body: { parentId, remarks } });
+// POST shared/my-parent-link/unlink { parentId }  (the signed-in employee, their own account)
+export const unlinkMyParentAccount = (parentId) => parentCall('my-parent-link/unlink', { method: 'POST', body: { parentId } });
 // ── Profile photo (own account). The photo is a data URL ("data:image/jpeg;base64,...") or null. ──
 // After a change, PROFILE_PHOTO_EVENT is fired on window with the new photo, so the sidebar updates at once.
 export const PROFILE_PHOTO_EVENT = 'profile-photo-changed';
@@ -891,6 +900,16 @@ export const CHAT_READ_EVENT = 'chat-read';
 export const CHAT_RESYNC_EVENT = 'chat-resync';
 // detail = { conversationId }: members, name or mute changed (reload the list; I may have been removed)
 export const CHAT_CONVERSATION_EVENT = 'chat-conversation-updated';
+// detail = { conversationId, messageId, reactions: [{ emoji, count, userIds, names }] }: a message's reactions changed
+export const CHAT_REACTION_EVENT = 'chat-reaction';
+// Reactions a message can get (the API accepts the same list)
+export const CHAT_REACTION_EMOJIS = ['👍', '❤️', '😂', '😮', '😢', '🙏'];
+// POST chat/messages/{id}/reactions { emoji } -> { conversationId, messageId, reactions } (same emoji again removes it)
+export const reactToChatMessage = (messageId, emoji) => parentCall(`chat/messages/${messageId}/reactions`, { method: 'POST', body: { emoji } });
+// POST chat/messages/{id}/forward { conversationIds, userIds } -> { conversations: [ChatConversationDto], failed: [{ conversationId, userId, error }] }
+export const CHAT_FORWARD_MAX = 10;
+export const forwardChatMessage = (messageId, conversationIds = [], userIds = []) =>
+    parentCall(`chat/messages/${messageId}/forward`, { method: 'POST', body: { conversationIds, userIds } });
 // GET chat/users?search=&page=&pageSize=  -> { users: [ChatUserDto], hasMore }
 export const searchChatUsers = (search, page = 1, pageSize = 20) => parentCall('chat/users', { params: { search, page, pageSize } });
 // GET chat/conversations -> [ChatConversationDto] newest first
@@ -901,9 +920,9 @@ export const openDirectConversation = (targetUserId) => parentCall('chat/convers
 // GET chat/conversations/{id}/messages?beforeMessageId=&pageSize= -> { messages (oldest first), hasMore, otherLastReadMessageId }
 export const fetchChatMessages = (conversationId, beforeMessageId, pageSize = 30) =>
     parentCall(`chat/conversations/${conversationId}/messages`, { params: { beforeMessageId, pageSize } });
-// POST chat/conversations/{id}/messages { body, clientMessageId } -> ChatMessageDto
-export const sendChatMessage = (conversationId, body, clientMessageId) =>
-    parentCall(`chat/conversations/${conversationId}/messages`, { method: 'POST', body: { body, clientMessageId } });
+// POST chat/conversations/{id}/messages { body, clientMessageId, replyToMessageId } -> ChatMessageDto
+export const sendChatMessage = (conversationId, body, clientMessageId, replyToMessageId = null) =>
+    parentCall(`chat/conversations/${conversationId}/messages`, { method: 'POST', body: { body, clientMessageId, replyToMessageId } });
 // POST chat/conversations/{id}/read { lastMessageId } -> { conversationId, lastReadMessageId, totalUnread }
 export const markChatRead = (conversationId, lastMessageId) =>
     parentCall(`chat/conversations/${conversationId}/read`, { method: 'POST', body: { lastMessageId: lastMessageId ?? null } });
@@ -915,12 +934,13 @@ export const fetchChatPhotos = (userIds) => parentCall('chat/photos', { params: 
 export const CHAT_MAX_FILE_BYTES = 10 * 1024 * 1024;
 export const CHAT_FILE_EXTENSIONS = ['jpg', 'jpeg', 'png', 'gif', 'webp', 'pdf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'txt', 'csv'];
 // POST chat/conversations/{id}/attachments (multipart: file, caption, clientMessageId) -> ChatMessageDto
-export const sendChatAttachment = async (conversationId, file, caption, clientMessageId) => {
+export const sendChatAttachment = async (conversationId, file, caption, clientMessageId, replyToMessageId = null) => {
     try {
         const body = new FormData();
         body.append('file', file, file.name);
         if (caption) body.append('caption', caption);
         if (clientMessageId) body.append('clientMessageId', clientMessageId);
+        if (replyToMessageId) body.append('replyToMessageId', replyToMessageId);
         const response = await fetch(`${baseUrl}/shared/chat/conversations/${conversationId}/attachments`, {
             method: 'POST',
             headers: { Authorization: `Bearer ${getToken()}` }, // the browser sets the multipart boundary

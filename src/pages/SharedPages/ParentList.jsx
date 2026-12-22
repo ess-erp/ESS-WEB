@@ -1,11 +1,11 @@
 import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
-import { AlertTriangle, CheckCircle2, ChevronDown, ChevronRight, History, Link2, Mail, RefreshCw, Search, Unlink, UserPlus, Users, X } from "lucide-react";
+import { AlertTriangle, Briefcase, CheckCircle2, ChevronDown, ChevronRight, History, Link2, Mail, RefreshCw, Search, Unlink, UserPlus, Users, X } from "lucide-react";
 import Breadcrumb from "../../components/SharedComponents/Breadcrumb";
 import ModalComponent from "../../components/ButtonsComponents/ModalComponent";
 import { extractUserRoles } from "../../utils/roleUtils";
 import {
-    createParentByStaff, fetchParentLinkLogs, fetchParentList, linkStudentToParent,
+    createParentByStaff, fetchParentLinkLogs, fetchParentList, linkStudentToParent, linkEmployeeAsParent, searchLinkableEmployees, unlinkEmployeeParent,
     resendParentActivation, searchLinkableStudents, unlinkStudentFromParent,
 } from "../../states/SharedState/Action";
 import { fetchBarangayData, fetchCampusData, fetchCityData, fetchProvinceData } from "../../states/OnlineApplicationState/Action";
@@ -21,12 +21,60 @@ const formatDateTime = (v) => (v ? new Date(v).toLocaleString("en-PH", { year: "
 const STATUS = {
     Y: { label: "Active", cls: "bg-green-100 text-green-700" },
     P: { label: "Pending", cls: "bg-yellow-100 text-yellow-700" },
+    DR: { label: "Archived", cls: "bg-gray-200 text-gray-500" },
+};
+// Employee search for "Link Employee": employees with an active login; already linked ones cannot be picked
+const EmployeePicker = ({ selected, onPick }) => {
+    const [term, setTerm] = useState("");
+    const [rows, setRows] = useState([]);
+    const [busy, setBusy] = useState(false);
+    const [error, setError] = useState("");
+    const run = async () => {
+        if (term.trim().length < 2) { setError("Type at least 2 characters."); return; }
+        setBusy(true);
+        const res = await searchLinkableEmployees(term.trim());
+        if (res.ok) { setRows(res.data || []); setError((res.data || []).length === 0 ? "No employee with a login was found." : ""); } else setError(res.error);
+        setBusy(false);
+    };
+    return (
+        <div>
+            <div className="flex gap-2">
+                <input className={inputCls} placeholder="Employee name, employee no. or email" value={term}
+                    onChange={(e) => setTerm(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); run(); } }} />
+                <button type="button" onClick={run} disabled={busy} className="flex items-center gap-1 px-3 py-2 bg-green-600 text-white text-sm rounded-lg hover:bg-green-700 disabled:opacity-50">
+                    <Search size={14} /> {busy ? "..." : "Find"}
+                </button>
+            </div>
+            {error && <p className="text-xs text-gray-500 mt-1">{error}</p>}
+            {rows.length > 0 && (
+                <div className="mt-2 max-h-56 overflow-y-auto border border-gray-200 rounded-lg divide-y">
+                    {rows.map((e) => {
+                        const linked = !!e.linkedParentId;
+                        const isSelected = selected?.employeeId === e.employeeId;
+                        return (
+                            <div key={e.employeeId} className={`flex items-center justify-between px-3 py-2 text-xs ${isSelected ? "bg-green-50" : ""}`}>
+                                <div>
+                                    <p className="font-semibold text-sm">{e.fullName}</p>
+                                    <p className="text-gray-500">{[e.employeeNumber, e.email, e.mobileNo].filter(Boolean).join(" · ") || "-"}</p>
+                                    {linked && <p className="text-yellow-700">Already linked as a parent</p>}
+                                </div>
+                                <button type="button" disabled={linked} onClick={() => onPick(e)}
+                                    className="px-2 py-1 rounded-lg border border-green-600 text-green-700 hover:bg-green-50 disabled:opacity-40">
+                                    {isSelected ? "Selected" : "Select"}
+                                </button>
+                            </div>
+                        );
+                    })}
+                </div>
+            )}
+        </div>
+    );
 };
 const StatusBadge = ({ status }) => {
     const s = STATUS[status] || { label: "Inactive", cls: "bg-gray-100 text-gray-600" };
     return <span className={`px-2 py-0.5 rounded-full text-xs font-semibold ${s.cls}`}>{s.label}</span>;
 };
-const emptyParent = { fname: "", mname: "", lname: "", email: "", mobileNo: "", provinceCode: "", cityCode: "", brgyCode: "", homeStreet: "", remarks: "" };
+const emptyParent = { fname: "", mname: "", lname: "", email: "", mobileNo: "", provinceCode: "", cityCode: "", brgyCode: "", homeStreet: "", remarks: "", createLogin: true };
 
 // Student search for linking. Shows each student's current parent, so a move is visible before saving.
 const StudentPicker = ({ selected, onAdd, excludeParentId, single }) => {
@@ -118,8 +166,11 @@ const ParentList = () => {
 
     const [form, setForm] = useState(null);            // Add Parent form
     const [formStudents, setFormStudents] = useState([]);
+    const [formError, setFormError] = useState("");   // what is missing / wrong, shown in the Add Parent form
     const [linkFor, setLinkFor] = useState(null);      // { parent, students: [], remarks }
     const [unlinkFor, setUnlinkFor] = useState(null);  // { parent, child, remarks }
+    const [employeeLink, setEmployeeLink] = useState(null);     // Link Employee: { employee }
+    const [employeeUnlink, setEmployeeUnlink] = useState(null); // { parent, remarks }
     const [logs, setLogs] = useState(null);            // { parent, rows, loading }
     const [busy, setBusy] = useState("");
     const [notice, setNotice] = useState(null);        // { type: success | warning, title, message }
@@ -146,22 +197,39 @@ const ParentList = () => {
 
     // ── Add Parent ──
     const openForm = () => {
-        setForm({ ...emptyParent }); setFormStudents([]);
+        setForm({ ...emptyParent }); setFormStudents([]); setFormError("");
         if (provinces.length === 0) dispatch(fetchProvinceData());
     };
     const setField = (k, v) => setForm((f) => ({ ...f, [k]: v }));
     const pickProvince = (code) => { setForm((f) => ({ ...f, provinceCode: code, cityCode: "", brgyCode: "" })); if (code) dispatch(fetchCityData(code)); };
     const pickCity = (code) => { setForm((f) => ({ ...f, cityCode: code, brgyCode: "" })); if (code) dispatch(fetchBarangayData(code)); };
     const formMoves = formStudents.some((s) => s.currentParentName);
-    const formReady = form && form.fname.trim() && form.lname.trim() && form.email.trim() && form.mobileNo.trim() && (!formMoves || form.remarks.trim());
+    // Required fields, checked when Add Parent is clicked (the message says what to fix)
+    const formProblems = () => {
+        if (!form) return [];
+        const missing = [];
+        if (!form.fname.trim()) missing.push("first name");
+        if (!form.lname.trim()) missing.push("last name");
+        if (form.createLogin && !form.email.trim()) missing.push("email (needed for the login)");
+        if (!form.mobileNo.trim()) missing.push("mobile no.");
+        const problems = missing.length ? [`Enter the ${missing.join(", ")}.`] : [];
+        if (form.createLogin && form.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) problems.push("The email is not valid.");
+        if (form.mobileNo.trim() && !/^\+?\d{7,15}$/.test(form.mobileNo.trim().replace(/[\s-]/g, ""))) problems.push("The mobile no. must be digits only, e.g. 09171234567.");
+        if (formMoves && !form.remarks.trim()) problems.push("Enter the reason for moving the student(s) from their current parent.");
+        return problems;
+    };
     const saveForm = async () => {
-        if (!formReady || busy) return;
+        if (busy) return;
+        const problems = formProblems();
+        if (problems.length) { setFormError(problems.join(" ")); return; }
+        setFormError("");
         const province = provinces.find((p) => String(p.province_code) === String(form.provinceCode));
         const city = cities.find((c) => String(c.city_code) === String(form.cityCode));
         const brgy = barangays.find((b) => String(b.brgy_code) === String(form.brgyCode));
         setBusy("create");
         const res = await createParentByStaff({
-            fname: form.fname, mname: form.mname, lname: form.lname, email: form.email, mobileNo: form.mobileNo,
+            fname: form.fname, mname: form.mname, lname: form.lname, email: form.createLogin ? form.email : "", mobileNo: form.mobileNo,
+            createLogin: form.createLogin,
             provinceCode: form.provinceCode, provinceName: province?.province_name || "",
             cityCode: form.cityCode, cityName: city?.city_name || "",
             brgyCode: form.brgyCode, brgyName: brgy?.brgy_name || "",
@@ -169,11 +237,34 @@ const ParentList = () => {
             studentIds: formStudents.map((s) => s.studentId),
         });
         setBusy("");
-        if (!res.ok) { warn("Could not add the parent", res.error); return; }
+        if (!res.ok) { setFormError(res.error || "Could not add the parent."); return; }
         setForm(null);
         load();
-        if (res.data?.emailSent) done("Parent added", res.data.message);
+        if (res.data?.emailSent || res.data?.loginCreated === false) done("Parent added", res.data.message);
         else warn("Parent added, email not sent", res.data?.message || "The account was created but the activation email could not be sent.");
+    };
+
+    // ── Employee account linked as parent ──
+    const saveEmployeeLink = async () => {
+        const employee = employeeLink?.employee;
+        if (!employee || busy) return;
+        setBusy("employee-link");
+        const res = await linkEmployeeAsParent(employee.employeeId);
+        setBusy("");
+        if (!res.ok) { warn("Could not link the employee", res.error); return; }
+        setEmployeeLink(null);
+        load();
+        done("Employee linked as parent", res.data.message);
+    };
+    const saveEmployeeUnlink = async () => {
+        if (!employeeUnlink || busy || !employeeUnlink.remarks.trim()) return;
+        setBusy("employee-unlink");
+        const res = await unlinkEmployeeParent(employeeUnlink.parent.parentId, employeeUnlink.remarks);
+        setBusy("");
+        if (!res.ok) { warn("Could not unlink the employee", res.error); return; }
+        setEmployeeUnlink(null);
+        load();
+        done("Employee unlinked", res.data.message);
     };
 
     // ── Link / unlink / resend / history ──
@@ -240,7 +331,7 @@ const ParentList = () => {
                 <div className="w-36">
                     <label className={labelCls}>Account status</label>
                     <select className={inputCls} value={status} onChange={(e) => { setStatus(e.target.value); setPage(1); }}>
-                        <option value="All">All</option><option value="Active">Active</option><option value="Pending">Pending</option><option value="Inactive">Inactive</option>
+                        <option value="All">All</option><option value="Active">Active</option><option value="Pending">Pending</option><option value="Inactive">Inactive</option><option value="Archived">Archived (DR)</option>
                     </select>
                 </div>
                 <div className="w-44">
@@ -258,6 +349,11 @@ const ParentList = () => {
                 {canManage && (
                     <button onClick={openForm} className="flex items-center gap-2 px-3 py-2 bg-blue-600 text-white text-sm font-semibold rounded-lg hover:bg-blue-700">
                         <UserPlus size={16} /> Add Parent
+                    </button>
+                )}
+                {canManage && (
+                    <button onClick={() => setEmployeeLink({ employee: null })} className="flex items-center gap-2 px-3 py-2 bg-indigo-600 text-white text-sm font-semibold rounded-lg hover:bg-indigo-700">
+                        <Briefcase size={16} /> Link Employee
                     </button>
                 )}
             </div>
@@ -293,12 +389,23 @@ const ParentList = () => {
                                                 </button>
                                             )}
                                         </td>
-                                        <td className="px-3 py-2 font-semibold">{p.fullName || "-"}</td>
+                                        <td className="px-3 py-2 font-semibold">
+                                            {p.fullName || "-"}
+                                            {p.employeeId && (
+                                                <span className="ml-2 inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-semibold bg-indigo-50 text-indigo-700 align-middle" title="Linked employee account">
+                                                    <Briefcase size={10} /> Employee{p.employeeNumber ? ` ${p.employeeNumber}` : ""}
+                                                </span>
+                                            )}
+                                        </td>
                                         <td className="px-3 py-2">{p.email || "-"}</td>
                                         <td className="px-3 py-2">{p.mobileNo || "-"}</td>
                                         <td className="px-3 py-2 max-w-xs">{p.address || "-"}</td>
                                         <td className="px-3 py-2 text-center">{count}</td>
-                                        <td className="px-3 py-2 text-center"><StatusBadge status={p.activeStatus} /></td>
+                                        <td className="px-3 py-2 text-center">
+                                            {p.hasLogin === false
+                                                ? <span className="px-2 py-0.5 rounded-full text-xs font-semibold bg-gray-100 text-gray-600">No login</span>
+                                                : <StatusBadge status={p.activeStatus} />}
+                                        </td>
                                         <td className="px-3 py-2">{formatDate(p.dateCreated)}</td>
                                         {canManage && (
                                             <td className="px-3 py-2">
@@ -312,6 +419,10 @@ const ParentList = () => {
                                                         </button>
                                                     )}
                                                     <button onClick={() => openLogs(p)} title="Link history" className="p-1.5 rounded-lg text-gray-600 hover:bg-gray-100"><History size={16} /></button>
+                                                    {p.employeeId && p.activeStatus !== "DR" && (
+                                                        <button onClick={() => setEmployeeUnlink({ parent: p, remarks: "" })} title="Unlink the employee account (archives the parent record as DR)"
+                                                            className="p-1.5 rounded-lg text-red-600 hover:bg-red-50"><Unlink size={16} /></button>
+                                                    )}
                                                 </div>
                                             </td>
                                         )}
@@ -379,7 +490,19 @@ const ParentList = () => {
                                 <div><label className={labelCls}>First name *</label><input className={inputCls} maxLength={100} value={form.fname} onChange={(e) => setField("fname", e.target.value)} /></div>
                                 <div><label className={labelCls}>Middle name</label><input className={inputCls} maxLength={100} value={form.mname} onChange={(e) => setField("mname", e.target.value)} /></div>
                                 <div><label className={labelCls}>Last name *</label><input className={inputCls} maxLength={100} value={form.lname} onChange={(e) => setField("lname", e.target.value)} /></div>
-                                <div><label className={labelCls}>Email * (login)</label><input type="email" className={inputCls} maxLength={200} value={form.email} onChange={(e) => setField("email", e.target.value)} /></div>
+                                <div className="md:col-span-3">
+                                    <label className="flex items-start gap-2 text-sm text-gray-700 cursor-pointer">
+                                        <input type="checkbox" className="mt-0.5 h-4 w-4 accent-green-600" checked={form.createLogin}
+                                            onChange={(e) => setField("createLogin", e.target.checked)} />
+                                        <span>
+                                            <span className="font-semibold">Create login credentials for this parent</span>
+                                            <span className="block text-xs text-gray-500">The parent gets an activation email with a temporary password. Leave it unchecked to add the parent record only.</span>
+                                        </span>
+                                    </label>
+                                </div>
+                                {form.createLogin && (
+                                    <div><label className={labelCls}>Email * (login)</label><input type="email" className={inputCls} maxLength={200} value={form.email} onChange={(e) => setField("email", e.target.value)} /></div>
+                                )}
                                 <div><label className={labelCls}>Mobile no. *</label><input className={inputCls} maxLength={20} placeholder="09171234567" value={form.mobileNo} onChange={(e) => setField("mobileNo", e.target.value)} /></div>
                             </div>
                             <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
@@ -417,12 +540,60 @@ const ParentList = () => {
                                     <input className={inputCls} maxLength={500} value={form.remarks} onChange={(e) => setField("remarks", e.target.value)} />
                                 </div>
                             )}
-                            <p className="text-xs text-gray-500">The account starts as Pending. The parent receives an email with the activation link and a temporary password, and sets their own password at first login.</p>
+                            {formError && (
+                                <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{formError}</p>
+                            )}
+                            <p className="text-xs text-gray-500">
+                                {form.createLogin
+                                    ? "The account starts as Pending. The parent receives an email with the activation link and a temporary password, and sets their own password at first login."
+                                    : "The parent is added without a login. They cannot sign in to the Parent Portal until a login is created."}
+                            </p>
                         </div>
                     }
                     buttons={[
                         { label: "Cancel", type: "red", disabled: !!busy, onClick: () => setForm(null) },
-                        { label: busy === "create" ? "Saving..." : "Add Parent", type: "green", disabled: !!busy || !formReady, closeOnClick: false, onClick: saveForm },
+                        { label: busy === "create" ? "Saving..." : "Add Parent", type: "green", disabled: !!busy, closeOnClick: false, onClick: saveForm },
+                    ]}
+                />
+            )}
+
+            {employeeLink && (
+                <ModalComponent
+                    isOpen onClose={() => { if (!busy) setEmployeeLink(null); }} size="w-full max-w-2xl" title="Link an employee account as parent"
+                    body={
+                        <div className="space-y-3 text-left">
+                            <EmployeePicker selected={employeeLink.employee} onPick={(e) => setEmployeeLink({ employee: e })} />
+                            {employeeLink.employee && (
+                                <p className="rounded-lg border border-green-200 bg-green-50 px-3 py-2 text-sm">
+                                    <span className="font-semibold">{employeeLink.employee.fullName}</span> will be added as a parent with the name, mobile no. and address
+                                    from their employee record. Their own login gets the Parent Portal; they see it after signing out and in again.
+                                </p>
+                            )}
+                        </div>
+                    }
+                    buttons={[
+                        { label: "Cancel", type: "red", onClick: () => setEmployeeLink(null) },
+                        { label: busy === "employee-link" ? "Linking..." : "Link Employee", type: "green", closeOnClick: false, onClick: saveEmployeeLink },
+                    ]}
+                />
+            )}
+
+            {employeeUnlink && (
+                <ModalComponent
+                    isOpen onClose={() => { if (!busy) setEmployeeUnlink(null); }} size="w-full max-w-lg" title={`Unlink ${employeeUnlink.parent.fullName}`}
+                    body={
+                        <div className="space-y-3 text-left text-sm">
+                            <p>The employee's login loses the Parent Portal. The parent record is archived as <strong>DR</strong> (not deleted)
+                                {employeeUnlink.parent.children?.length ? `, with its ${employeeUnlink.parent.children.length} linked student(s)` : ""}. Linking the employee again reopens it.</p>
+                            <div>
+                                <label className={labelCls}>Reason *</label>
+                                <input className={inputCls} maxLength={500} value={employeeUnlink.remarks} onChange={(e) => setEmployeeUnlink((u) => ({ ...u, remarks: e.target.value }))} />
+                            </div>
+                        </div>
+                    }
+                    buttons={[
+                        { label: "Cancel", type: "red", onClick: () => setEmployeeUnlink(null) },
+                        { label: busy === "employee-unlink" ? "Unlinking..." : "Unlink", type: "green", closeOnClick: false, onClick: saveEmployeeUnlink },
                     ]}
                 />
             )}

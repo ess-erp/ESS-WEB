@@ -40,6 +40,9 @@ const SETTING_LABELS = {
     UNDEPOSITED_FUNDS: "Cash on Hand / Undeposited Funds",
     AP_TRADE_PAYABLE: "Accounts Payable - Trade (direct bills)",
     AP_EWT_PAYABLE: "Expanded Withholding Tax (EWT) Payable",
+    ONLINE_PAYMENT_CLEARING: "Online Payment Clearing (debit of parent online payments)",
+    MISC_FEE_REVENUE: "Miscellaneous Fee Revenue (credit of miscellaneous fees)",
+    ONLINE_CONVENIENCE_FEE: "Online Convenience Fee (credit, when a convenience fee is charged)",
 };
 
 const inputCls = "w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-transparent";

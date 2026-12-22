@@ -946,7 +946,25 @@ const AppRoutes = () => (
             </ProtectedRoutes>
           }
         />
+        {/* Enrollment window only (School Calendar "Enrollment" activity): Finance and Finance Head */}
         <Route
+          path="/finance/enrollment-window"
+          element={
+            <ProtectedRoutes allowedRoles={[4, 20]}>
+              <SruSchoolCalendar enrollmentOnly documentTitle="Enrollment Window | Finance"
+                breadcrumbItems={[{ label: "Dashboard", href: "/finance/dashboard" }, { label: "Enrollment Window", href: "/finance/enrollment-window" }]} />
+            </ProtectedRoutes>
+          }
+        />
+        <Route
+          path="/finance-head/enrollment-window"
+          element={
+            <ProtectedRoutes allowedRoles={[ROLE_IDS.FINANCE_HEAD, 20]}>
+              <SruSchoolCalendar enrollmentOnly documentTitle="Enrollment Window | Finance Head"
+                breadcrumbItems={[{ label: "Dashboard", href: "/finance-head/dashboard" }, { label: "Enrollment Window", href: "/finance-head/enrollment-window" }]} />
+            </ProtectedRoutes>
+          }
+        />        <Route
           path="/accounting/school-calendar"
           element={
             <ProtectedRoutes allowedRoles={[18, 20, 21]}>

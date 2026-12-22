@@ -498,7 +498,10 @@ export const fetchInsertGpaTableData = (formData) => async (dispatch) => {
             },
             body: JSON.stringify(formData)
         });
-
+        if (!response.ok) {
+            const text = await response.text().catch(() => '');
+            throw new Error(text || `Could not save the grades (status ${response.status}).`);
+        }
         const res = await response.json();
         console.log(res);
 
@@ -523,7 +526,7 @@ export const fetchExaminationSchedulerData = (appId) => async (dispatch) => {
         const token = getToken();
         const url = `${baseUrl}/admission/get-exam-schedule?appId=${appId}`;
         const response = await fetch(url, {
-            method: 'POST',
+            method: 'GET',
             headers: {
                 'Content-Type': 'application/json',
                 'Authorization': `Bearer ${token}`
@@ -554,7 +557,7 @@ export const fetchExamSchedTemplateData = (levelId) => async (dispatch) => {
         const token = getToken();
         const url = `${baseUrl}/admission/get-exam-schedule-template?levelId=${levelId}`;
         const response = await fetch(url, {
-            method: 'POST',
+            method: 'GET',
             headers: {
                 'Content-Type': 'application/json',
                 'Authorization': `Bearer ${token}`
@@ -625,7 +628,13 @@ export const fetchInsertExamScheduleData = (formData) => async (dispatch) => {
             },
             body: JSON.stringify(formData),
         });
-
+        if (!response.ok) {
+            // The API answers { message } (e.g. no slots left on that day) or plain text
+            const text = await response.text().catch(() => '');
+            let message = text;
+            try { message = JSON.parse(text).message || text; } catch { /* plain text */ }
+            throw new Error(message || `Could not save the exam schedule (status ${response.status}).`);
+        }
         const res = await response.json();
         console.log(res);
         dispatch(fetchInsertExamScheduleSuccess(res));
@@ -1114,6 +1123,24 @@ export const fetchExportEnrollmentData = (startDate, endDate, tableType, search,
     catch (error) {
         console.error('Export error:', error);
         dispatch(fetchExportEnrollmentFailure(error.message));
+        return { ok: false, error: error.message };
+    }
+};
+
+// GET /admission/exam-slot-availability?schedId=&date=yyyy-MM-dd&appId=
+// Slots of a schedule on one exam day (NoOfSlot per day) and the days that already have applicants. -> { ok, data, error }
+export const fetchExamSlotAvailability = async (schedId, date, appId) => {
+    try {
+        const token = getToken();
+        const params = new URLSearchParams({ schedId, appId: appId || 0 });
+        if (date) params.append('date', date);
+        const response = await fetch(`${baseUrl}/admission/exam-slot-availability?${params}`, {
+            method: 'GET',
+            headers: { 'Authorization': `Bearer ${token}` },
+        });
+        if (!response.ok) throw new Error(`Could not load the slots (status ${response.status}).`);
+        return { ok: true, data: await response.json() };
+    } catch (error) {
         return { ok: false, error: error.message };
     }
 };

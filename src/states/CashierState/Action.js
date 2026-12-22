@@ -464,3 +464,24 @@ export const fetchCancelTransactionData = (transId) => async (dispatch) => {
         return { ok: false, error };
     }
 };
+
+// GET /cashier/assessment-due?studentId=&tuitionChildId=&numInstallments=
+// The Assessment Plan total computed on the server (first N installments + miscellaneous fees).
+// The API rejects any other Assessment Plan amount, so the screen shows these numbers. -> { ok, data, error }
+export const fetchCashierAssessmentDue = async (studentId, tuitionChildId, numInstallments = 1) => {
+    try {
+        const token = getToken();
+        const params = new URLSearchParams({ studentId, tuitionChildId, numInstallments });
+        const response = await fetch(`${baseUrl}/cashier/assessment-due?${params}`, {
+            method: 'GET',
+            headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+        });
+        if (!response.ok) {
+            const text = await response.text().catch(() => "");
+            return { ok: false, error: text || `Could not compute the total (${response.status}).` };
+        }
+        return { ok: true, data: await response.json() };
+    } catch (error) {
+        return { ok: false, error: error.message };
+    }
+};

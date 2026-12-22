@@ -5,7 +5,7 @@ import {
     fetchNotificationListData,
     fetchUpdateNotificationStatusData,
 } from "../../states/NotificationState/Action";
-import { getNotificationRoute, isUnreadStatus, notificationReferenceId, READ_STATUS } from "../../GlobalFunction/notificationTypes";
+import { getNotificationRoute, isUnreadStatus, notificationReceiverRole, notificationReferenceId, READ_STATUS } from "../../GlobalFunction/notificationTypes";
 
 // userRoles: the user's role IDs (primary first), used to pick the page a notification opens
 const NotificationPanel = ({ userId, userRoles }) => {
@@ -72,7 +72,7 @@ const NotificationPanel = ({ userId, userRoles }) => {
 
         // Registered types (notificationTypes.js): the page of any of the user's roles, opening the record
         // (ReferenceId; SenderId for the old application types) when the notification has one
-        const route = getNotificationRoute(typeOfNotification, userRoles, notificationReferenceId(data));
+        const route = getNotificationRoute(typeOfNotification, userRoles, notificationReferenceId(data), notificationReceiverRole(data));
         if (route) navigate(route);
     };
 

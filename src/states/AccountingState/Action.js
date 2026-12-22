@@ -1452,3 +1452,19 @@ export const fetchCheckVoucher = (cvId) => async () => bankReconCall(`check-vouc
 export const fetchSaveCheckVoucher = (body) => async () => bankReconCall('save-check-voucher', 'POST', body);
 // action: submit | return | approve | release | cancel | void
 export const fetchCheckVoucherAction = (action, cvId, body = {}) => async () => bankReconCall(`${action}-check-voucher/${cvId}`, 'POST', body);
+
+// GET /accounting/school-years -> [{ CalendarId, SchoolYear, IsActive }] from the School Calendar, newest first
+export const fetchAccountingSchoolYears = async () => {
+    try {
+        const token = getToken();
+        const response = await fetch(`${baseUrl}/accounting/school-years`, {
+            method: 'GET',
+            headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+        });
+        if (!response.ok) throw new Error(`Could not load the school years (status ${response.status}).`);
+        const data = await response.json();
+        return { ok: true, data: Array.isArray(data) ? data : [] };
+    } catch (error) {
+        return { ok: false, error: error.message, data: [] };
+    }
+};

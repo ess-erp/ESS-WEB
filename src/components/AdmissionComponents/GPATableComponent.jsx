@@ -149,41 +149,33 @@ const GPATableComponent = ({divId, appId }) => {
     };
 
     const [isSuccessModalOpen, setIsSuccessModalOpen] = useState(false);
+    const [saveError, setSaveError] = useState("");
 
     const handleSubmit = async () => {
         const gpaPayload = buildPayload();
         if (gpaPayload.length === 0) {
-            alert("No grades were edited.");
+            setIsModalOpen(false);
+            setSaveError("No grades were edited. Click the pencil on a subject, enter the grade, then Submit.");
             return;
         };
-        let status = "";
-        console.log(table);
-        if(table[0].SubjId != null){
-            status = "edit";
-        }
-        else{
-            status = "new";
-        }
-
-        let payload = {
-            GpaTempId: table[0].GpaTempId,
+        // "edit" once the applicant has a saved GPA (GpaId on the rows); the API adds grades not saved yet
+        const status = table.some((r) => r.GpaId) ? "edit" : "new";
+        const payload = {
+            GpaTempId: table[0]?.GenSubId || null,   // the GPA template (CfwGeneralSubjectMasterTable)
             AppId: appId,
             Status: status,
             GpaChildDtos: gpaPayload,
         };
-        console.log("FINAL PAYLOAD:", payload);
         const result = await dispatch(fetchInsertGpaTableData(payload));
+        setIsModalOpen(false);
         if (result.ok) {
-            setIsModalOpen(false);
+            setEditingRowId(null);
+            setEditedGrades({});
             setIsSuccessModalOpen(true);
-            if(isSuccessModalOpen == false){
-                 setTimeout(() => window.location.reload(), 3000);
-            }
-            // setEditingRowId(null);
-            // setEditedGrades({});
+            fetchTemplates(divId, appId, page, pageSize, search);
         }
-        else{
-            alert("There is an error occured. Please contact the administrator.");
+        else {
+            setSaveError(result.error?.message || "The grades could not be saved. Please try again.");
         }
     };
 
@@ -245,6 +237,13 @@ const GPATableComponent = ({divId, appId }) => {
                         type: "red"
                     },
                 ]}
+            />
+            <ModalComponent
+                isOpen={!!saveError}
+                onClose={() => setSaveError("")}
+                title={<span className="font-bold text-lg text-red-700">Grades not saved</span>}
+                body={saveError}
+                buttons={[{ label: "OK", type: "red", onClick: () => setSaveError("") }]}
             />
             <ModalComponent
                 isOpen={isSuccessModalOpen}

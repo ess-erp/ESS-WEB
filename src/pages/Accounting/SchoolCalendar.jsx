@@ -4,6 +4,7 @@ import SchoolCalendar from "../SRU/SchoolCalendar";
 const AccountingSchoolCalendar = () => (
     <SchoolCalendar
         documentTitle="School Calendar | Accounting"
+        showEnrollment
         breadcrumbItems={[
             { label: "Dashboard", href: "/accounting/dashboard" },
             { label: "School Calendar", href: "/accounting/school-calendar" },

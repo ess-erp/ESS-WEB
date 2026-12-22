@@ -38,7 +38,7 @@ import {
 } from "../states/NotificationState/Action";
 import { updateEnrollmentCountRealtime } from "../states/AdmissionState/Action";
 import { updateCfwEnrollmentCountRealtime } from "../states/CfwState/Action";
-import { NOTIFICATION_TYPES, getNotificationRoute, notificationReferenceId } from "./notificationTypes";
+import { NOTIFICATION_TYPES, getNotificationRoute, notificationReceiverRole, notificationReferenceId } from "./notificationTypes";
 import { extractUserRoles } from "../utils/roleUtils";
 // The signed-in user's roles, primary first (notifications open the page of any role the user has)
 const currentUserRoles = (primaryRole) => {
@@ -46,7 +46,7 @@ const currentUserRoles = (primaryRole) => {
     try { user = JSON.parse(localStorage.getItem("userData") || "null"); } catch { user = null; }
     return [primaryRole, ...extractUserRoles(user)].filter((r) => r != null);
 };
-import { CHAT_CONVERSATION_EVENT, CHAT_MESSAGE_EVENT, CHAT_READ_EVENT, CHAT_RESYNC_EVENT } from "../states/SharedState/Action";
+import { CHAT_CONVERSATION_EVENT, CHAT_MESSAGE_EVENT, CHAT_REACTION_EVENT, CHAT_READ_EVENT, CHAT_RESYNC_EVENT } from "../states/SharedState/Action";
 
 let connection = null;
 // Dev hot reload: stop the old connection, otherwise its old handlers keep showing old-style pop-ups
@@ -152,6 +152,9 @@ const SignalRListener = ({ userId, userRole }) => {
             connection.on("ChatConversationUpdated", (info) => {
                 window.dispatchEvent(new CustomEvent(CHAT_CONVERSATION_EVENT, { detail: info }));
             });
+            connection.on("ChatReaction", (reaction) => {
+                window.dispatchEvent(new CustomEvent(CHAT_REACTION_EVENT, { detail: reaction }));
+            });
             connection.onreconnected(() => window.dispatchEvent(new CustomEvent(CHAT_RESYNC_EVENT)));
 
             // ========== ROLE-BASED EVENT SUBSCRIPTIONS ==========
@@ -171,7 +174,7 @@ const SignalRListener = ({ userId, userRole }) => {
                     // record (ReferenceId) when there is one. ...data keeps TypeOfNotification + NotificationId so the
                     // toast can mark it read. Unregistered types: a plain toast.
                     if (NOTIFICATION_TYPES[notificationType]) {
-                        const route = getNotificationRoute(notificationType, currentUserRoles(userRole), notificationReferenceId(data));
+                        const route = getNotificationRoute(notificationType, currentUserRoles(userRole), notificationReferenceId(data), notificationReceiverRole(data));
                         dispatch(showToast({
                             ...data,
                             title: data.Title || data.title,

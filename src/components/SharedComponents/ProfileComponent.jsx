@@ -3,7 +3,7 @@ import { useDispatch, useSelector } from "react-redux";
 import { Mail, Phone, MapPin, Briefcase, Camera, Shield, Calendar, Eye, EyeOff, AlertCircle, Users, GraduationCap, CheckCircle2, AlertTriangle } from "lucide-react";
 import ModalComponent from "../ButtonsComponents/ModalComponent";
 import {
-    fetchAccountDetails, changePassword, uploadMyProfilePhoto, deleteMyProfilePhoto, PROFILE_PHOTO_EVENT,
+    fetchAccountDetails, changePassword, uploadMyProfilePhoto, deleteMyProfilePhoto, PROFILE_PHOTO_EVENT, unlinkMyParentAccount,
 } from "../../states/SharedState/Action";
 
 const PHOTO_SIZE = 256;                          // saved photo: 256 x 256 JPEG
@@ -83,6 +83,7 @@ const buildProfile = (api, stored) => {
         accountType: pick(api, "accountType", "AccountType") ?? "None",
         address: pick(api, "address", "Address") ?? NOT_SET,
         children: pick(api, "children", "Children") || [],
+        linkedParentId: pick(api, "linkedParentId", "LinkedParentId") ?? null,   // employee linked as a parent
         student: pick(api, "student", "Student") || null,
         memberSince: formatMonthYear(pick(api, "dateCreated", "DateCreated")),
     };
@@ -231,6 +232,22 @@ const ProfileComponent = () => {
     };
     const isParent = profile.accountType === "Parent";
     const isStudent = profile.accountType === "Student";
+    const isLinkedParent = profile.accountType === "Employee" && !!profile.linkedParentId;
+    // The employee unlinks their own account from the parent record (archived as DR, nothing deleted)
+    const [unlinkOpen, setUnlinkOpen] = useState(false);
+    const [unlinkBusy, setUnlinkBusy] = useState(false);
+    const [unlinkResult, setUnlinkResult] = useState(null);   // { ok, message }
+    const handleUnlinkParent = async () => {
+        if (unlinkBusy) return;
+        setUnlinkBusy(true);
+        const res = await unlinkMyParentAccount(profile.linkedParentId);
+        setUnlinkBusy(false);
+        setUnlinkOpen(false);
+        setUnlinkResult(res.ok
+            ? { ok: true, message: `${res.data?.message || "Your account was unlinked."} Sign out and in again to update your menu.` }
+            : { ok: false, message: res.error || "Could not unlink your account." });
+        if (res.ok) loadAccount();
+    };
     const student = profile.student || {};
     // Header subtitle: department for employees, level and section for students, nothing for parents
     const subtitle = isStudent
@@ -432,9 +449,20 @@ const ProfileComponent = () => {
                         <p className="text-xs text-gray-500 mt-5">To correct any of these details, please contact the Student Records Unit (SRU).</p>
                     </div>
                 )}
-                {isParent && (
+                {(isParent || isLinkedParent) && (
                     <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-6">
-                        <h3 className="text-lg font-semibold text-gray-900 mb-5 flex items-center gap-2"><Users className="w-5 h-5 text-green-600" /> My Children</h3>
+                        <div className="flex items-center justify-between gap-3 mb-5">
+                            <h3 className="text-lg font-semibold text-gray-900 flex items-center gap-2"><Users className="w-5 h-5 text-green-600" /> My Children</h3>
+                            {isLinkedParent && (
+                                <button type="button" onClick={() => setUnlinkOpen(true)}
+                                    className="text-xs font-semibold text-red-600 border border-red-200 rounded-lg px-3 py-1.5 hover:bg-red-50">
+                                    Unlink parent account
+                                </button>
+                            )}
+                        </div>
+                        {isLinkedParent && (
+                            <p className="text-xs text-gray-500 -mt-3 mb-4">Your employee account is also linked as a parent account.</p>
+                        )}
                         {profile.children.length === 0 ? (
                             <p className="text-sm text-gray-500">No student is linked to your account yet. Please contact the Student Records Unit (SRU) or Admissions.</p>
                         ) : (
@@ -553,6 +581,25 @@ const ProfileComponent = () => {
                 onClose={() => setResultModal({ isOpen: false, message: "" })}
                 title={<span className="text-green-700">Password Changed</span>}
                 body={resultModal.message}
+                buttons={[{ label: "OK", type: "green" }]}
+            />
+
+            {/* Unlink the employee's parent account */}
+            <ModalComponent
+                isOpen={unlinkOpen}
+                onClose={() => !unlinkBusy && setUnlinkOpen(false)}
+                title="Unlink Parent Account"
+                body="Your login will no longer have the Parent Portal. The parent record is archived (DR), not deleted, and your children stay on it. Ask the SRU or Admissions to link you again if needed."
+                buttons={[
+                    { label: "Cancel", type: "red", onClick: () => setUnlinkOpen(false) },
+                    { label: unlinkBusy ? "Unlinking..." : "Unlink", type: "green", closeOnClick: false, onClick: handleUnlinkParent },
+                ]}
+            />
+            <ModalComponent
+                isOpen={!!unlinkResult}
+                onClose={() => setUnlinkResult(null)}
+                title={unlinkResult?.ok ? "Account Unlinked" : "Could Not Unlink"}
+                body={unlinkResult?.message || ""}
                 buttons={[{ label: "OK", type: "green" }]}
             />
 

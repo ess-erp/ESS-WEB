@@ -1,8 +1,9 @@
-﻿import { useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import Breadcrumb from "../../components/SharedComponents/Breadcrumb";
 import ListOfStudentDataTable from "../../components/ParentPortalComponents/ListOfStudentDataTable";
 import EnrolledStudentDataTable from "../../components/ParentPortalComponents/EnrolledStudentDataTable";
 import { FaClock, FaCheckCircle } from "react-icons/fa";
+import { fetchStudentListCounts } from "../../states/ParentState/Action";
 
 const ListOfStudent = () => {
 
@@ -22,6 +23,15 @@ const ListOfStudent = () => {
   ];
 
   const [entryType, setEntryType] = useState("pending");
+  // Pending = status P or starting with O; Enrolled = Y (active school year)
+  const [counts, setCounts] = useState({ pending: null, enrolled: null });
+  useEffect(() => {
+    let alive = true;
+    fetchStudentListCounts().then((res) => {
+      if (alive && res.ok) setCounts({ pending: res.pending, enrolled: res.enrolled });
+    });
+    return () => { alive = false; };
+  }, []);
 
   const statuses = [
     {
@@ -67,13 +77,13 @@ const ListOfStudent = () => {
                 <button
                   key={status.label}
                   onClick={() => setEntryType(status.action)}
-                  className={`flex items-center justify-center gap-3 w-48 h-20 rounded-lg shadow-sm ${status.bg} ${status.hover}`}
+                  className={`flex items-center justify-center gap-3 w-48 h-20 rounded-lg shadow-sm ${status.bg} ${status.hover} ${entryType === status.action ? "ring-2 ring-offset-1 ring-green-500" : ""}`}
                 >
                   <div>{status.icon}</div>
 
                   <div className="text-left">
                     <p className="text-sm font-medium">{status.label}</p>
-                    <p className="text-lg font-bold">--</p>
+                    <p className="text-lg font-bold">{counts[status.action] ?? "--"}</p>
                   </div>
                 </button>
               ))}

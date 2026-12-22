@@ -519,6 +519,10 @@ import {
 
 const readError = async (response) => {
     const text = await response.text();
+    try {
+        const json = JSON.parse(text);
+        if (json && typeof json.message === 'string') return json.message;
+    } catch { /* plain text */ }
     return text || `Request failed (${response.status})`;
 };
 
@@ -536,10 +540,9 @@ export const fetchPaymentStudentsData = (userId) => async (dispatch) => {
             const res = await response.json();
             return Array.isArray(res.data) ? res.data : [];
         };
-        const [pending, enrolled] = await Promise.all([load('pending'), load('enrolled')]);
-        const byId = new Map();
-        [...enrolled, ...pending].forEach((s) => { if (!byId.has(s.StudentId)) byId.set(s.StudentId, s); });
-        const data = [...byId.values()];
+        // Every child of the signed-in parent (pending, enrolled, and Old students who have no application for
+        // the new school year yet: opening Online Payment during enrollment creates it)
+        const data = await load('all');
         dispatch({ type: FETCH_PAYMENT_STUDENTS_SUCCESS, payload: data });
         return { ok: true, data };
     } catch (error) {
@@ -567,12 +570,14 @@ export const fetchPayableItemsData = (studentId) => async (dispatch) => {
     }
 };
 
-// POST /parent/cart-checkout  body: { StudentId, Items: [{ ItemKey, Quantity, Amount }] }
+// POST /payments/create-checkout  body: { StudentId, Items: [{ ItemKey, Quantity, Amount }] }
+// Quantity of an Assessment Plan = installments to pay. The server recomputes every amount.
+// -> { RequestId, Status (PAID in test mode, PENDING when the parent must finish on the gateway), RedirectUrl, TotalAmount, Lines, Message }
 export const fetchCartCheckoutData = (payload) => async (dispatch) => {
     dispatch({ type: FETCH_CART_CHECKOUT_REQUEST });
     try {
         const token = getToken();
-        const response = await fetch(`${baseUrl}/parent/cart-checkout`, {
+        const response = await fetch(`${baseUrl}/payments/create-checkout`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
             body: JSON.stringify(payload),
@@ -627,6 +632,26 @@ export const fetchChildArcPdf = async ({ studentId, calendarId, term, download =
         const disposition = response.headers.get('Content-Disposition') || '';
         const match = disposition.match(/filename\*?=(?:UTF-8'')?"?([^";]+)"?/i);
         return { ok: true, blob, fileName: match ? decodeURIComponent(match[1]) : `ARC-${studentId}-${term}.pdf` };
+    } catch (error) {
+        return { ok: false, error: error.message };
+    }
+};
+
+// Number of the signed-in parent's pending and enrolled children (List of Student cards). -> { ok, pending, enrolled }
+export const fetchStudentListCounts = async () => {
+    try {
+        const token = getToken();
+        const count = async (type) => {
+            const response = await fetch(`${baseUrl}/parent/list-of-studenttable?type=${type}&page=1&pageSize=1&search=`, {
+                method: 'GET',
+                headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+            });
+            if (!response.ok) throw new Error(await readError(response));
+            const res = await response.json();
+            return Number(res.totalRecords || 0);
+        };
+        const [pending, enrolled] = await Promise.all([count('pending'), count('enrolled')]);
+        return { ok: true, pending, enrolled };
     } catch (error) {
         return { ok: false, error: error.message };
     }

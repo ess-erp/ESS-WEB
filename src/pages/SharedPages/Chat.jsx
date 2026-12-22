@@ -2,13 +2,13 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "rea
 import { useLocation, useNavigate } from "react-router-dom";
 import {
     ArrowLeft, Bell, BellOff, Check, CheckCheck, Crown, Download, FileText, Image as ImageIcon, Info, Loader2, LogOut,
-    MessageSquarePlus, MessagesSquare, Paperclip, Pencil, RotateCcw, Search, Send, UserMinus, UserPlus, Users, X,
+    Forward, MessageSquarePlus, MessagesSquare, Paperclip, Pencil, Reply, RotateCcw, Search, Send, SmilePlus, UserMinus, UserPlus, Users, X,
 } from "lucide-react";
 import Breadcrumb from "../../components/SharedComponents/Breadcrumb";
 import ModalComponent from "../../components/ButtonsComponents/ModalComponent";
 import { toTitleCase } from "../../GlobalFunction/TextFormat";
 import {
-    CHAT_CONVERSATION_EVENT, CHAT_FILE_EXTENSIONS, CHAT_MAX_FILE_BYTES, CHAT_MESSAGE_EVENT, CHAT_READ_EVENT, CHAT_RESYNC_EVENT,
+    CHAT_CONVERSATION_EVENT, CHAT_FILE_EXTENSIONS, CHAT_MAX_FILE_BYTES, CHAT_MESSAGE_EVENT, CHAT_REACTION_EMOJIS, CHAT_REACTION_EVENT, CHAT_READ_EVENT, CHAT_RESYNC_EVENT, reactToChatMessage, CHAT_FORWARD_MAX, forwardChatMessage,
     addChatGroupMembers, createChatGroup, fetchChatConversations, fetchChatMembers, fetchChatMessages, fetchChatPhotos,
     leaveChatGroup, markChatRead, openDirectConversation, removeChatGroupMember, renameChatGroup, searchChatUsers,
     sendChatAttachment, sendChatMessage, setChatGroupAdmin, setChatMute,
@@ -164,6 +164,51 @@ const UserPicker = ({ photos, loadPhotos, multiple, selected, onToggle, onPick, 
     );
 };
 
+// Short text of a message for a reply quote / the "Replying to" bar
+const replySnippet = (r) => {
+    if (!r) return "";
+    if (pick(r, "deleted", "Deleted")) return "Message removed";
+    const type = pick(r, "messageType", "MessageType");
+    const body = pick(r, "body", "Body");
+    if (type === "IMAGE") return body ? `Photo: ${body}` : "Photo";
+    if (type === "FILE") return `File: ${pick(r, "attachmentName", "AttachmentName") || "file"}`;
+    return body || "";
+};
+
+// The message a reply quotes; clicking it scrolls to that message when it is loaded
+const ReplyQuote = ({ reply, mine, myId, onJump }) => {
+    if (!reply) return null;
+    const who = Number(pick(reply, "senderUserId", "SenderUserId")) === myId ? "You" : (toTitleCase(pick(reply, "senderName", "SenderName")) || "Member");
+    return (
+        <button type="button" onClick={() => onJump(pick(reply, "messageId", "MessageId"))}
+            className={`block max-w-full text-left mb-0.5 px-3 py-1.5 rounded-xl border-l-4 text-xs ${mine ? "bg-green-50 border-green-500 text-gray-700" : "bg-gray-100 border-gray-400 text-gray-700"} hover:opacity-80`}>
+            <span className="block font-semibold text-[11px] text-gray-600">{who}</span>
+            <span className="block truncate max-w-[260px]">{replySnippet(reply)}</span>
+        </button>
+    );
+};
+
+// Reaction chips under a message: emoji and count; mine are highlighted; click toggles my reaction
+const ReactionChips = ({ reactions, myId, onToggle }) => {
+    if (!reactions?.length) return null;
+    return (
+        <div className="flex flex-wrap gap-1 mt-0.5">
+            {reactions.map((r) => {
+                const emoji = pick(r, "emoji", "Emoji");
+                const ids = (pick(r, "userIds", "UserIds") || []).map(Number);
+                const names = pick(r, "names", "Names") || [];
+                const mineToo = ids.includes(myId);
+                return (
+                    <button key={emoji} type="button" onClick={() => onToggle(emoji)} title={names.map((n) => toTitleCase(n)).join(", ")}
+                        className={`flex items-center gap-1 px-1.5 py-0.5 rounded-full text-xs border ${mineToo ? "bg-green-50 border-green-400" : "bg-white border-gray-200"} hover:bg-gray-50`}>
+                        <span>{emoji}</span><span className="text-gray-600">{pick(r, "count", "Count") || ids.length}</span>
+                    </button>
+                );
+            })}
+        </div>
+    );
+};
+
 // One message: text, photo, file card, or a system line
 const MessageBody = ({ m, mine }) => {
     const type = pick(m, "messageType", "MessageType") || (m.file ? (m.file.type.startsWith("image/") ? "IMAGE" : "FILE") : "TEXT");
@@ -228,6 +273,10 @@ const Chat = () => {
     const [readStates, setReadStates] = useState([]);   // [{ userId, lastReadMessageId }] of the other members
     const [draft, setDraft] = useState("");
     const [attachment, setAttachment] = useState(null); // { file, previewUrl }
+    const [replyTo, setReplyTo] = useState(null);       // the message being replied to
+    const [pickerFor, setPickerFor] = useState(null);   // message id whose reaction picker is open
+    const [forward, setForward] = useState(null);       // { message, term, conversations: [ids], users: [ChatUserDto], busy, error }
+    const [highlightId, setHighlightId] = useState(null);
     const [dragOver, setDragOver] = useState(false);
     const [photos, setPhotos] = useState({});
     const [notice, setNotice] = useState("");
@@ -331,6 +380,8 @@ const Chat = () => {
     useEffect(() => {
         setInfo(null);
         setAttachment(null);
+        setReplyTo(null);
+        setPickerFor(null);
         if (!activeId) { setMessages([]); return; }
         nearBottomRef.current = true;
         setMessages([]); setHasMore(false); setReadStates([]); setDraft("");
@@ -424,6 +475,14 @@ const Chat = () => {
             loadConversations();
             if (activeIdRef.current) loadLatestMessages(activeIdRef.current);
         };
+        const onReaction = (e) => {
+            const r = e.detail || {};
+            if (pick(r, "conversationId", "ConversationId") !== activeIdRef.current) return;
+            const mid = pick(r, "messageId", "MessageId");
+            const reactions = pick(r, "reactions", "Reactions") || [];
+            setMessages((current) => current.map((x) => (msgId(x) === mid ? { ...x, reactions, Reactions: undefined } : x)));
+        };
+        window.addEventListener(CHAT_REACTION_EVENT, onReaction);
         window.addEventListener(CHAT_MESSAGE_EVENT, onMessage);
         window.addEventListener(CHAT_READ_EVENT, onRead);
         window.addEventListener(CHAT_CONVERSATION_EVENT, onConversation);
@@ -431,6 +490,7 @@ const Chat = () => {
         window.addEventListener("focus", resync);
         const timer = setInterval(() => { if (document.visibilityState === "visible") resync(); }, RESYNC_MS);
         return () => {
+            window.removeEventListener(CHAT_REACTION_EVENT, onReaction);
             window.removeEventListener(CHAT_MESSAGE_EVENT, onMessage);
             window.removeEventListener(CHAT_READ_EVENT, onRead);
             window.removeEventListener(CHAT_CONVERSATION_EVENT, onConversation);
@@ -465,7 +525,7 @@ const Chat = () => {
         return [{ ...found, lastMessagePreview: preview.replace(/\s+/g, " ").slice(0, 200), lastMessageAt: pick(saved, "dateCreated", "DateCreated"), lastMessageId: msgId(saved), lastMessageSenderId: myId },
             ...list.filter((c) => convId(c) !== conversationId)];
     });
-    const send = async ({ text, file, previewUrl, clientMessageId }) => {
+const send = async ({ text, file, previewUrl, clientMessageId, reply }) => {
         const body = (text || "").trim();
         if (!activeId || (!body && !file)) return;
         if (body.length > MAX_BODY) { setNotice(`A message can have at most ${MAX_BODY} characters.`); return; }
@@ -474,9 +534,10 @@ const Chat = () => {
         nearBottomRef.current = true;
         setMessages((current) => [
             ...current.filter((m) => m.clientMessageId !== cid || msgId(m) != null),
-            { clientMessageId: cid, conversationId, senderUserId: myId, body, file, previewUrl, dateCreated: new Date().toISOString(), pending: true },
+            { clientMessageId: cid, conversationId, senderUserId: myId, body, file, previewUrl, dateCreated: new Date().toISOString(), pending: true, replyTo: reply || null },
         ]);
-        const res = file ? await sendChatAttachment(conversationId, file, body, cid) : await sendChatMessage(conversationId, body, cid);
+        const replyId = reply ? pick(reply, "messageId", "MessageId") : null;
+        const res = file ? await sendChatAttachment(conversationId, file, body, cid, replyId) : await sendChatMessage(conversationId, body, cid, replyId);
         setMessages((current) => {
             if (!res.ok) return current.map((m) => (m.clientMessageId === cid && msgId(m) == null ? { ...m, pending: false, failed: res.error || "Not sent" } : m));
             const saved = res.data;
@@ -487,14 +548,77 @@ const Chat = () => {
     };
     const handleSend = () => {
         if (!draft.trim() && !attachment) return;
-        const payload = { text: draft, file: attachment?.file, previewUrl: attachment?.previewUrl };
+        const payload = { text: draft, file: attachment?.file, previewUrl: attachment?.previewUrl, reply: replyTo };
         setDraft("");
         setAttachment(null);
+        setReplyTo(null);
         send(payload);
     };
     const handleKeyDown = (e) => {
         if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); handleSend(); }
     };
+    // ── Reply and reactions ──
+    const startReply = (m) => {
+        const id = msgId(m);
+        if (id == null) return;
+        setReplyTo({
+            messageId: id, senderUserId: pick(m, "senderUserId", "SenderUserId"), senderName: pick(m, "senderName", "SenderName"),
+            messageType: pick(m, "messageType", "MessageType"), body: pick(m, "body", "Body"), attachmentName: pick(m, "attachmentName", "AttachmentName"),
+        });
+        setPickerFor(null);
+    };
+    const jumpTo = (id) => {
+        const el = id != null ? document.getElementById(`msg-${id}`) : null;
+        if (!el) { setNotice("That message is further up. Scroll up to load older messages."); return; }
+        el.scrollIntoView({ behavior: "smooth", block: "center" });
+        setHighlightId(id);
+        setTimeout(() => setHighlightId((h) => (h === id ? null : h)), 1500);
+    };
+    const toggleReaction = async (m, emoji) => {
+        const id = msgId(m);
+        setPickerFor(null);
+        if (id == null) return;
+        const res = await reactToChatMessage(id, emoji);
+        if (!res.ok) { setNotice(res.error || "Could not save the reaction."); return; }
+        const reactions = pick(res.data, "reactions", "Reactions") || [];
+        setMessages((current) => current.map((x) => (msgId(x) === id ? { ...x, reactions, Reactions: undefined } : x)));
+    };
+    // ── Forward ──
+    const startForward = (m) => {
+        if (msgId(m) == null) return;
+        setPickerFor(null);
+        setForward({ message: m, term: "", conversations: [], users: [], busy: false, error: "" });
+    };
+    const forwardCount = forward ? forward.conversations.length + forward.users.length : 0;
+    const toggleForwardConversation = (id) => setForward((s) => {
+        const has = s.conversations.includes(id);
+        if (!has && s.conversations.length + s.users.length >= CHAT_FORWARD_MAX) return { ...s, error: `You can forward to at most ${CHAT_FORWARD_MAX} chats at a time.` };
+        return { ...s, error: "", conversations: has ? s.conversations.filter((x) => x !== id) : [...s.conversations, id] };
+    });
+    const toggleForwardUser = (user) => setForward((s) => {
+        const id = userIdOf(user);
+        const has = s.users.some((u) => userIdOf(u) === id);
+        if (!has && s.conversations.length + s.users.length >= CHAT_FORWARD_MAX) return { ...s, error: `You can forward to at most ${CHAT_FORWARD_MAX} chats at a time.` };
+        return { ...s, error: "", users: has ? s.users.filter((u) => userIdOf(u) !== id) : [...s.users, user] };
+    });
+    const sendForward = async () => {
+        if (!forward || forward.busy) return;
+        if (forwardCount === 0) { setForward((s) => ({ ...s, error: "Choose at least one chat or person." })); return; }
+        setForward((s) => ({ ...s, busy: true, error: "" }));
+        const res = await forwardChatMessage(msgId(forward.message), forward.conversations, forward.users.map(userIdOf));
+        if (!res.ok) { setForward((s) => ({ ...s, busy: false, error: res.error || "Could not forward the message." })); return; }
+        const sent = pick(res.data, "conversations", "Conversations") || [];
+        const failed = pick(res.data, "failed", "Failed") || [];
+        setForward(null);
+        loadConversations();
+        if (sent.some((c) => convId(c) === activeIdRef.current)) loadLatestMessages(activeIdRef.current);
+        const names = sent.map(conversationName);
+        const lines = [];
+        if (names.length) lines.push(`Forwarded to ${names.join(", ")}.`);
+        if (failed.length) lines.push(`Not sent to ${failed.length} chat(s): ${[...new Set(failed.map((f) => pick(f, "error", "Error")))].join(" ")}`);
+        setNotice(lines.join(" ") || "Nothing was forwarded.");
+    };
+
     const chooseFile = (file) => {
         if (!file) return;
         const problem = fileProblem(file);
@@ -742,15 +866,40 @@ const Chat = () => {
                                             {system ? (
                                                 <p className="text-center text-[11px] text-gray-500 italic py-1">{pick(m, "body", "Body")}</p>
                                             ) : (
-                                                <div className={`flex gap-2 ${mine ? "justify-end" : "justify-start"} ${showSender ? "mt-2" : ""}`}>
+                                                <div id={id != null ? `msg-${id}` : undefined} className={`group/msg flex gap-2 ${mine ? "justify-end" : "justify-start"} ${showSender ? "mt-2" : ""} ${highlightId === id ? "bg-yellow-50 rounded-xl" : ""} transition-colors`}>
                                                     {activeIsGroup && !mine && (
                                                         <div className="w-7 flex-shrink-0">{showSender && <Avatar user={{ userId: senderId, fullName: pick(m, "senderName", "SenderName") }} photos={photos} size="w-7 h-7" text="text-[10px]" />}</div>
                                                     )}
                                                     <div className={`max-w-[80%] sm:max-w-[70%] flex flex-col ${mine ? "items-end" : "items-start"}`}>
                                                         {showSender && <span className="text-[11px] font-semibold text-gray-600 px-1 mb-0.5">{toTitleCase(pick(m, "senderName", "SenderName")) || "Member"}</span>}
-                                                        <div className={`${m.pending ? "opacity-70" : ""} ${m.failed ? "ring-2 ring-red-400 rounded-2xl" : ""}`}>
+                                                        <ReplyQuote reply={pick(m, "replyTo", "ReplyTo")} mine={mine} myId={myId} onJump={jumpTo} />
+                                                        {pick(m, "isForwarded", "IsForwarded") && (
+                                                            <span className="flex items-center gap-1 px-1 mb-0.5 text-[11px] italic text-gray-500"><Forward size={11} /> Forwarded</span>
+                                                        )}
+                                                        <div className={`relative ${m.pending ? "opacity-70" : ""} ${m.failed ? "ring-2 ring-red-400 rounded-2xl" : ""}`}>
                                                             <MessageBody m={m} mine={mine} />
+                                                            {id != null && !m.pending && (
+                                                                // Padding (not margin) next to the bubble so the pointer never leaves the hover area on the way to a button
+                                                                <div className={`absolute top-1/2 -translate-y-1/2 z-10 ${mine ? "right-full pr-1.5" : "left-full pl-1.5"} ${pickerFor === id ? "flex" : "flex opacity-0 pointer-events-none group-hover/msg:opacity-100 group-hover/msg:pointer-events-auto focus-within:opacity-100 focus-within:pointer-events-auto"} items-center gap-0.5`}>
+                                                                    <button type="button" title="React" onClick={() => setPickerFor(pickerFor === id ? null : id)}
+                                                                        className="p-1 rounded-full bg-white border border-gray-200 text-gray-500 hover:text-green-700 shadow-sm"><SmilePlus size={14} /></button>
+                                                                    <button type="button" title="Reply" onClick={() => startReply(m)}
+                                                                        className="p-1 rounded-full bg-white border border-gray-200 text-gray-500 hover:text-green-700 shadow-sm"><Reply size={14} /></button>
+                                                                    <button type="button" title="Forward" onClick={() => startForward(m)}
+                                                                        className="p-1 rounded-full bg-white border border-gray-200 text-gray-500 hover:text-green-700 shadow-sm"><Forward size={14} /></button>
+                                                                </div>
+                                                            )}
+                                                            {pickerFor === id && (
+                                                                <div className={`absolute bottom-full mb-1 ${mine ? "right-0" : "left-0"} z-20 flex items-center gap-1 px-2 py-1 rounded-full bg-white border border-gray-200 shadow-lg`}>
+                                                                    {CHAT_REACTION_EMOJIS.map((emoji) => (
+                                                                        <button key={emoji} type="button" onClick={() => toggleReaction(m, emoji)}
+                                                                            className="text-lg leading-none px-0.5 hover:scale-125 transition-transform">{emoji}</button>
+                                                                    ))}
+                                                                    <button type="button" title="Close" onClick={() => setPickerFor(null)} className="ml-1 text-gray-400 hover:text-gray-600"><X size={12} /></button>
+                                                                </div>
+                                                            )}
                                                         </div>
+                                                        <ReactionChips reactions={pick(m, "reactions", "Reactions")} myId={myId} onToggle={(emoji) => toggleReaction(m, emoji)} />
                                                         <div className="flex items-center gap-1 mt-0.5 px-1 text-[10px] text-gray-400">
                                                             <span>{messageTime(created)}</span>
                                                             {mine && m.pending && <span className="flex items-center gap-0.5"><Loader2 size={10} className="animate-spin" /> {m.file ? "Uploading" : "Sending"}</span>}
@@ -759,7 +908,7 @@ const Chat = () => {
                                                                 : <Check size={12} />)}
                                                             {mine && m.failed && (
                                                                 <button type="button" title={m.failed}
-                                                                    onClick={() => send({ text: pick(m, "body", "Body") || "", file: m.file, previewUrl: m.previewUrl, clientMessageId: m.clientMessageId })}
+                                                                    onClick={() => send({ text: pick(m, "body", "Body") || "", file: m.file, previewUrl: m.previewUrl, clientMessageId: m.clientMessageId, reply: m.replyTo })}
                                                                     className="flex items-center gap-0.5 text-red-600 font-semibold hover:underline">
                                                                     <RotateCcw size={10} /> Not sent. Tap to retry
                                                                 </button>
@@ -774,6 +923,18 @@ const Chat = () => {
                             </div>
 
                             <div className="border-t border-gray-200 p-3 space-y-2">
+                                {replyTo && (
+                                    <div className="flex items-center gap-3 px-3 py-2 rounded-xl bg-green-50 border border-green-200">
+                                        <Reply size={16} className="text-green-700 flex-shrink-0" />
+                                        <div className="min-w-0 flex-1">
+                                            <p className="text-xs font-semibold text-green-800">
+                                                Replying to {Number(replyTo.senderUserId) === myId ? "yourself" : (toTitleCase(replyTo.senderName) || "Member")}
+                                            </p>
+                                            <p className="text-xs text-gray-600 truncate">{replySnippet(replyTo)}</p>
+                                        </div>
+                                        <button type="button" onClick={() => setReplyTo(null)} className="p-1 rounded text-gray-400 hover:text-red-600" title="Cancel reply"><X size={16} /></button>
+                                    </div>
+                                )}
                                 {attachment && (
                                     <div className="flex items-center gap-3 px-3 py-2 rounded-xl bg-gray-50 border border-gray-200">
                                         {attachment.previewUrl
@@ -971,6 +1132,69 @@ const Chat = () => {
                         </div>
                     }
                     buttons={[{ label: "Close", type: "green", onClick: () => setInfo(null), disabled: info.busy }]}
+                />
+            )}
+
+            {/* ── Forward a message ── */}
+            {forward && (
+                <ModalComponent
+                    isOpen
+                    onClose={() => { if (!forward.busy) setForward(null); }}
+                    size="w-full max-w-lg"
+                    title="Forward Message"
+                    body={
+                        <div className="text-left space-y-3">
+                            <div className="px-3 py-2 rounded-xl border-l-4 border-green-500 bg-green-50 text-xs text-gray-700">
+                                <span className="block font-semibold text-[11px] text-gray-600">
+                                    {Number(pick(forward.message, "senderUserId", "SenderUserId")) === myId ? "You" : toTitleCase(pick(forward.message, "senderName", "SenderName")) || "Member"}
+                                </span>
+                                <span className="block truncate">{replySnippet(forward.message)}</span>
+                            </div>
+                            <div className="flex gap-1 p-1 bg-gray-100 rounded-lg text-sm font-semibold">
+                                {[["chats", "Recent chats"], ["people", "People"]].map(([key, label]) => (
+                                    <button key={key} type="button" onClick={() => setForward((s) => ({ ...s, tab: key }))}
+                                        className={`flex-1 py-1.5 rounded-md ${(forward.tab || "chats") === key ? "bg-white text-green-700 shadow-sm" : "text-gray-500"}`}>{label}</button>
+                                ))}
+                            </div>
+                            {(forward.tab || "chats") === "chats" ? (
+                                <div className="space-y-2">
+                                    <div className="relative">
+                                        <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+                                        <input autoFocus value={forward.term} onChange={(e) => setForward((s) => ({ ...s, term: e.target.value }))} placeholder="Search chats"
+                                            className="w-full pl-9 pr-3 py-2 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-transparent" />
+                                    </div>
+                                    <div className="max-h-[42vh] overflow-y-auto divide-y divide-gray-100 border border-gray-100 rounded-lg">
+                                        {conversations
+                                            .filter((c) => conversationName(c).toLowerCase().includes(forward.term.trim().toLowerCase()))
+                                            .map((c) => {
+                                                const id = convId(c);
+                                                const checked = forward.conversations.includes(id);
+                                                return (
+                                                    <button key={id} type="button" disabled={forward.busy} onClick={() => toggleForwardConversation(id)}
+                                                        className={`w-full flex items-center gap-3 px-3 py-2.5 text-left hover:bg-gray-50 disabled:opacity-60 ${checked ? "bg-green-50" : ""}`}>
+                                                        <input type="checkbox" readOnly checked={checked} className="w-4 h-4 accent-green-600" />
+                                                        <ConversationAvatar conversation={c} photos={photos} size="w-9 h-9" />
+                                                        <div className="flex-1 min-w-0">
+                                                            <p className="text-sm font-semibold text-gray-900 truncate">{conversationName(c)}</p>
+                                                            <p className="text-xs text-gray-500 truncate">{isGroup(c) ? `Group · ${pick(c, "memberCount", "MemberCount") || 0} members` : pick(pick(c, "otherUser", "OtherUser"), "role", "Role")}</p>
+                                                        </div>
+                                                    </button>
+                                                );
+                                            })}
+                                        {conversations.length === 0 && <p className="p-4 text-sm text-center text-gray-500">No chats yet. Use the People tab.</p>}
+                                    </div>
+                                </div>
+                            ) : (
+                                <UserPicker photos={photos} loadPhotos={loadPhotos} multiple selected={forward.users} onToggle={toggleForwardUser} busyId={forward.busy ? -1 : null} />
+                            )}
+                            <p className="text-xs text-gray-500">{forwardCount} selected (up to {CHAT_FORWARD_MAX}).</p>
+                            {forward.error && <p className="text-sm text-red-600">{forward.error}</p>}
+                        </div>
+                    }
+                    buttons={[
+                        { label: forward.busy ? "Forwarding..." : "Forward", type: "green", onClick: sendForward, closeOnClick: false, disabled: forward.busy || forwardCount === 0 },
+                        { label: "Cancel", type: "red", onClick: () => setForward(null), disabled: forward.busy },
+                    ]}
                 />
             )}
 

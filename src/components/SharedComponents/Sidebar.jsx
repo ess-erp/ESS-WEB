@@ -743,6 +743,7 @@ const Sidebar = () => {
     { name: "PO Approval", icon: ShoppingCart, path: "/finance-head/po-approval" },
     { name: "MMR Approval", icon: ClipboardList, path: "/finance-head/mmr-approval" },
     { name: "Check Voucher Approval", icon: Receipt, path: "/finance-head/check-vouchers" },
+    { name: "Enrollment Window", icon: Calendar, path: "/finance-head/enrollment-window" },
     ...sharedMenu,
   ];
   // TSG Officer: Ticketing only, no Super Admin modules (the shared "Tickets" link is merged once)
@@ -848,6 +849,11 @@ const Sidebar = () => {
       name: "Payroll Process Management",
       icon: Receipt,
       path: "/finance/payroll-batches",
+    },
+    {
+      name: "Enrollment Window",
+      icon: Calendar,
+      path: "/finance/enrollment-window",
     },
     ...sharedMenu,
   ];

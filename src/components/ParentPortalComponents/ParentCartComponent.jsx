@@ -16,9 +16,13 @@ const formatDate = (d) => (d ? new Date(d).toLocaleDateString("en-PH") : "");
 const studentLabel = (s) => `${s.Lname}, ${s.Fname} ${s.Mname || ""}`.trim();
 
 // Amount of one cart line. The server recomputes this at checkout; this is for display only.
+// Assessment Plan: the first N installments (StepAmounts) + the miscellaneous fees.
 const lineAmount = (item, line) => {
   if (item.AllowPartial) return Number(line.amount) || 0;
   const bundle = (item.BundledItems || []).reduce((s, b) => s + Number(b.Amount || 0), 0);
+  if (item.StepAmounts?.length) {
+    return item.StepAmounts.slice(0, line.quantity).reduce((s, a) => s + Number(a || 0), 0) + bundle;
+  }
   return item.UnitAmount * line.quantity + bundle;
 };
 
@@ -105,6 +109,7 @@ const CartLine = ({ item, line, onChange, onRemove }) => {
       ) : (
         item.AllowQuantity && (
           <div className="mt-2 flex items-center gap-2">
+            {item.QuantityLabel && <span className="text-xs text-gray-500">{item.QuantityLabel}</span>}
             <button
               type="button"
               disabled={line.quantity <= 1}
@@ -115,6 +120,7 @@ const CartLine = ({ item, line, onChange, onRemove }) => {
               <Minus size={14} />
             </button>
             <span className="w-8 text-center text-sm">{line.quantity}</span>
+            {item.StepAmounts?.length > 0 && <span className="text-xs text-gray-400">of {item.MaxQuantity}</span>}
             <button
               type="button"
               disabled={line.quantity >= item.MaxQuantity}
@@ -218,10 +224,15 @@ const ParentCartComponent = ({ userId, studentRow = null, onPaid }) => {
     submitLock.current = false;
     setIsSubmitting(false);
     setIsConfirmOpen(false);
+    if (res.ok && res.data?.RedirectUrl) {
+      // Paynamics: the parent finishes paying on the gateway page; the school confirms it from the gateway notification
+      window.location.assign(res.data.RedirectUrl);
+      return;
+    }
     if (res.ok) {
       setResult({
         ok: true,
-        message: `Payment of ${peso(res.data?.TotalAmount)} was recorded successfully.`,
+        message: res.data?.Message || `Payment of ${peso(res.data?.TotalAmount)} was recorded successfully.`,
       });
       setCart([]);
       dispatch(fetchPayableItemsData(studentId));
@@ -261,6 +272,12 @@ const ParentCartComponent = ({ userId, studentRow = null, onPaid }) => {
         </div>
       )}
 
+      {payable?.TestMode && String(payable.StudentId) === String(studentId) && (
+        <p className="rounded-xl border border-blue-200 bg-blue-50 p-3 text-sm text-blue-800">
+          Test mode: the online payment gateway is not active yet. Checkout records a test payment and no money is charged.
+        </p>
+      )}
+
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
         {/* Payable items */}
         <div className="lg:col-span-2">
@@ -275,10 +292,13 @@ const ParentCartComponent = ({ userId, studentRow = null, onPaid }) => {
             <p className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-600">{payableError}</p>
           ) : items.length === 0 ? (
             <p className="rounded-xl border border-dashed border-gray-300 p-6 text-center text-sm text-gray-400">
-              Nothing is payable for this student right now.
+              {payable?.Notice || "Nothing is payable for this student right now."}
             </p>
           ) : (
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              {payable?.Notice && (
+                <p className="sm:col-span-2 rounded-xl border border-yellow-200 bg-yellow-50 p-3 text-sm text-yellow-800">{payable.Notice}</p>
+              )}
               {items.map((item) => (
                 <ItemCard key={item.ItemKey} item={item} inCart={cartKeys.has(item.ItemKey)} onAdd={addToCart} />
               ))}

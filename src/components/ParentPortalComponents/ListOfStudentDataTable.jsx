@@ -1,11 +1,10 @@
-﻿import { useState, useEffect } from "react";
+import { useState, useEffect } from "react";
 import { useSelector, useDispatch } from "react-redux";
 import { useNavigate } from "react-router-dom";
 import DataTable from "react-data-table-component";
 import { motion, AnimatePresence } from "framer-motion";
 import BlueBtn from "../ButtonsComponents/BlueBtn";
-import GreenBtn from "../ButtonsComponents/GreenBtn";
-import PaymentFormComponent from "./PaymentFormComponent";
+
 import {
   fetchListOfStudentTableData,
 } from "../../states/ParentState/Action";
@@ -23,8 +22,7 @@ const ListOfStudentDataTable = ({ type, userId }) => {
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState("");
   const [pageSize, setPageSize] = useState(10);
-  const [selectedRow, setSelectedRow] = useState(null);
-  const [isPaymentOpen, setIsPaymentOpen] = useState(false);
+
 
   const columns = [
     { name: "Application Number", selector: (r) => r.AppNumber, sortable: true },
@@ -38,9 +36,6 @@ const ListOfStudentDataTable = ({ type, userId }) => {
       cell: (row) => (
         <div className="flex items-center gap-1 whitespace-nowrap">
           <BlueBtn label="View" onClick={() => navigate(`/parent/pendingliststudentform?AppId=${row.AppId}`)} />
-          {["O-EXAMINATION-CASHIER", "O-RESERVATION", "O-RESERVED", "Y"].includes(row.ActiveStatus) && (
-            <GreenBtn label="Payment" onClick={() => handleOpenPayment(row)} />
-          )}
         </div>
       ),
       ignoreRowClick: true,
@@ -56,14 +51,7 @@ const ListOfStudentDataTable = ({ type, userId }) => {
     setTable(res?.data || []);
   };
 
-  const handleOpenPayment = (row) => {
-    setSelectedRow(row);
-    setIsPaymentOpen(true);
-  };
 
-  const handlePaymentSuccess = () => {
-    fetchTableData();
-  };
 
   return (
     <div className="overflow-x-auto pt-2">
@@ -88,14 +76,7 @@ const ListOfStudentDataTable = ({ type, userId }) => {
         </AnimatePresence>
       </div>
 
-      {/* Payment Form Component */}
-      <PaymentFormComponent
-        studentRow={selectedRow}
-        isOpen={isPaymentOpen}
-        onClose={() => setIsPaymentOpen(false)}
-        userId={userId}
-        onSuccess={handlePaymentSuccess}
-      />
+
     </div>
   );
 };
