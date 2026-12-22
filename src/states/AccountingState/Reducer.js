@@ -207,8 +207,11 @@ const accountingReducer = (state = initialState, action) => {
                 studentLedger: {
                     loading: false,
                     data: {
-                        master:       action.payload?.Master       ?? action.payload?.master       ?? action.payload ?? null,
-                        transactions: action.payload?.Transactions ?? action.payload?.transactions ?? [],
+                        // API: { StudentInfo, MasterSummary (active school year), Ledgers (every school year), Transactions (all rows) }
+                        master:       action.payload?.MasterSummary ?? action.payload?.Master ?? action.payload?.master ?? null,
+                        ledgers:      action.payload?.Ledgers       ?? [],
+                        student:      action.payload?.StudentInfo   ?? null,
+                        transactions: action.payload?.Transactions  ?? action.payload?.transactions ?? [],
                     },
                     error: null,
                     success: true,

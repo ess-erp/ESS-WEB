@@ -69,6 +69,8 @@ const StudentLedgerDataTable = () => {
     const students     = Array.isArray(listData) ? listData : [];
     const soaMaster    = soaData?.master       ?? null;
     const transactions = soaData?.transactions ?? [];
+    const soaLedgers   = soaData?.ledgers ?? [];
+    const soaError     = useSelector((s) => s.accounting.studentLedger?.error) || '';
 
     // ── Local state ───────────────────────────────────────────────────────────
     const [search, setSearch]                   = useState('');
@@ -76,6 +78,70 @@ const StudentLedgerDataTable = () => {
     const [pageSize, setPageSize]               = useState(10);
     const [selectedStudent, setSelectedStudent] = useState(null);
     const [isModalOpen, setIsModalOpen]         = useState(false);
+    const [soaYear, setSoaYear]                 = useState('all');   // 'all' or a CalendarId
+
+    // Statement of Account: rows of the chosen school year (or all), totals from the ledger headers
+    const soaRows = soaYear === 'all'
+        ? transactions
+        : transactions.filter((t) => String(t.CalendarId ?? '') === soaYear);
+    const soaYearLedgers = soaYear === 'all'
+        ? soaLedgers
+        : soaLedgers.filter((l) => String(l.CalendarId ?? '') === soaYear);
+    const soaTotals = soaYearLedgers.length
+        ? soaYearLedgers.reduce((s, l) => ({
+            charges:  s.charges  + Number(l.TotalCharges  || 0),
+            payments: s.payments + Number(l.TotalPayments || 0),
+            discount: s.discount + Number(l.TotalDiscount || 0),
+            balance:  s.balance  + Number(l.Balance       || 0),
+        }), { charges: 0, payments: 0, discount: 0, balance: 0 })
+        : {
+            charges:  Number(soaMaster?.TotalCharges  ?? selectedStudent?.TotalCharges  ?? 0),
+            payments: Number(soaMaster?.TotalPayments ?? selectedStudent?.TotalPayments ?? 0),
+            discount: Number(soaMaster?.TotalDiscount ?? selectedStudent?.TotalDiscount ?? 0),
+            balance:  Number(soaMaster?.Balance       ?? selectedStudent?.Balance       ?? 0),
+        };
+    const soaCancelledCount = soaRows.filter((t) => t.RowStatus === 'Cancelled' || t.RowStatus === 'Reversal').length;
+    const soaStatusBadge = {
+        Active:    'bg-green-100 text-green-700',
+        Cancelled: 'bg-gray-200 text-gray-600',
+        Reversal:  'bg-amber-100 text-amber-700',
+    };
+    const soaColumns = [
+        { name: 'School Year', selector: (r) => r.SchoolYear || 'â€”', sortable: true, width: '110px', omit: soaYear !== 'all' },
+        {
+            name: 'Date', sortable: true, width: '110px',
+            selector: (r) => r.TransactionDate || '',
+            cell: (r) => (r.TransactionDate ? new Date(r.TransactionDate).toLocaleDateString('en-PH') : 'â€”'),
+        },
+        { name: 'Type', selector: (r) => r.TransactionType || 'â€”', sortable: true, wrap: true, width: '130px' },
+        { name: 'Description', selector: (r) => r.Description || 'â€”', sortable: true, wrap: true, grow: 2 },
+        { name: 'SI No.', selector: (r) => r.OrNumberUsed || 'â€”', sortable: true, width: '90px', cell: (r) => <span className="font-mono text-xs">{r.OrNumberUsed || 'â€”'}</span> },
+        { name: 'Ref No.', selector: (r) => r.ReferenceNo || 'â€”', sortable: true, width: '130px', cell: (r) => <span className="font-mono text-xs">{r.ReferenceNo || 'â€”'}</span> },
+        {
+            name: 'Debit', selector: (r) => Number(r.Debit || 0), sortable: true, right: true, width: '110px',
+            cell: (r) => <span className="font-semibold text-red-600">{Number(r.Debit || 0) > 0 ? `â‚±${fmt(r.Debit)}` : 'â€”'}</span>,
+        },
+        {
+            name: 'Credit', selector: (r) => Number(r.Credit || 0), sortable: true, right: true, width: '110px',
+            cell: (r) => <span className="font-semibold text-green-600">{Number(r.Credit || 0) > 0 ? `â‚±${fmt(r.Credit)}` : 'â€”'}</span>,
+        },
+        {
+            name: 'Running Balance', selector: (r) => Number(r.RunningBalance || 0), sortable: true, right: true, width: '130px',
+            cell: (r) => <span className="font-bold text-gray-900">â‚±{fmt(r.RunningBalance)}</span>,
+        },
+        {
+            name: 'Status', selector: (r) => r.RowStatus || 'Active', sortable: true, width: '100px',
+            cell: (r) => (
+                <span className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${soaStatusBadge[r.RowStatus] || soaStatusBadge.Active}`}>
+                    {r.RowStatus || 'Active'}
+                </span>
+            ),
+        },
+    ];
+    const soaRowStyles = [
+        { when: (r) => r.RowStatus === 'Cancelled', style: { color: '#9ca3af', textDecoration: 'line-through' } },
+        { when: (r) => r.RowStatus === 'Reversal', style: { backgroundColor: '#fffbeb' } },
+    ];
 
     // ── Fetch list on mount / filter / page change ────────────────────────────
     useEffect(() => {
@@ -85,6 +151,7 @@ const StudentLedgerDataTable = () => {
     // ── Handlers ──────────────────────────────────────────────────────────────
     const handleView = (row) => {
         setSelectedStudent(row);
+        setSoaYear('all');
         setIsModalOpen(true);
         dispatch(fetchStudentLedgerByStudentId(row.StudentId));
     };
@@ -348,7 +415,7 @@ const StudentLedgerDataTable = () => {
                                 </span>
                             </div>
                         }
-                        size="w-[95vw] max-w-4xl"
+                        size="w-[95vw] max-w-6xl"
                         maxHeight="90vh"
                         body={
                             <div className="overflow-y-auto max-h-[calc(90vh-180px)] px-2 py-2 space-y-6">
@@ -397,113 +464,87 @@ const StudentLedgerDataTable = () => {
                                     </div>
                                 )}
 
-                                {/* Balance summary — prefer SOA master if loaded, fall back to list row */}
+                                {/* School year filter and totals (all of the student's ledgers, or one school year) */}
+                                {soaError && !soaLoading && (
+                                    <div className="bg-red-50 border border-red-200 rounded-xl p-4 text-sm text-red-700">{soaError}</div>
+                                )}
+                                <div className="flex flex-wrap items-center justify-between gap-3">
+                                    <div className="flex items-center gap-2">
+                                        <label className="text-xs font-semibold text-gray-600">School Year</label>
+                                        <select
+                                            value={soaYear}
+                                            onChange={(e) => setSoaYear(e.target.value)}
+                                            className="px-3 py-1.5 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500"
+                                        >
+                                            <option value="all">All school years</option>
+                                            {soaLedgers.map((l) => (
+                                                <option key={l.StudentLedgerMasterId} value={String(l.CalendarId ?? '')}>
+                                                    {l.CalendarName || `Calendar ${l.CalendarId ?? 'â€”'}`}
+                                                </option>
+                                            ))}
+                                        </select>
+                                    </div>
+                                    <p className="text-xs text-gray-500">
+                                        {soaRows.length} transaction{soaRows.length !== 1 ? 's' : ''}
+                                        {soaCancelledCount > 0 && ` Â· ${soaCancelledCount} cancelled / reversed`}
+                                    </p>
+                                </div>
+
                                 <div className="grid grid-cols-3 gap-4">
                                     <div className="bg-gray-50 rounded-xl p-4 border border-gray-200">
                                         <p className="text-xs text-gray-500 font-medium">Total Charges</p>
-                                        <p className="text-xl font-bold text-gray-900 mt-1">
-                                            ₱{fmt(soaMaster?.TotalCharges ?? selectedStudent?.TotalCharges)}
-                                        </p>
+                                        <p className="text-xl font-bold text-gray-900 mt-1">â‚±{fmt(soaTotals.charges)}</p>
                                     </div>
                                     <div className="bg-green-50 rounded-xl p-4 border border-green-200">
                                         <p className="text-xs text-green-700 font-medium">Total Payments</p>
-                                        <p className="text-xl font-bold text-green-700 mt-1">
-                                            ₱{fmt(soaMaster?.TotalPayments ?? selectedStudent?.TotalPayments)}
-                                        </p>
+                                        <p className="text-xl font-bold text-green-700 mt-1">â‚±{fmt(soaTotals.payments)}</p>
                                     </div>
                                     <div className="bg-red-50 rounded-xl p-4 border border-red-200">
                                         <p className="text-xs text-red-700 font-medium">Balance Due</p>
-                                        <p className="text-xl font-bold text-red-700 mt-1">
-                                            ₱{fmt(soaMaster?.Balance ?? selectedStudent?.Balance)}
-                                        </p>
+                                        <p className="text-xl font-bold text-red-700 mt-1">â‚±{fmt(soaTotals.balance)}</p>
                                     </div>
                                 </div>
-
-                                {/* Discount row if present */}
-                                {Number(soaMaster?.TotalDiscount ?? selectedStudent?.TotalDiscount ?? 0) > 0 && (
+                                {soaTotals.discount > 0 && (
                                     <div className="bg-blue-50 rounded-xl p-4 border border-blue-200">
                                         <p className="text-xs text-blue-700 font-medium">Total Discount Applied</p>
-                                        <p className="text-lg font-bold text-blue-700 mt-1">
-                                            ₱{fmt(soaMaster?.TotalDiscount ?? selectedStudent?.TotalDiscount)}
-                                        </p>
+                                        <p className="text-lg font-bold text-blue-700 mt-1">â‚±{fmt(soaTotals.discount)}</p>
                                     </div>
                                 )}
 
-                                {/* Transaction history — from fetchStudentLedgerByStudentId */}
+                                {/* Every transaction (reversals included), in the order they were written */}
                                 <div>
                                     <h4 className="text-sm font-bold text-gray-900 mb-3">Transaction History</h4>
-
-                                    {soaLoading ? (
-                                        <div className="flex items-center justify-center py-12">
-                                            <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-green-600" />
-                                        </div>
-                                    ) : transactions.length === 0 ? (
-                                        <div className="text-center py-10 bg-gray-50 rounded-xl border border-gray-200">
-                                            <FileText size={40} className="mx-auto text-gray-300 mb-2" />
-                                            <p className="text-gray-500 text-sm">No transactions found</p>
-                                        </div>
-                                    ) : (
-                                        <div className="border border-gray-200 rounded-xl overflow-auto">
-                                            <table className="min-w-full divide-y divide-gray-200 text-sm">
-                                                <thead className="bg-green-600">
-                                                    <tr>
-                                                        {[
-                                                            'Date',
-                                                            'Type',
-                                                            'Description',
-                                                            'OR Number',
-                                                            'Ref No.',
-                                                            'Debit',
-                                                            'Credit',
-                                                            'Running Balance',
-                                                        ].map((h) => (
-                                                            <th
-                                                                key={h}
-                                                                className="px-4 py-3 text-left text-xs font-bold text-white uppercase whitespace-nowrap"
-                                                            >
-                                                                {h}
-                                                            </th>
-                                                        ))}
-                                                    </tr>
-                                                </thead>
-                                                <tbody className="bg-white divide-y divide-gray-100">
-                                                    {transactions.map((tx, idx) => (
-                                                        <tr
-                                                            key={tx.StudentLedgerChildId ?? idx}
-                                                            className="hover:bg-gray-50"
-                                                        >
-                                                            <td className="px-4 py-3 text-gray-700 whitespace-nowrap">
-                                                                {tx.TransactionDate
-                                                                    ? new Date(tx.TransactionDate).toLocaleDateString('en-PH')
-                                                                    : '—'}
-                                                            </td>
-                                                            <td className="px-4 py-3 text-gray-700 whitespace-nowrap">
-                                                                {tx.TransactionType || '—'}
-                                                            </td>
-                                                            <td className="px-4 py-3 text-gray-900 max-w-[200px] truncate">
-                                                                {tx.Description || '—'}
-                                                            </td>
-                                                            <td className="px-4 py-3 text-gray-600 whitespace-nowrap font-mono text-xs">
-                                                                {tx.OrNumberUsed || '—'}
-                                                            </td>
-                                                            <td className="px-4 py-3 text-gray-600 whitespace-nowrap font-mono text-xs">
-                                                                {tx.ReferenceNo || '—'}
-                                                            </td>
-                                                            <td className="px-4 py-3 text-right font-semibold text-red-600 whitespace-nowrap">
-                                                                {Number(tx.Debit || 0) > 0 ? `₱${fmt(tx.Debit)}` : '—'}
-                                                            </td>
-                                                            <td className="px-4 py-3 text-right font-semibold text-green-600 whitespace-nowrap">
-                                                                {Number(tx.Credit || 0) > 0 ? `₱${fmt(tx.Credit)}` : '—'}
-                                                            </td>
-                                                            <td className="px-4 py-3 text-right font-bold text-gray-900 whitespace-nowrap">
-                                                                ₱{fmt(tx.RunningBalance)}
-                                                            </td>
-                                                        </tr>
-                                                    ))}
-                                                </tbody>
-                                            </table>
-                                        </div>
-                                    )}
+                                    <div className="border border-gray-200 rounded-xl overflow-hidden">
+                                        <DataTable
+                                            columns={soaColumns}
+                                            data={soaRows}
+                                            keyField="StudentLedgerChildId"
+                                            progressPending={soaLoading}
+                                            progressComponent={
+                                                <div className="flex items-center justify-center py-12">
+                                                    <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-green-600" />
+                                                </div>
+                                            }
+                                            noDataComponent={
+                                                <div className="text-center py-10">
+                                                    <FileText size={40} className="mx-auto text-gray-300 mb-2" />
+                                                    <p className="text-gray-500 text-sm">No transactions found</p>
+                                                </div>
+                                            }
+                                            conditionalRowStyles={soaRowStyles}
+                                            pagination
+                                            paginationPerPage={15}
+                                            paginationRowsPerPageOptions={[15, 30, 50, 100]}
+                                            dense
+                                            highlightOnHover
+                                            customStyles={{
+                                                headCells: { style: { backgroundColor: '#16a34a', color: '#fff', fontWeight: 700, fontSize: '11px', textTransform: 'uppercase' } },
+                                            }}
+                                        />
+                                    </div>
+                                    <p className="text-[11px] text-gray-500 mt-2">
+                                        Running balance is per school year. Cancelled rows are SIs that were cancelled; their reversal rows bring the balance back.
+                                    </p>
                                 </div>
                             </div>
                         }

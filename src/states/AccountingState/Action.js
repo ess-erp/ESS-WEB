@@ -1038,7 +1038,7 @@ import {
 // ── fetchStudentLedgerByStudentId ─────────────────────────────────────────────
 // Returns the master summary (StudentLedgerMasterTable) and all child
 // transactions (StudentLedgerChildTable) for a single student's SOA.
-// Endpoint: POST /accounting/get-student-ledger-by-student/:studentId
+// Endpoint: GET /accounting/get-student-ledger-by-student/:studentId
 
 export const fetchStudentLedgerRequest = () => ({ type: FETCH_STUDENT_LEDGER_REQUEST });
 export const fetchStudentLedgerSuccess = (data) => ({ type: FETCH_STUDENT_LEDGER_SUCCESS, payload: data });
@@ -1048,10 +1048,15 @@ export const fetchStudentLedgerByStudentId = (studentId) => async (dispatch) => 
     dispatch(fetchStudentLedgerRequest());
     try {
         const token = getToken();
+        // GET (the endpoint is [HttpGet]; the POST returned 405 and the Statement of Account showed no transactions)
         const res = await fetch(`${baseUrl}/accounting/get-student-ledger-by-student/${studentId}`, {
-            method: 'POST',
+            method: 'GET',
             headers: authHeaders(token),
         });
+        if (!res.ok) {
+            const text = await res.text().catch(() => '');
+            throw new Error(text || `Could not load the student ledger (status ${res.status}).`);
+        }
         const data = await res.json();
         dispatch(fetchStudentLedgerSuccess(data));
         return { ok: true, data };
