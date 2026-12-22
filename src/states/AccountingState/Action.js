@@ -262,9 +262,11 @@ export const fetchGetCashierListData = () => async (dispatch) => {
     dispatch(fetchGetCashierListRequest());
     try {
         const token = getToken();
+        // GET (the API endpoint is [HttpGet]; a POST returned 405 and the cashier dropdowns stayed empty)
         const res = await fetch(`${baseUrl}/accounting/get-cashier-list`, {
-            method: 'POST', headers: authHeaders(token),
+            method: 'GET', headers: authHeaders(token),
         });
+        if (!res.ok) throw new Error(`Could not load the cashier list (HTTP ${res.status}).`);
         const data = await res.json();
         dispatch(fetchGetCashierListSuccess(data));
         return { ok: true, data };

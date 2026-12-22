@@ -192,16 +192,40 @@ export const fetchInsertSubmitPaymentData = (formData) => async (dispatch) => {
             },
             body: JSON.stringify(formData)
         });
-
-        const res = await response.json();
+        // A rejected payment (400) comes back as plain text with the reason; show that instead of a JSON parse error
+        const text = await response.text();
+        let res = null;
+        try { res = text ? JSON.parse(text) : null; } catch { res = null; }
+        if (!response.ok) {
+            const message = (res && (res.message || res.Message)) || text || `The payment was not saved (HTTP ${response.status}).`;
+            dispatch(fetchInsertSubmitPaymentFailure(message));
+            return { ok: false, error: { message } };
+        }
         dispatch(fetchInsertSubmitPaymentSuccess(res));
-        return { ok: true, data: res.data };
+        return { ok: true, data: res?.data };
     }
     catch(error){
         dispatch(fetchInsertSubmitPaymentFailure(error.message));
         return { ok: false, error };
     }
-
+};
+// GET cashier/tuition-installments?studentId= -> the student's installment plan for the active school year and the
+// next installment to pay (NextInstallmentChildId, NextAmount); insert-payment only accepts that installment
+export const fetchCashierTuitionInstallments = async (studentId) => {
+    try {
+        const token = getToken();
+        const response = await fetch(`${baseUrl}/cashier/tuition-installments?${new URLSearchParams({ studentId })}`, {
+            method: 'GET',
+            headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+        });
+        if (!response.ok) {
+            const text = await response.text().catch(() => "");
+            return { ok: false, error: text || `Could not load the tuition installments (${response.status}).` };
+        }
+        return { ok: true, data: await response.json() };
+    } catch (error) {
+        return { ok: false, error: error.message };
+    }
 };
 
 export const fetchGetDailyBalanceRequest = () => ({ type: FETCH_GET_DAILY_BALANCE_REQUEST });

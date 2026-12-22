@@ -16,6 +16,7 @@ import {
     fetchGetCashierMiscBreakdownData,
     fetchCashierPendingTransactionData,
     fetchCashierAssessmentDue,
+    fetchCashierTuitionInstallments,
 } from "../../states/CashierState/Action";
 import SearchBoxAppNo from "../ButtonsComponents/SearchBoxAppNo";
 import SearchableSelect from "../ButtonsComponents/SearchableSelect";
@@ -362,6 +363,10 @@ const PaymentComponent = () => {
     // Assessment Plan total computed by the API (first N installments + miscellaneous); the API rejects any other amount
     const [assessmentDue, setAssessmentDue] = useState(null);
     const [assessmentDueError, setAssessmentDueError] = useState("");
+    // Tuition Fee: the student's installment plan and the next installment to pay (from the API)
+    const [tuitionPlan, setTuitionPlan] = useState(null);
+    const [tuitionPlanLoading, setTuitionPlanLoading] = useState(false);
+    const [tuitionPlanError, setTuitionPlanError] = useState("");
     const [advancePaymentAmount, setAdvancePaymentAmount] = useState(0); // Total for advance payments
     const [overpaymentCredit, setOverpaymentCredit] = useState(0); // Credit from overpayment
     const [amountToPay, setAmountToPay] = useState(0);
@@ -445,7 +450,8 @@ const PaymentComponent = () => {
     // ── computed ──────────────────────────────────────────────────────────────
     const due = transType === "Assessment Plan" ? assessmentDue : null;
     // Miscellaneous fees: the server's lines once a plan is chosen
-    const miscRows = due ? (due.MiscLines || []) : (Array.isArray(miscBreakdown) ? miscBreakdown : []);
+    // (only for the Assessment Plan: another type never carries the miscellaneous fees of an earlier selection)
+    const miscRows = due ? (due.MiscLines || []) : (transType === "Assessment Plan" && Array.isArray(miscBreakdown) ? miscBreakdown : []);
     const miscTotal = due
         ? Number(due.MiscTotal || 0)
         : miscRows.reduce((s, r) => s + Number(r.Amount || 0), 0);
@@ -550,7 +556,15 @@ const PaymentComponent = () => {
         setNumInstallmentsToPay(1);
         setOverpaymentCredit(0);
         setAdvancePaymentAmount(0);
+        setTuitionPlan(null);
+        setTuitionPlanError("");
+        setTuitionPlanLoading(false);
     };
+
+    // Every Cashier payment needs an SI/OR number from the cashier's own series (Accounting > SI Series)
+    const orProblem = () => (!orNumberData?.OrChildId || !orNumberData?.LatestOrAvailable
+        ? "You have no SI/OR number series assigned, so a payment cannot be saved. Ask Accounting to assign one (Accounting > SI Series), then refresh this page."
+        : "");
 
     const resetFormAndType = () => {
         resetForm();
@@ -630,6 +644,7 @@ const PaymentComponent = () => {
         }
         else if (transType === "Tuition Fee") {
             setUserFormId(student.StudentId);
+            loadTuitionPlan(student.StudentId);
         }
         else{
             setUserFormId(student.AppId);
@@ -638,6 +653,27 @@ const PaymentComponent = () => {
         // Clear any previous errors
         setErrors(false);
         setErrorMessage("");
+    };
+
+    // Tuition Fee: load the student's installment plan; the price is the balance of the next unpaid installment
+    const loadTuitionPlan = async (sid) => {
+        setTuitionPlan(null);
+        setTuitionPlanError("");
+        setPlanId(0);
+        setTuitionChildId(0);
+        setAmountValue(0);
+        if (!sid) return;
+        setTuitionPlanLoading(true);
+        const res = await fetchCashierTuitionInstallments(sid);
+        setTuitionPlanLoading(false);
+        if (!res.ok) { setTuitionPlanError(res.error || "Could not load the tuition installments."); return; }
+        const plan = res.data || {};
+        setTuitionPlan(plan);
+        if (plan.NextInstallmentChildId) {
+            setPlanId(plan.NextInstallmentChildId);
+            setTuitionChildId(plan.TuitionChildId || 0);
+            setAmountValue(Number(plan.NextAmount || 0));
+        }
     };
 
     // When cashier picks a plan from the dropdown
@@ -692,6 +728,23 @@ const PaymentComponent = () => {
             return;
         }
 
+        if (orProblem()) { setErrors(true); setErrorMessage(orProblem()); return; }
+
+        // Tuition Fee: the next unpaid installment of the student's plan
+        if (transType === "Tuition Fee") {
+            if (tuitionPlanLoading) { setErrors(true); setErrorMessage("The installments are still loading. Please wait a moment."); return; }
+            if (!tuitionPlan?.NextInstallmentChildId || !planId) {
+                setErrors(true);
+                setErrorMessage(tuitionPlanError || tuitionPlan?.Message || "This student has no tuition installment to pay.");
+                return;
+            }
+            if (transactions.some((t) => t.transType === "Tuition Fee" && t.userFormId === userFormId)) {
+                setErrors(true);
+                setErrorMessage("This student's next installment is already in the list. Save this payment first, then collect the following installment.");
+                return;
+            }
+        }
+
         // The Assessment Plan amount must be the server's total
         if (transType === "Assessment Plan" && selectedPlan && !assessmentDue) {
             setErrors(true);
@@ -741,6 +794,7 @@ const PaymentComponent = () => {
         setTransactions((prev) => prev.filter((t) => t.id !== id));
 
     const handlePrint = async () => {
+        if (orProblem()) { setErrors(true); setErrorMessage(orProblem()); return; }
         // Validation logic depends on whether we have a cart or single transaction
         if (transactions.length > 0) {
             // Cart mode: validate summary-level payment
@@ -1181,6 +1235,53 @@ const PaymentComponent = () => {
                                     <input readOnly className={READONLY} value={fullName || ""} />
                                 </div>
 
+                                {/* ── Tuition Fee: the student's installments and the next one to pay ── */}
+                                {transType === "Tuition Fee" && fullName && (
+                                    <div className="border border-blue-200 rounded-xl overflow-hidden">
+                                        <div className="bg-blue-50 px-3 py-2 text-xs font-bold uppercase tracking-wide text-blue-700 border-b border-blue-200">
+                                            {tuitionPlan?.PlanName ? `${tuitionPlan.PlanName} — Installments` : "Tuition Installments"}
+                                        </div>
+                                        {tuitionPlanLoading && <div className="p-3 text-xs text-gray-500">Loading installments...</div>}
+                                        {!tuitionPlanLoading && tuitionPlanError && <div className="p-3 text-xs text-red-600">{tuitionPlanError}</div>}
+                                        {!tuitionPlanLoading && !tuitionPlanError && tuitionPlan && (
+                                            <>
+                                                {tuitionPlan.Installments?.length > 0 && (
+                                                    <table className="w-full text-xs">
+                                                        <thead className="bg-gray-50">
+                                                            <tr>
+                                                                {["#", "Due Date", "Amount", "Paid", "Balance", "Status"].map((h) => (
+                                                                    <th key={h} className="px-2 py-1.5 text-left font-semibold text-gray-500 uppercase tracking-wide border-b border-gray-200">{h}</th>
+                                                                ))}
+                                                            </tr>
+                                                        </thead>
+                                                        <tbody>
+                                                            {tuitionPlan.Installments.map((r) => (
+                                                                <tr key={r.InstallmentChildId} className={r.IsNext ? "bg-blue-50 font-semibold" : ""}>
+                                                                    <td className="px-2 py-1.5">{r.No}</td>
+                                                                    <td className="px-2 py-1.5">{r.DueDate ? new Date(r.DueDate).toLocaleDateString("en-PH", { month: "short", day: "numeric", year: "numeric" }) : "—"}</td>
+                                                                    <td className="px-2 py-1.5">₱{fmt(r.AmountDue)}</td>
+                                                                    <td className="px-2 py-1.5">₱{fmt(r.AmountPaid)}</td>
+                                                                    <td className="px-2 py-1.5">₱{fmt(r.Balance)}</td>
+                                                                    <td className="px-2 py-1.5">
+                                                                        {r.IsNext ? <span className="text-blue-700">Next{r.IsOverdue ? " (overdue)" : ""}</span>
+                                                                            : r.Status === "Paid" ? <span className="text-green-700">Paid</span>
+                                                                            : <span className={r.IsOverdue ? "text-red-600" : "text-gray-500"}>{r.Status}{r.IsOverdue ? " (overdue)" : ""}</span>}
+                                                                    </td>
+                                                                </tr>
+                                                            ))}
+                                                        </tbody>
+                                                    </table>
+                                                )}
+                                                <div className="px-3 py-2 text-xs border-t border-blue-100">
+                                                    {tuitionPlan.NextInstallmentChildId
+                                                        ? <span className="text-blue-800">Next payment: installment {tuitionPlan.NextNo}, due {tuitionPlan.NextDueDate ? new Date(tuitionPlan.NextDueDate).toLocaleDateString("en-PH", { month: "short", day: "numeric", year: "numeric" }) : "—"}, <strong>₱{fmt(tuitionPlan.NextAmount)}</strong>. Remaining balance ₱{fmt(tuitionPlan.RemainingBalance)}.</span>
+                                                        : <span className="text-gray-600">{tuitionPlan.Message}</span>}
+                                                </div>
+                                            </>
+                                        )}
+                                    </div>
+                                )}
+
                                 {/* ── Assessment Plan breakdown ── */}
                                 {transType === "Assessment Plan" && fullName && (
                                     <>
@@ -1349,7 +1450,7 @@ const PaymentComponent = () => {
                                 {/* Price */}
                                 <div>
                                     <label className="text-xs font-medium text-gray-500 mb-1 block">
-                                        {transType === "Assessment Plan" ? "Amount Due (First Installment)" : "Price"}
+                                        {transType === "Assessment Plan" ? "Amount Due (First Installment)" : transType === "Tuition Fee" ? "Amount Due (Next Installment)" : "Price"}
                                     </label>
                                     <input
                                         readOnly
