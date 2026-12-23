@@ -1200,6 +1200,32 @@ export const fetchFinancialReportRequest = () => ({ type: FETCH_FINANCIAL_REPORT
 export const fetchFinancialReportSuccess = (data) => ({ type: FETCH_FINANCIAL_REPORT_SUCCESS, payload: data });
 export const fetchFinancialReportFailure = (error) => ({ type: FETCH_FINANCIAL_REPORT_FAILURE, payload: error });
 
+// Whole report for the Export button (not stored in Redux, so the table on screen keeps its page)
+// -> { ok, data: { Summary, Data, TotalRecords } } | { ok: false, error }
+export const fetchFinancialReportForExport = async (reportType, filters = {}) => {
+    try {
+        const token = getToken();
+        const params = new URLSearchParams({ reportType, page: '1', pageSize: '1000' });
+        if (filters.dateFrom) params.append('dateFrom', filters.dateFrom);
+        if (filters.dateTo) params.append('dateTo', filters.dateTo);
+        if (filters.asOfDate) params.append('asOfDate', filters.asOfDate);
+        if (filters.calendarId) params.append('calendarId', filters.calendarId);
+        if (filters.includeUnposted) params.append('includeUnposted', 'true');
+        const res = await fetch(`${baseUrl}/accounting/get-financial-report?${params}`, {
+            method: 'GET',
+            headers: { 'Authorization': `Bearer ${token}` },
+        });
+        if (!res.ok) {
+            const text = await res.text().catch(() => '');
+            let message = text;
+            try { message = JSON.parse(text)?.message || text; } catch { /* plain text */ }
+            return { ok: false, error: message || `Could not load the report (status ${res.status}).` };
+        }
+        return { ok: true, data: await res.json() };
+    } catch (error) {
+        return { ok: false, error: error.message };
+    }
+};
 // reportType: 'daily-collection' | 'aging' | 'income'
 // filters:    { dateFrom: string, dateTo: string, page, pageSize }
 // Endpoint:   GET /accounting/get-financial-report
@@ -1217,13 +1243,17 @@ export const fetchFinancialReport = (reportType, filters = {}) => async (dispatc
         // Aging of Accounts: point-in-time As of Date and optional school year
         if (filters.asOfDate) params.append('asOfDate', filters.asOfDate);
         if (filters.calendarId) params.append('calendarId', filters.calendarId);
-        
+        // Income Statement: also count unposted (pending) journal entries
+        if (filters.includeUnposted) params.append('includeUnposted', 'true');
         const res = await fetch(`${baseUrl}/accounting/get-financial-report?${params}`, {
             method: 'GET',
             headers: { 'Authorization': `Bearer ${token}` },
         });
         if (!res.ok) {
-            throw new Error(`HTTP error! status: ${res.status}`);
+            const text = await res.text().catch(() => '');
+            let message = text;
+            try { message = JSON.parse(text)?.message || text; } catch { /* plain text */ }
+            throw new Error(message || `Could not load the report (status ${res.status}).`);
         }
         const data = await res.json();
         dispatch(fetchFinancialReportSuccess(data));

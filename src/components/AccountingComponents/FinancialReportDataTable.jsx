@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
-import { DollarSign, TrendingUp, FileText, BarChart3 } from 'lucide-react';
+import { DollarSign, TrendingUp, FileText, BarChart3, PieChart, AlertTriangle } from 'lucide-react';
 import DataTable from 'react-data-table-component';
 import { fetchFinancialReport } from '../../states/AccountingState/Action';
 
@@ -30,59 +30,33 @@ const tableStyles = {
     cells: { style: { paddingLeft: '16px', paddingRight: '16px' } },
 };
 
+const shortDate = (d) => (d ? new Date(d).toLocaleDateString('en-PH', { year: 'numeric', month: 'short', day: '2-digit' }) : '—');
+const moneyCell = (v, cls = 'text-gray-900') => (Number(v) !== 0 ? <span className={cls}>₱{fmt(v)}</span> : <span className="text-gray-400">—</span>);
+
 // ─── Column definitions ───────────────────────────────────────────────────────
+// Daily Collection: one row per date and cashier; Bank / Online = Bank Transfer, Online, GCash
 const dailyCollectionColumns = [
+    { name: 'Date', selector: (r) => r.Date, sortable: true, width: '130px', cell: (r) => shortDate(r.Date) },
     {
-        name: 'Date',
-        selector: (r) => r.Date,
-        sortable: true,
-        width: '130px',
-        cell: (r) => r.Date
-            ? new Date(r.Date).toLocaleDateString('en-PH', { year: 'numeric', month: 'short', day: '2-digit' })
-            : '—',
-    },
-    {
-        name: 'Cashier',
-        selector: (r) => r.CashierName,
-        sortable: true,
-        grow: 1,
+        name: 'Cashier', selector: (r) => r.CashierName, sortable: true, grow: 1, wrap: true,
         cell: (r) => <span className="font-medium text-gray-900">{r.CashierName || '—'}</span>,
     },
     {
-        name: 'SI Number',
-        selector: (r) => r.OrRange,
-        sortable: false,
-        grow: 2,
+        name: 'SI Numbers', selector: (r) => r.OrRange, sortable: false, grow: 1, wrap: true,
         cell: (r) => <span className="text-xs font-mono text-gray-700">{r.OrRange || '—'}</span>,
     },
+    { name: 'SIs', selector: (r) => Number(r.ReceiptCount || 0), sortable: true, right: true, width: '80px' },
+    { name: 'Cash', selector: (r) => Number(r.Cash || 0), sortable: true, right: true, cell: (r) => moneyCell(r.Cash) },
+    { name: 'Check', selector: (r) => Number(r.Check || 0), sortable: true, right: true, cell: (r) => moneyCell(r.Check) },
+    { name: 'Bank / Online', selector: (r) => Number(r.Bank || 0), sortable: true, right: true, cell: (r) => moneyCell(r.Bank) },
     {
-        name: 'Cash',
-        selector: (r) => Number(r.Cash || 0),
-        sortable: true,
-        grow: 1,
-        cell: (r) => `₱${fmt(r.Cash)}`,
-    },
-    {
-        name: 'Bank',
-        selector: (r) => Number(r.Bank || 0),
-        sortable: true,
-        grow: 1,
-        cell: (r) => `₱${fmt(r.Bank)}`,
-    },
-    {
-        name: 'Total',
-        selector: (r) => Number(r.Total || 0),
-        sortable: true,
-        grow: 1,
-        cell: (r) => (
-            <span className="font-bold text-green-600">₱{fmt(r.Total)}</span>
-        ),
+        name: 'Total', selector: (r) => Number(r.Total || 0), sortable: true, right: true,
+        cell: (r) => <span className="font-bold text-green-600">₱{fmt(r.Total)}</span>,
     },
 ];
 
 // Aging buckets by days past due as of the As of Date: Current (<= 0), 1-30, 31-60, 61-90, 90+ (91 and above)
 const bucketCell = (val, cls) => (Number(val) > 0 ? <span className={`${cls} font-semibold`}>₱{fmt(val)}</span> : '—');
-const shortDate = (d) => (d ? new Date(d).toLocaleDateString('en-PH', { year: 'numeric', month: 'short', day: '2-digit' }) : '—');
 const agingColumns = [
     {
         name: 'Student', selector: (r) => r.StudentName, sortable: true, grow: 2, wrap: true,
@@ -111,6 +85,16 @@ const agingColumns = [
     },
     { name: 'Last Payment', selector: (r) => r.LastPaymentDate || '', sortable: true, width: '130px', cell: (r) => <span className="text-xs">{shortDate(r.LastPaymentDate)}</span> },
 ];
+
+// Income Statement sections, in order, and the subtotal shown after each
+const INCOME_SECTIONS = [
+    { key: 'Revenue', label: 'Revenue', total: 'TotalRevenue', after: null },
+    { key: 'Contra-Revenue', label: 'Less: Contra-Revenue (discounts and returns)', total: 'ContraRevenue', after: { label: 'Net Revenue', field: 'NetRevenue' } },
+    { key: 'Direct Costs', label: 'Less: Direct Costs', total: 'DirectCosts', after: { label: 'Gross Profit', field: 'GrossProfit' } },
+    { key: 'Operating Expenses', label: 'Less: Operating Expenses', total: 'OperatingExpenses', after: { label: 'Operating Income', field: 'OperatingIncome' } },
+    { key: 'Non-Operating Expenses', label: 'Less: Non-Operating Expenses', total: 'NonOperatingExpenses', after: { label: 'Net Income', field: 'NetIncome' } },
+];
+
 // ─── Loading skeleton ─────────────────────────────────────────────────────────
 const LoadingSpinner = () => (
     <div className="flex flex-col items-center justify-center py-20">
@@ -129,7 +113,8 @@ const EmptyState = ({ message = 'No data available' }) => (
 );
 
 // ─── Main Component ───────────────────────────────────────────────────────────
-const FinancialReportDataTable = ({ reportType, dateFrom, dateTo, asOfDate, calendarId }) => {
+// The filters come from the page when Apply Filters is clicked (run changes each time)
+const FinancialReportDataTable = ({ reportType, dateFrom, dateTo, asOfDate, calendarId, includeUnposted, run }) => {
     const dispatch = useDispatch();
 
     const {
@@ -139,30 +124,28 @@ const FinancialReportDataTable = ({ reportType, dateFrom, dateTo, asOfDate, cale
         totalRecords,
     } = useSelector((s) => s.accounting.financialReportState);
 
-    // ── Map backend response: { Summary, Data, TotalRecords } ───────────────
-    const summary           = reportData?.Summary           ?? {};
-    const collectionDetails = reportData?.Data              ?? [];
-    // The aging response is { Summary, Data, TotalRecords } like the others
-    const incomeDetails     = reportData?.incomeDetails     ?? [];
+    // ── Backend response: { Summary, Data, TotalRecords } ──
+    const summary = reportData?.Summary ?? {};
+    const rowsData = reportData?.Data ?? [];
 
-    // ── Pagination state ──────────────────────────────────────────────────────
+    // ── Pagination state ──
     const [page, setPage]         = useState(1);
     const [pageSize, setPageSize] = useState(10);
 
-    // ── Reset to page 1 when report type or date filters change ──────────────
+    // ── Back to page 1 when the report or its filters change ──
     useEffect(() => {
         setPage(1);
-    }, [reportType, dateFrom, dateTo, asOfDate, calendarId]);
+    }, [reportType, dateFrom, dateTo, asOfDate, calendarId, includeUnposted, run]);
 
-    // ── Dispatch on mount / filter / page change ──────────────────────────────
+    // ── Load the report ──
     // Aging uses one As of Date (and an optional school year); the other reports use Date From / Date To
     useEffect(() => {
         if (reportType === 'aging') {
             if (asOfDate) dispatch(fetchFinancialReport(reportType, { asOfDate, calendarId, page, pageSize }));
         } else if (reportType && dateFrom && dateTo) {
-            dispatch(fetchFinancialReport(reportType, { dateFrom, dateTo, page, pageSize }));
+            dispatch(fetchFinancialReport(reportType, { dateFrom, dateTo, includeUnposted, page, pageSize: reportType === 'income' ? 1000 : pageSize }));
         }
-    }, [reportType, dateFrom, dateTo, asOfDate, calendarId, page, pageSize, dispatch]);
+    }, [reportType, dateFrom, dateTo, asOfDate, calendarId, includeUnposted, run, page, pageSize, dispatch]);
 
     if (loading) return <LoadingSpinner />;
 
@@ -177,68 +160,74 @@ const FinancialReportDataTable = ({ reportType, dateFrom, dateTo, asOfDate, cale
 
     // ── Daily Collection ──────────────────────────────────────────────────────
     if (reportType === 'daily-collection') {
-        const rows = collectionDetails;
-
+        const isCollectionData = summary && 'TotalCollections' in summary;
+        const rows = isCollectionData ? rowsData : [];
+        const sm = isCollectionData ? summary : {};
         const cards = [
-            { label: 'Total Collections', value: summary.TotalCollections ?? 0, color: 'text-green-600' },
-            { label: 'Cash Payments',     value: summary.CashPayments     ?? 0, color: 'text-gray-900'  },
-            { label: 'Bank Transfers',    value: summary.BankTransfers    ?? 0, color: 'text-gray-900'  },
+            { label: 'Total Collections', value: sm.TotalCollections, color: 'text-green-600', note: `${sm.ReceiptCount ?? 0} SI(s)` },
+            { label: 'Cash', value: sm.CashPayments, color: 'text-gray-900' },
+            { label: 'Check', value: sm.CheckPayments, color: 'text-gray-900' },
+            { label: 'Bank / Online', value: sm.BankTransfers, color: 'text-gray-900', note: 'Bank transfer, online, GCash' },
         ];
 
         return (
-            <>
-                <div
-                    key="daily-collection"
-                    className="space-y-6"
-                >
-                    {/* Summary Cards — 3 cards stretch to fill full width */}
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                        {cards.map((card) => (
-                            <div
-                                key={card.label}
-                                className="bg-white rounded-2xl shadow-sm border border-gray-100 p-5 hover:shadow-md transition-shadow"
-                            >
-                                <div className="flex items-center justify-between">
-                                    <div>
-                                        <p className="text-sm text-gray-600 font-medium">{card.label}</p>
-                                        <p className={`text-2xl font-bold mt-1 ${card.color}`}>
-                                            ₱{fmt(card.value)}
-                                        </p>
-                                    </div>
-                                    <div className="bg-green-100 p-3 rounded-lg">
-                                        <DollarSign size={24} className="text-green-600" />
-                                    </div>
+            <div key="daily-collection" className="space-y-6">
+                <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+                    {cards.map((card) => (
+                        <div key={card.label} className="bg-white rounded-2xl shadow-sm border border-gray-100 p-5 hover:shadow-md transition-shadow">
+                            <div className="flex items-center justify-between">
+                                <div>
+                                    <p className="text-sm text-gray-600 font-medium">{card.label}</p>
+                                    <p className={`text-2xl font-bold mt-1 ${card.color}`}>₱{fmt(card.value)}</p>
+                                    {card.note && <p className="text-xs text-gray-500 mt-1">{card.note}</p>}
+                                </div>
+                                <div className="bg-green-100 p-3 rounded-lg">
+                                    <DollarSign size={24} className="text-green-600" />
                                 </div>
                             </div>
-                        ))}
-                    </div>
-
-                    {/* Table */}
-                    <div className="bg-white shadow-sm border border-gray-100 overflow-hidden">
-                        <div className="bg-gradient-to-r from-green-600 to-green-500 px-6 py-4">
-                            <h3 className="text-lg font-bold text-white flex items-center gap-2">
-                                <DollarSign size={20} />
-                                Daily Collection Details
-                            </h3>
                         </div>
-                        <DataTable
-                            columns={dailyCollectionColumns}
-                            data={rows}
-                            progressPending={loading}
-                            pagination
-                            paginationServer
-                            paginationTotalRows={totalRecords}
-                            paginationDefaultPage={page}
-                            onChangePage={(newPage) => setPage(newPage)}
-                            onChangeRowsPerPage={(newSize, newPage) => { setPageSize(newSize); setPage(newPage); }}
-                            highlightOnHover
-                            responsive
-                            customStyles={tableStyles}
-                            noDataComponent={<EmptyState message="No collection records found" />}
-                        />
-                    </div>
+                    ))}
                 </div>
-            </>
+
+                {(sm.ByType ?? []).length > 0 && (
+                    <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-5">
+                        <h4 className="text-sm font-bold text-gray-900 mb-3">By Transaction Type</h4>
+                        <div className="flex flex-wrap gap-3">
+                            {sm.ByType.map((t) => (
+                                <div key={t.TransactionType} className="px-4 py-2 rounded-xl bg-gray-50 border border-gray-200">
+                                    <p className="text-xs text-gray-600">{t.TransactionType} · {t.Count} SI(s)</p>
+                                    <p className="text-sm font-bold text-gray-900">₱{fmt(t.Amount)}</p>
+                                </div>
+                            ))}
+                        </div>
+                    </div>
+                )}
+
+                <div className="bg-white shadow-sm border border-gray-100 overflow-hidden">
+                    <div className="bg-gradient-to-r from-green-600 to-green-500 px-6 py-4">
+                        <h3 className="text-lg font-bold text-white flex items-center gap-2">
+                            <DollarSign size={20} />
+                            Daily Collection Details
+                        </h3>
+                        <p className="text-green-100 text-xs mt-1">SIs issued from {shortDate(dateFrom)} to {shortDate(dateTo)}. Cancelled SIs are not included.</p>
+                    </div>
+                    <DataTable
+                        columns={dailyCollectionColumns}
+                        data={rows}
+                        progressPending={loading}
+                        pagination
+                        paginationServer
+                        paginationTotalRows={totalRecords}
+                        paginationDefaultPage={page}
+                        onChangePage={(newPage) => setPage(newPage)}
+                        onChangeRowsPerPage={(newSize, newPage) => { setPageSize(newSize); setPage(newPage); }}
+                        highlightOnHover
+                        responsive
+                        customStyles={tableStyles}
+                        noDataComponent={<EmptyState message="No collections in this period" />}
+                    />
+                </div>
+            </div>
         );
     }
 
@@ -246,7 +235,7 @@ const FinancialReportDataTable = ({ reportType, dateFrom, dateTo, asOfDate, cale
     if (reportType === 'aging') {
         // A response from another report (still on screen while loading) has no TotalReceivables
         const isAgingData = summary && 'TotalReceivables' in summary;
-        const rows = isAgingData ? (reportData?.Data ?? []) : [];
+        const rows = isAgingData ? rowsData : [];
         const sm = isAgingData ? summary : {};
         const buckets = [
             { label: 'Current', value: sm.CurrentAmount, color: 'text-gray-900', bg: 'bg-gray-100', icon: 'text-gray-600' },
@@ -270,144 +259,174 @@ const FinancialReportDataTable = ({ reportType, dateFrom, dateTo, asOfDate, cale
         };
 
         return (
-            <>
-                <div key="aging" className="space-y-6">
-                    {/* Total + GL check */}
-                    <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-5 flex flex-wrap items-center gap-6">
-                        <div>
-                            <p className="text-sm text-gray-600 font-medium">Total Receivables as of {asOfLabel}{sm.SchoolYear ? ` · SY ${sm.SchoolYear}` : ' · All School Years'}</p>
-                            <p className="text-3xl font-bold text-red-600 mt-1">₱{fmt(sm.TotalReceivables)}</p>
-                            <p className={`text-xs mt-1 ${totalsAgree ? 'text-gray-500' : 'text-red-600 font-semibold'}`}>
-                                {sm.StudentCount ?? 0} student(s) · Current + 1-30 + 31-60 + 61-90 + 90+ = ₱{fmt(bucketSum)}{totalsAgree ? '' : ' (does not match the total)'}
-                            </p>
-                        </div>
-                        <div className="ml-auto text-right space-y-1">
-                            <div>{glBadge()}</div>
-                            {sm.GlBalance != null && (
-                                <p className="text-xs text-gray-500">GL {sm.GlAccount || 'Accounts Receivable - Student'}: ₱{fmt(sm.GlBalance)}</p>
-                            )}
-                            {sm.GlStatus === 'NotConfigured' && (
-                                <p className="text-xs text-gray-500">Map &quot;Student Receivable&quot; in Cash &amp; Bank Management → Account Settings.</p>
-                            )}
-                        </div>
+            <div key="aging" className="space-y-6">
+                <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-5 flex flex-wrap items-center gap-6">
+                    <div>
+                        <p className="text-sm text-gray-600 font-medium">Total Receivables as of {asOfLabel}{sm.SchoolYear ? ` · SY ${sm.SchoolYear}` : ' · All School Years'}</p>
+                        <p className="text-3xl font-bold text-red-600 mt-1">₱{fmt(sm.TotalReceivables)}</p>
+                        <p className={`text-xs mt-1 ${totalsAgree ? 'text-gray-500' : 'text-red-600 font-semibold'}`}>
+                            {sm.StudentCount ?? 0} student(s) · Current + 1-30 + 31-60 + 61-90 + 90+ = ₱{fmt(bucketSum)}{totalsAgree ? '' : ' (does not match the total)'}
+                        </p>
                     </div>
-
-                    {/* Buckets + advance */}
-                    <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-4">
-                        {buckets.map((b) => (
-                            <div key={b.label} className="bg-white rounded-2xl shadow-sm border border-gray-100 p-4">
-                                <div className="flex items-center justify-between">
-                                    <p className="text-sm text-gray-600 font-medium">{b.label}</p>
-                                    <div className={`${b.bg} p-2 rounded-lg`}><BarChart3 size={18} className={b.icon} /></div>
-                                </div>
-                                <p className={`text-xl font-bold mt-2 ${b.color}`}>₱{fmt(b.value)}</p>
-                            </div>
-                        ))}
-                        <div className="bg-white rounded-2xl shadow-sm border border-blue-100 p-4">
-                            <div className="flex items-center justify-between">
-                                <p className="text-sm text-gray-600 font-medium">Advance / Credit</p>
-                                <div className="bg-blue-100 p-2 rounded-lg"><TrendingUp size={18} className="text-blue-600" /></div>
-                            </div>
-                            <p className="text-xl font-bold mt-2 text-blue-600">₱{fmt(sm.AdvanceCreditAmount)}</p>
-                            <p className="text-xs text-gray-500">{sm.AdvanceStudentCount ?? 0} student(s) · not in Total Receivables</p>
-                        </div>
-                    </div>
-
-                    <div className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
-                        <div className="bg-gradient-to-r from-green-600 to-green-500 px-6 py-4">
-                            <h3 className="text-lg font-bold text-white flex items-center gap-2">
-                                <BarChart3 size={20} />
-                                Aging of Accounts Receivable
-                            </h3>
-                            <p className="text-green-100 text-xs mt-1">Payments and approved discounts are applied to the oldest due installment first (FIFO).</p>
-                        </div>
-                        <DataTable
-                            columns={agingColumns}
-                            data={rows}
-                            progressPending={loading}
-                            pagination
-                            paginationServer
-                            paginationTotalRows={totalRecords}
-                            paginationDefaultPage={page}
-                            onChangePage={(newPage) => setPage(newPage)}
-                            onChangeRowsPerPage={(newSize, newPage) => { setPageSize(newSize); setPage(newPage); }}
-                            highlightOnHover
-                            responsive
-                            customStyles={tableStyles}
-                            noDataComponent={<EmptyState message="No receivables as of this date" />}
-                        />
+                    <div className="ml-auto text-right space-y-1">
+                        <div>{glBadge()}</div>
+                        {sm.GlBalance != null && (
+                            <p className="text-xs text-gray-500">GL {sm.GlAccount || 'Accounts Receivable - Student'}: ₱{fmt(sm.GlBalance)}</p>
+                        )}
+                        {sm.GlStatus === 'NotConfigured' && (
+                            <p className="text-xs text-gray-500">Map &quot;Student Receivable&quot; in Cash &amp; Bank Management → Account Settings.</p>
+                        )}
                     </div>
                 </div>
-            </>
+
+                <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-4">
+                    {buckets.map((b) => (
+                        <div key={b.label} className="bg-white rounded-2xl shadow-sm border border-gray-100 p-4">
+                            <div className="flex items-center justify-between">
+                                <p className="text-sm text-gray-600 font-medium">{b.label}</p>
+                                <div className={`${b.bg} p-2 rounded-lg`}><BarChart3 size={18} className={b.icon} /></div>
+                            </div>
+                            <p className={`text-xl font-bold mt-2 ${b.color}`}>₱{fmt(b.value)}</p>
+                        </div>
+                    ))}
+                    <div className="bg-white rounded-2xl shadow-sm border border-blue-100 p-4">
+                        <div className="flex items-center justify-between">
+                            <p className="text-sm text-gray-600 font-medium">Advance / Credit</p>
+                            <div className="bg-blue-100 p-2 rounded-lg"><TrendingUp size={18} className="text-blue-600" /></div>
+                        </div>
+                        <p className="text-xl font-bold mt-2 text-blue-600">₱{fmt(sm.AdvanceCreditAmount)}</p>
+                        <p className="text-xs text-gray-500">{sm.AdvanceStudentCount ?? 0} student(s) · not in Total Receivables</p>
+                    </div>
+                </div>
+
+                <div className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
+                    <div className="bg-gradient-to-r from-green-600 to-green-500 px-6 py-4">
+                        <h3 className="text-lg font-bold text-white flex items-center gap-2">
+                            <BarChart3 size={20} />
+                            Aging of Accounts Receivable
+                        </h3>
+                        <p className="text-green-100 text-xs mt-1">From the installment plans: payments (the Assessment Plan&apos;s installment part and tuition payments) and approved discounts are applied to the oldest due installment first.</p>
+                    </div>
+                    <DataTable
+                        columns={agingColumns}
+                        data={rows}
+                        progressPending={loading}
+                        pagination
+                        paginationServer
+                        paginationTotalRows={totalRecords}
+                        paginationDefaultPage={page}
+                        onChangePage={(newPage) => setPage(newPage)}
+                        onChangeRowsPerPage={(newSize, newPage) => { setPageSize(newSize); setPage(newPage); }}
+                        highlightOnHover
+                        responsive
+                        customStyles={tableStyles}
+                        noDataComponent={<EmptyState message="No receivables as of this date" />}
+                    />
+                </div>
+            </div>
         );
     }
+
     // ── Income Statement ──────────────────────────────────────────────────────
     if (reportType === 'income') {
-        const rows        = incomeDetails;
-        const totalIncome = rows.reduce((s, r) => s + Number(r.Amount ?? r.amount ?? 0), 0);
+        const isIncomeData = summary && 'NetIncome' in summary;
+        const rows = isIncomeData ? rowsData : [];
+        const sm = isIncomeData ? summary : {};
+        const netIncome = Number(sm.NetIncome || 0);
 
         return (
-            <>
-                <div
-                    key="income"
-                    className="space-y-6"
-                >
-                    {/* Total Revenue Banner */}
-                    <div className="bg-gradient-to-br from-green-50 to-blue-50 rounded-2xl p-6 border border-green-200">
-                        <div className="flex items-center justify-between">
-                            <div>
-                                <p className="text-sm text-gray-600 font-medium">Total Revenue</p>
-                                <p className="text-4xl font-bold text-green-600 mt-2">
-                                    ₱{fmt(summary.TotalRevenue ?? totalIncome)}
-                                </p>
-                                <p className="text-sm text-gray-500 mt-1">
-                                    For the period {dateFrom} to {dateTo}
-                                </p>
-                            </div>
-                            <div className="bg-green-100 p-4 rounded-lg">
-                                <TrendingUp size={48} className="text-green-600" />
-                            </div>
-                        </div>
+            <div key="income" className="space-y-6">
+                {isIncomeData && Number(sm.RevenueAccountCount || 0) === 0 && (
+                    <div className="bg-amber-50 border border-amber-300 rounded-xl p-4 flex gap-3 text-sm text-amber-800">
+                        <AlertTriangle size={20} className="flex-shrink-0" />
+                        <p>
+                            The Chart of Accounts has no <strong>Revenue</strong> account, so collections are not recorded as income.
+                            Add revenue accounts (for example Tuition Fee Revenue, Miscellaneous Fee Revenue) in Chart of Accounts and use them as the
+                            credit account of the fees (Transaction Types / Templates).
+                        </p>
                     </div>
+                )}
+                {isIncomeData && !sm.IncludesUnposted && Number(sm.UnpostedJournalCount || 0) > 0 && (
+                    <div className="bg-blue-50 border border-blue-200 rounded-xl p-4 text-sm text-blue-800">
+                        {sm.UnpostedJournalCount} unposted journal entr{sm.UnpostedJournalCount === 1 ? 'y is' : 'ies are'} not included.
+                        Post them in Journal Entry, or tick &quot;Include unposted&quot; and apply the filters again.
+                    </div>
+                )}
 
-                    {/* Income by Account */}
-                    <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-6">
-                        <h3 className="text-lg font-bold text-gray-900 mb-4">Income by Account</h3>
-
-                        {rows.length === 0
-                            ? <EmptyState message="No income records found" />
-                            : (
-                                <div className="space-y-4">
-                                    {rows.map((item, idx) => {
-                                        const pct = Number(item.Percentage ?? item.percentage ?? 0);
-                                        const amt = Number(item.Amount     ?? item.amount     ?? 0);
-                                        const acc = item.Account           ?? item.account    ?? '—';
-                                        return (
-                                            <div
-                                                key={idx}
-                                                className="flex items-center justify-between p-4 bg-gray-50 rounded-xl border border-gray-200 hover:shadow-sm transition-all"
-                                            >
-                                                <div className="flex-1">
-                                                    <p className="font-semibold text-gray-900">{acc}</p>
-                                                    <div className="mt-2 bg-gray-200 rounded-full h-2 overflow-hidden">
-                                                        <div
-                                                            className="bg-gradient-to-r from-green-500 to-green-600 h-full rounded-full"
-                                                        />
-                                                    </div>
-                                                </div>
-                                                <div className="ml-6 text-right flex-shrink-0">
-                                                    <p className="text-xl font-bold text-gray-900">₱{fmt(amt)}</p>
-                                                    <p className="text-sm text-gray-500 mt-1">{pct}%</p>
-                                                </div>
-                                            </div>
-                                        );
-                                    })}
-                                </div>
-                            )
-                        }
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                    <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-5">
+                        <p className="text-sm text-gray-600 font-medium">Net Revenue</p>
+                        <p className="text-2xl font-bold text-green-600 mt-1">₱{fmt(sm.NetRevenue)}</p>
+                    </div>
+                    <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-5">
+                        <p className="text-sm text-gray-600 font-medium">Total Costs and Expenses</p>
+                        <p className="text-2xl font-bold text-gray-900 mt-1">₱{fmt(sm.TotalExpenses)}</p>
+                    </div>
+                    <div className={`rounded-2xl shadow-sm border p-5 ${netIncome < 0 ? 'bg-red-50 border-red-200' : 'bg-green-50 border-green-200'}`}>
+                        <p className="text-sm text-gray-600 font-medium">{netIncome < 0 ? 'Net Loss' : 'Net Income'}</p>
+                        <p className={`text-2xl font-bold mt-1 ${netIncome < 0 ? 'text-red-600' : 'text-green-700'}`}>₱{fmt(Math.abs(netIncome))}</p>
                     </div>
                 </div>
-            </>
+
+                <div className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
+                    <div className="bg-gradient-to-r from-green-600 to-green-500 px-6 py-4">
+                        <h3 className="text-lg font-bold text-white flex items-center gap-2"><PieChart size={20} /> Income Statement</h3>
+                        <p className="text-green-100 text-xs mt-1">
+                            For the period {shortDate(dateFrom)} to {shortDate(dateTo)} · {sm.IncludesUnposted ? 'posted and unposted' : 'posted'} journal entries
+                            ({Number(sm.PostedJournalCount || 0)} posted{sm.IncludesUnposted ? `, ${Number(sm.UnpostedJournalCount || 0)} unposted` : ''})
+                        </p>
+                    </div>
+                    {rows.length === 0 && !Number(sm.NetIncome) ? (
+                        <EmptyState message="No revenue or expense entries in this period" />
+                    ) : (
+                        <table className="w-full text-sm">
+                            <thead className="bg-gray-50 text-xs uppercase text-gray-500">
+                                <tr>
+                                    <th className="px-6 py-3 text-left">Account</th>
+                                    <th className="px-6 py-3 text-right">Amount</th>
+                                    <th className="px-6 py-3 text-right w-32">% of Net Revenue</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {INCOME_SECTIONS.map((sec) => {
+                                    const secRows = rows.filter((r) => r.Section === sec.key);
+                                    const secTotal = Number(sm[sec.total] || 0);
+                                    return [
+                                        (secRows.length > 0 || secTotal !== 0) && (
+                                            <tr key={`${sec.key}-head`} className="bg-gray-100">
+                                                <td className="px-6 py-2 font-bold text-gray-800" colSpan={3}>{sec.label}</td>
+                                            </tr>
+                                        ),
+                                        ...secRows.map((r) => (
+                                            <tr key={`${sec.key}-${r.AccountCode}`} className="border-b border-gray-100">
+                                                <td className="px-6 py-2 text-gray-800" style={{ paddingLeft: `${24 + Math.max(0, (Number(r.Level) || 1) - 1) * 12}px` }}>
+                                                    <span className="font-mono text-xs text-gray-500 mr-2">{r.AccountCode}</span>{r.AccountName}
+                                                </td>
+                                                <td className="px-6 py-2 text-right">₱{fmt(r.Amount)}</td>
+                                                <td className="px-6 py-2 text-right text-gray-500">{Number(r.Percentage || 0).toFixed(2)}%</td>
+                                            </tr>
+                                        )),
+                                        (secRows.length > 0 || secTotal !== 0) && (
+                                            <tr key={`${sec.key}-total`} className="border-b border-gray-200">
+                                                <td className="px-6 py-2 text-right text-xs font-semibold text-gray-600">Total {sec.key}</td>
+                                                <td className="px-6 py-2 text-right font-semibold">₱{fmt(secTotal)}</td>
+                                                <td />
+                                            </tr>
+                                        ),
+                                        sec.after && (
+                                            <tr key={`${sec.key}-after`} className={sec.after.field === 'NetIncome' ? 'bg-green-50' : 'bg-white'}>
+                                                <td className={`px-6 py-3 font-bold ${sec.after.field === 'NetIncome' ? 'text-green-800' : 'text-gray-900'}`}>{sec.after.label}</td>
+                                                <td className={`px-6 py-3 text-right font-bold ${Number(sm[sec.after.field] || 0) < 0 ? 'text-red-600' : 'text-gray-900'}`}>₱{fmt(sm[sec.after.field])}</td>
+                                                <td />
+                                            </tr>
+                                        ),
+                                    ];
+                                })}
+                            </tbody>
+                        </table>
+                    )}
+                </div>
+            </div>
         );
     }
 

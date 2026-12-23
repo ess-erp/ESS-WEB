@@ -107,27 +107,27 @@ const StudentLedgerDataTable = () => {
         Reversal:  'bg-amber-100 text-amber-700',
     };
     const soaColumns = [
-        { name: 'School Year', selector: (r) => r.SchoolYear || 'â€”', sortable: true, width: '110px', omit: soaYear !== 'all' },
+        { name: 'School Year', selector: (r) => r.SchoolYear || '—', sortable: true, width: '110px', omit: soaYear !== 'all' },
         {
             name: 'Date', sortable: true, width: '110px',
             selector: (r) => r.TransactionDate || '',
-            cell: (r) => (r.TransactionDate ? new Date(r.TransactionDate).toLocaleDateString('en-PH') : 'â€”'),
+            cell: (r) => (r.TransactionDate ? new Date(r.TransactionDate).toLocaleDateString('en-PH') : '—'),
         },
-        { name: 'Type', selector: (r) => r.TransactionType || 'â€”', sortable: true, wrap: true, width: '130px' },
-        { name: 'Description', selector: (r) => r.Description || 'â€”', sortable: true, wrap: true, grow: 2 },
-        { name: 'SI No.', selector: (r) => r.OrNumberUsed || 'â€”', sortable: true, width: '90px', cell: (r) => <span className="font-mono text-xs">{r.OrNumberUsed || 'â€”'}</span> },
-        { name: 'Ref No.', selector: (r) => r.ReferenceNo || 'â€”', sortable: true, width: '130px', cell: (r) => <span className="font-mono text-xs">{r.ReferenceNo || 'â€”'}</span> },
+        { name: 'Type', selector: (r) => r.TransactionType || '—', sortable: true, wrap: true, width: '130px' },
+        { name: 'Description', selector: (r) => r.Description || '—', sortable: true, wrap: true, grow: 2 },
+        { name: 'SI No.', selector: (r) => r.OrNumberUsed || '—', sortable: true, width: '90px', cell: (r) => <span className="font-mono text-xs">{r.OrNumberUsed || '—'}</span> },
+        { name: 'Ref No.', selector: (r) => r.ReferenceNo || '—', sortable: true, width: '130px', cell: (r) => <span className="font-mono text-xs">{r.ReferenceNo || '—'}</span> },
         {
             name: 'Debit', selector: (r) => Number(r.Debit || 0), sortable: true, right: true, width: '110px',
-            cell: (r) => <span className="font-semibold text-red-600">{Number(r.Debit || 0) > 0 ? `â‚±${fmt(r.Debit)}` : 'â€”'}</span>,
+            cell: (r) => <span className="font-semibold text-red-600">{Number(r.Debit || 0) > 0 ? `₱${fmt(r.Debit)}` : '—'}</span>,
         },
         {
             name: 'Credit', selector: (r) => Number(r.Credit || 0), sortable: true, right: true, width: '110px',
-            cell: (r) => <span className="font-semibold text-green-600">{Number(r.Credit || 0) > 0 ? `â‚±${fmt(r.Credit)}` : 'â€”'}</span>,
+            cell: (r) => <span className="font-semibold text-green-600">{Number(r.Credit || 0) > 0 ? `₱${fmt(r.Credit)}` : '—'}</span>,
         },
         {
             name: 'Running Balance', selector: (r) => Number(r.RunningBalance || 0), sortable: true, right: true, width: '130px',
-            cell: (r) => <span className="font-bold text-gray-900">â‚±{fmt(r.RunningBalance)}</span>,
+            cell: (r) => <span className="font-bold text-gray-900">₱{fmt(r.RunningBalance)}</span>,
         },
         {
             name: 'Status', selector: (r) => r.RowStatus || 'Active', sortable: true, width: '100px',
@@ -479,35 +479,35 @@ const StudentLedgerDataTable = () => {
                                             <option value="all">All school years</option>
                                             {soaLedgers.map((l) => (
                                                 <option key={l.StudentLedgerMasterId} value={String(l.CalendarId ?? '')}>
-                                                    {l.CalendarName || `Calendar ${l.CalendarId ?? 'â€”'}`}
+                                                    {l.CalendarName || `Calendar ${l.CalendarId ?? '—'}`}
                                                 </option>
                                             ))}
                                         </select>
                                     </div>
                                     <p className="text-xs text-gray-500">
                                         {soaRows.length} transaction{soaRows.length !== 1 ? 's' : ''}
-                                        {soaCancelledCount > 0 && ` Â· ${soaCancelledCount} cancelled / reversed`}
+                                        {soaCancelledCount > 0 && ` · ${soaCancelledCount} cancelled / reversed`}
                                     </p>
                                 </div>
 
                                 <div className="grid grid-cols-3 gap-4">
                                     <div className="bg-gray-50 rounded-xl p-4 border border-gray-200">
                                         <p className="text-xs text-gray-500 font-medium">Total Charges</p>
-                                        <p className="text-xl font-bold text-gray-900 mt-1">â‚±{fmt(soaTotals.charges)}</p>
+                                        <p className="text-xl font-bold text-gray-900 mt-1">₱{fmt(soaTotals.charges)}</p>
                                     </div>
                                     <div className="bg-green-50 rounded-xl p-4 border border-green-200">
                                         <p className="text-xs text-green-700 font-medium">Total Payments</p>
-                                        <p className="text-xl font-bold text-green-700 mt-1">â‚±{fmt(soaTotals.payments)}</p>
+                                        <p className="text-xl font-bold text-green-700 mt-1">₱{fmt(soaTotals.payments)}</p>
                                     </div>
                                     <div className="bg-red-50 rounded-xl p-4 border border-red-200">
                                         <p className="text-xs text-red-700 font-medium">Balance Due</p>
-                                        <p className="text-xl font-bold text-red-700 mt-1">â‚±{fmt(soaTotals.balance)}</p>
+                                        <p className="text-xl font-bold text-red-700 mt-1">₱{fmt(soaTotals.balance)}</p>
                                     </div>
                                 </div>
                                 {soaTotals.discount > 0 && (
                                     <div className="bg-blue-50 rounded-xl p-4 border border-blue-200">
                                         <p className="text-xs text-blue-700 font-medium">Total Discount Applied</p>
-                                        <p className="text-lg font-bold text-blue-700 mt-1">â‚±{fmt(soaTotals.discount)}</p>
+                                        <p className="text-lg font-bold text-blue-700 mt-1">₱{fmt(soaTotals.discount)}</p>
                                     </div>
                                 )}
 
